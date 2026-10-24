@@ -9,7 +9,8 @@
     "build": "vite build",
     "check:course": "node scripts/checkCourse.js",
     "sim": "node scripts/simShot.js",
-    "test:rules": "node scripts/testRules.js"
+    "test:rules": "node scripts/testRules.js",
+    "check:bounce": "node scripts/bounceCheck.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

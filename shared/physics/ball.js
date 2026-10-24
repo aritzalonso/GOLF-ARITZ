@@ -32,6 +32,8 @@ export function createBall(ctx, id, position) {
     surface: null,
     groundNormal: { x: 0, y: 1, z: 0 },
     slowTime: 0, // segundos seguidos yendo más lenta que STOP_SPEED
+    velocityBefore: ZERO, // velocidad justo antes del último paso (para medir la fuerza de un choque)
+    touchingWall: false, // si en el paso anterior ya tocaba una pared
     previous: null,
     current: null,
   };
@@ -100,6 +102,7 @@ export function beforeStep(ctx, ball) {
     const k = params.MAX_BALL_SPEED / speed;
     body.setLinvel({ x: velocity.x * k, y: velocity.y * k, z: velocity.z * k }, true);
   }
+  ball.velocityBefore = body.linvel();
 }
 
 // Rodadura: Rapier no tiene resistencia a la rodadura, así que restamos "brake" (m/s) a la
@@ -128,7 +131,15 @@ export function afterStep(ctx, ball) {
   if (ball.holed) return;
 
   detectGround(ctx, ball);
-  if (ball.onGround && touches(ctx, ball, 'pared')) alignSpinToVelocity(ball);
+
+  // Choque con pared: los fuertes pierden energía extra (solo al empezar a tocarla)
+  const wallNormal = wallContactNormal(ctx, ball);
+  if (wallNormal && !ball.touchingWall) absorbHardWallHit(ball, wallNormal, params);
+  ball.touchingWall = Boolean(wallNormal);
+
+  // En el suelo, la bola casi no puede despegarse (sin botes en paredes, uniones o rampas)
+  if (ball.onGround) limitGroundBounce(ball, params.MAX_GROUND_BOUNCE_UP);
+  if (ball.onGround && wallNormal) alignSpinToVelocity(ball);
   if (touches(ctx, ball, 'copa')) limitLipHop(ball, params.CUP_LIP_MAX_UP_SPEED);
 
   // ¿Ha llegado al sensor del fondo de la copa?
@@ -198,6 +209,54 @@ function touches(ctx, ball, tag) {
     });
   });
   return touching;
+}
+
+// Normal del contacto con una pared que la bola esté tocando ahora mismo, o null si no toca
+// ninguna. El sentido de la normal no importa: solo se usa para medir la velocidad "de frente".
+function wallContactNormal(ctx, ball) {
+  const { world, courseColliders } = ctx;
+  let normal = null;
+  world.contactPairsWith(ball.collider, (other) => {
+    if (normal || courseColliders.tagByHandle.get(other.handle) !== 'pared') return;
+    world.contactPair(ball.collider, other, (manifold) => {
+      if (manifold.numContacts() > 0) {
+        const n = manifold.normal();
+        normal = { x: n.x, y: n.y, z: n.z };
+      }
+    });
+  });
+  return normal;
+}
+
+// Choques fuertes: además del rebote normal (WALL_RESTITUTION), si la bola llega a la pared
+// más rápido que WALL_HARD_HIT_SPEED pierde un poco más de velocidad, proporcional al exceso
+function absorbHardWallHit(ball, normal, params) {
+  const horizontal = Math.hypot(normal.x, normal.z);
+  if (horizontal === 0) return;
+  const v = ball.velocityBefore;
+  // Velocidad "de frente" contra la pared, sin contar la que lleva paralela a ella
+  const impact = Math.abs(v.x * normal.x + v.z * normal.z) / horizontal;
+  if (impact <= params.WALL_HARD_HIT_SPEED) return;
+
+  const loss = Math.min(params.WALL_HARD_HIT_MAX_LOSS, (impact - params.WALL_HARD_HIT_SPEED) * params.WALL_HARD_HIT_LOSS);
+  const keep = 1 - loss;
+  const linear = ball.body.linvel();
+  const angular = ball.body.angvel();
+  ball.body.setLinvel({ x: linear.x * keep, y: linear.y * keep, z: linear.z * keep }, true);
+  ball.body.setAngvel({ x: angular.x * keep, y: angular.y * keep, z: angular.z * keep }, true);
+}
+
+// Con la bola en el suelo, limita la velocidad con la que se separa de él (la componente en la
+// dirección de la normal del suelo). Subir una rampa no se ve afectado: esa velocidad va
+// paralela al suelo. Sí corta los botes de los choques y el "despegue" al pasar el borde de una
+// rampa, para que la bola siga pegada al recorrido.
+function limitGroundBounce(ball, maxUpSpeed) {
+  const v = ball.body.linvel();
+  const n = ball.groundNormal;
+  const away = v.x * n.x + v.y * n.y + v.z * n.z;
+  if (away <= maxUpSpeed) return;
+  const excess = away - maxUpSpeed;
+  ball.body.setLinvel({ x: v.x - n.x * excess, y: v.y - n.y * excess, z: v.z - n.z * excess }, true);
 }
 
 // Ajuste arcade para los rebotes: al chocar con una pared la velocidad cambia de sentido,

@@ -49,9 +49,22 @@ export const BALL_DENSITY = 1;
 export const FLOOR_FRICTION = 0.5;
 export const FLOOR_RESTITUTION = 0.05;
 
-// Paredes: poco rozamiento y rebote alto (0 = no rebota, 1 = rebota sin perder nada)
+// Paredes: poco rozamiento y rebote medio (0 = no rebota, 1 = rebota sin perder nada)
 export const WALL_FRICTION = 0.1;
-export const WALL_RESTITUTION = 0.7;
+export const WALL_RESTITUTION = 0.45;
+
+// Choques fuertes contra pared: si la bola llega a la pared a más de WALL_HARD_HIT_SPEED (m/s,
+// contando solo la velocidad "de frente" contra la pared), pierde además un WALL_HARD_HIT_LOSS
+// (fracción) de su velocidad por cada m/s de más, como mucho WALL_HARD_HIT_MAX_LOSS.
+// Así un golpe a tope no se convierte en un pinball, y los toques suaves rebotan igual que antes.
+export const WALL_HARD_HIT_SPEED = 4;
+export const WALL_HARD_HIT_LOSS = 0.05;
+export const WALL_HARD_HIT_MAX_LOSS = 0.4;
+
+// Con la bola en el suelo, velocidad máxima (m/s) con la que puede separarse de él. Evita los
+// botes al chocar con el canto de una pared, en las uniones o al pasar el borde de una rampa.
+// (Las futuras rampas de salto tendrán que saltarse este límite.)
+export const MAX_GROUND_BOUNCE_UP = 0.3;
 
 // Copa: rebote bajo para que la bola se quede dentro (su rozamiento es el del césped)
 export const CUP_RESTITUTION = 0.1;

@@ -110,7 +110,17 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - mientras toca la copa sin haber embocado, la velocidad hacia arriba se limita a
     `CUP_LIP_MAX_UP_SPEED` (si no, el borde del otro lado del agujero lanza la bola por encima
     de las paredes);
+  - **choques fuertes contra pared** (prompt 5b): además del rebote `WALL_RESTITUTION` (0,45),
+    si la velocidad "de frente" contra la pared pasa de `WALL_HARD_HIT_SPEED`, la bola pierde un
+    `WALL_HARD_HIT_LOSS` de velocidad por cada m/s de más (máximo `WALL_HARD_HIT_MAX_LOSS`).
+    Un golpe a tope ya no es un pinball;
+  - **sin botes** (prompt 5b): con la bola en el suelo, la velocidad con la que se separa de él
+    (componente según la normal del suelo) se limita a `MAX_GROUND_BOUNCE_UP`. Corta los botes
+    al chocar con el canto de una pared y el despegue al pasar el borde de una rampa; subir una
+    rampa no se ve afectado. Las futuras rampas de salto tendrán que saltarse este límite;
   - la velocidad nunca pasa de `MAX_BALL_SPEED`.
+- `npm run check:bounce` mide los rebotes: velocidad que conserva la bola en choques de frente
+  contra una pared y despegues del suelo en la rampa, las uniones y las paredes.
 - **Uniones del suelo**: el suelo de un hoyo se combina en una sola malla con los vértices
   unidos, así la corrección de bordes internos funciona también entre piezas.
 
@@ -252,7 +262,8 @@ GOLF/
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
-│   └── testRules.js      # Pruebas de las reglas (npm run test:rules)
+│   ├── testRules.js      # Pruebas de las reglas (npm run test:rules)
+│   └── bounceCheck.js    # Mide rebotes y despegues (npm run check:bounce)
 └── shared/
     ├── constants.js
     ├── protocol.js
@@ -389,6 +400,7 @@ Depuración (solo desarrollo):
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
 - `npm run test:rules`: pruebas automáticas de las reglas del hoyo (OK/FALLO por escenario).
+- `npm run check:bounce`: medir rebotes contra paredes y despegues del suelo.
 - `npm start`: modo partida (puerto 3000).
 
 ## Hoja de ruta (cada punto será un prompt)
@@ -433,7 +445,13 @@ Depuración (solo desarrollo):
     avisos (`ui/notices.js`: grande central + lista lateral), panel temporal de fin de hoyo
     (Enter repite), HUD con nombre del hoyo, par y "Golpes: N / máx", tecla R, "Reiniciar hoyo"
     en el panel y `window.golf` en desarrollo.
+  - Prompt 5b: menos rebote (`WALL_RESTITUTION` 0,45 + pérdida extra en choques fuertes) y sin
+    botes en el suelo (`MAX_GROUND_BOUNCE_UP`), con sus constantes en el panel F1 y
+    `npm run check:bounce`.
 - Notas:
+  - Efecto del prompt 5b en hole01: un golpe muy fuerte que cruza el agujero rebota flojo en la
+    pared del fondo y a menudo vuelve a entrar. Si resulta demasiado fácil, subir
+    `WALL_RESTITUTION` o dejar más espacio detrás del hoyo en el diseño.
   - De momento la física y las reglas corren en el cliente con un solo jugador (`'local'`); en
     el prompt 6 pasan al servidor. Entonces solo hay que cambiar `sendShot()` y `resetBall()`
     en `client/actions.js`.
