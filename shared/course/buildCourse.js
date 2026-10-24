@@ -5,6 +5,7 @@
 //
 // Salida:
 //   parts    [{ tag, geometry }]  tags: suelo, pared, copa, sensor-hoyo, base, decoracion
+//                                 (y agua, zona-fuera, preparados para piezas futuras)
 //   spawn    Vector3              punto de inicio de la bola
 //   hole     { position, radius } centro del agujero (a la altura del suelo) y su radio
 //   bounds   Box3                 caja que envuelve todo el recorrido
@@ -19,7 +20,7 @@ import { buildWalls } from './walls.js';
 import { cleanForMerge } from './geometry.js';
 import { VALID_ROTATIONS, cellKey, cellCenter, describePiece } from './grid.js';
 
-export const TAGS = ['suelo', 'pared', 'copa', 'sensor-hoyo', 'base', 'decoracion'];
+export const TAGS = ['suelo', 'pared', 'copa', 'sensor-hoyo', 'base', 'decoracion', 'agua', 'zona-fuera'];
 
 export function buildCourse(holeData) {
   const warnings = [];

@@ -10,8 +10,9 @@
 // y las superficies usan Average. ¡Ojo! Ninguna superficie debe usar Max para el rozamiento:
 // ganaría a Multiply y daría max(1, f) = 1.
 
-// Tags del recorrido que tienen física ('base' y 'decoracion' son solo visuales)
-export const PHYSICAL_TAGS = ['suelo', 'pared', 'copa'];
+// Tags del recorrido que tienen física ('base' y 'decoracion' son solo visuales).
+// 'agua' y 'zona-fuera' aún no los usa ninguna pieza: están preparados para el prompt 13.
+export const PHYSICAL_TAGS = ['suelo', 'pared', 'copa', 'agua', 'zona-fuera'];
 
 export function surfaceMaterial(tag, params) {
   switch (tag) {
@@ -21,6 +22,10 @@ export function surfaceMaterial(tag, params) {
       return { friction: params.WALL_FRICTION, restitution: params.WALL_RESTITUTION };
     case 'copa':
       return { friction: params.FLOOR_FRICTION, restitution: params.CUP_RESTITUTION };
+    // Zonas de fuera de límites: se comportan como el césped; las reglas sacan la bola al tocarlas
+    case 'agua':
+    case 'zona-fuera':
+      return { friction: params.FLOOR_FRICTION, restitution: params.FLOOR_RESTITUTION };
     default:
       throw new Error(`La superficie "${tag}" no tiene material`);
   }

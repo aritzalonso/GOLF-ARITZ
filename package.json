@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "check:course": "node scripts/checkCourse.js",
-    "sim": "node scripts/simShot.js"
+    "sim": "node scripts/simShot.js",
+    "test:rules": "node scripts/testRules.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

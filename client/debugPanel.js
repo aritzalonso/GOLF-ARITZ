@@ -47,20 +47,27 @@ const SETTINGS_RANGES = {
   CAMERA_LOOK_HEIGHT: [0, 1, 0.01],
 };
 
-// onReset: "Volver a la salida" (coloca la bola, pone los golpes a 0 y cancela el apuntado)
-export function createDebugPanel({ physics, ballId, onReset }) {
+// onRestartHole: "Reiniciar hoyo" (todo a cero usando las reglas)
+export function createDebugPanel({ physics, rules, ballId, onRestartHole }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
-  gui.add({ reset: onReset }, 'reset').name('Volver a la salida');
+  gui.add({ restart: onRestartHole }, 'restart').name('Reiniciar hoyo');
 
   // --- Datos en vivo (solo lectura) ---
-  const live = { speed: '0.00 m/s', onGround: false, surface: '—', stopped: true, holed: false };
+  const live = { status: '—', speed: '0.00 m/s', onGround: false, surface: '—', stopped: true, holed: false };
   const liveFolder = gui.addFolder('Bola en vivo');
+  liveFolder.add(live, 'status').name('Estado').listen().disable();
   liveFolder.add(live, 'speed').name('Velocidad').listen().disable();
   liveFolder.add(live, 'onGround').name('En el suelo').listen().disable();
   liveFolder.add(live, 'surface').name('Superficie').listen().disable();
   liveFolder.add(live, 'stopped').name('Parada').listen().disable();
   liveFolder.add(live, 'holed').name('Embocada').listen().disable();
+
+  // --- Reglas (en el prompt 8 vendrán de los ajustes de la sala) ---
+  const rulesFolder = gui.addFolder('Reglas');
+  rulesFolder.add(rules.config, 'maxStrokes', 1, 30, 1).name('Golpes máximos');
+  rulesFolder.add(rules.config, 'resetPenalty').name('Penalización al reiniciar');
+  rulesFolder.close();
 
   // --- Golpe ---
   const shotFolder = gui.addFolder('Golpe');
@@ -89,6 +96,8 @@ export function createDebugPanel({ physics, ballId, onReset }) {
   });
 
   function update(states) {
+    const player = rules.getPlayers().find((p) => p.id === ballId);
+    live.status = player ? (player.respawning ? 'reapareciendo' : player.status) : '—';
     const state = states.find((s) => s.id === ballId);
     if (!state) return;
     live.speed = `${state.speed.toFixed(2)} m/s`;

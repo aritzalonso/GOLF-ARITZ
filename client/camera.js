@@ -70,11 +70,14 @@ export function createFollowCamera(camera, course) {
     );
     view.distance += (view.targetDistance - view.distance) * smoothing(settings.ZOOM_SMOOTHING, dt);
 
-    // El punto que mira sigue a la bola con suavizado
-    desiredLookAt.copy(ballPosition).y += settings.CAMERA_LOOK_HEIGHT;
-    if (hasTarget) lookAt.lerp(desiredLookAt, smoothing(settings.FOLLOW_SMOOTHING, dt));
-    else lookAt.copy(desiredLookAt);
-    hasTarget = true;
+    // El punto que mira sigue a la bola con suavizado. Si no hay bola (por ejemplo, mientras
+    // reaparece tras salir de límites), se queda donde estaba
+    if (ballPosition) {
+      desiredLookAt.copy(ballPosition).y += settings.CAMERA_LOOK_HEIGHT;
+      if (hasTarget) lookAt.lerp(desiredLookAt, smoothing(settings.FOLLOW_SMOOTHING, dt));
+      else lookAt.copy(desiredLookAt);
+      hasTarget = true;
+    }
 
     // Dirección desde el punto que mira hacia la cámara
     offset.set(
@@ -102,6 +105,10 @@ export function createFollowCamera(camera, course) {
   return {
     update,
     aimDirection,
+    // La próxima vez salta directamente a la bola, sin viaje suavizado (al reaparecer)
+    snap() {
+      hasTarget = false;
+    },
     get frozen() {
       return view.frozen;
     },

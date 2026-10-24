@@ -161,6 +161,41 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - `npm run check:course` construye un hoyo en Node y muestra partes, triángulos, spawn, hoyo
   y avisos (`npm run check:course -- ruta/al/hoyo.js` para otro archivo).
 
+### Módulo de reglas compartido (`shared/rules/`)
+- Igual que la física: sin DOM ni Node. Envuelve la física de un hoyo y lleva la cuenta de cada
+  jugador. Ahora lo usa el cliente; en el prompt 6 lo usará el servidor tal cual.
+- API (`holeRules.js`):
+  ```js
+  const rules = createHoleRules(physics, course, holeData, { maxStrokes: 15, resetPenalty: false });
+  rules.addPlayer(id) / removePlayer(id)
+  rules.hit(id, { x, z }, velocidad)   // solo 'jugando', bola parada y sin reaparecer
+  rules.resetBall(id)                  // R: vuelve a lastShotPosition aunque se mueva (1 s de espera)
+  const alpha = rules.step(dt)         // avanza física + reglas
+  rules.getPlayers()                   // [{ id, strokes, maxStrokes, status, respawning, lastShotPosition }]
+  rules.drainEvents()                  // eventos (ver abajo)
+  rules.restartHole()                  // todos a la salida con 0 golpes
+  rules.config                         // { maxStrokes, resetPenalty }, modificable en vivo
+  ```
+- Estado del jugador: `'jugando' | 'embocado' | 'maximo'`, más `respawning` mientras reaparece.
+- Eventos: `'golpe'`, `'fuera'` (`reason`), `'reaparecida'` (`cause`: `'fuera'` | `'reinicio'`),
+  `'embocada'` (`strokes`, `par`, `term`) y `'maximo'`.
+- **Fuera de límites** (`'fuera'`), con su motivo:
+  - `'caida'`: la bola baja de `killY`;
+  - `'pared'`: la bola se para encima de una pared;
+  - `'agua'` / `'zona-fuera'`: el rayo del suelo toca una superficie de
+    `OUT_OF_BOUNDS_SURFACES` (preparado; aún no hay piezas con esas etiquetas);
+  - `'atascada'`: más de `MAX_ROLL_TIME` (30 s) moviéndose sin parar.
+
+  La bola desaparece de la física y, tras `REAPPEAR_DELAY` (0,8 s), reaparece parada en
+  `lastShotPosition`. +1 golpe si `resetPenalty`.
+- **R** (`resetBall`): igual penalización; no se permite embocado ni durante `RESET_COOLDOWN`.
+- **Golpes máximos**: con `strokes ≥ maxStrokes` y la bola parada sin embocar → `'maximo'`.
+- **Términos** (`scoreTerms.js`, tabla de golf real): "Hoyo en uno" (prioridad), Cóndor (−4),
+  Albatros (−3), Eagle (−2), Birdie (−1), Par, Bogey (+1), Doble bogey (+2), Triple bogey (+3),
+  y "+N" a partir de ahí.
+- `npm run test:rules` comprueba los escenarios en Node (fuera, R, espera de R, máximo, embocar,
+  golpe en movimiento, parada en pared y tabla de términos).
+
 ### Red
 - Socket.IO con mensajes definidos en `shared/protocol.js`.
 - El servidor simula a 120 pasos/s y envía **instantáneas** con la posición y rotación de las
@@ -213,10 +248,11 @@ GOLF/
 │   ├── network.js        # Conexión Socket.IO y reloj compartido
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
 │   ├── debugPanel.js     # Panel lil-gui, F1 (solo desarrollo)
-│   └── ui/               # HUD (mira, fuerza, golpes, overlay), avisos, menús… (HTML + CSS)
+│   └── ui/               # HUD, avisos (notices.js), panel de fin de hoyo, menús… (HTML + CSS)
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
-│   └── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
+│   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
+│   └── testRules.js      # Pruebas de las reglas (npm run test:rules)
 └── shared/
     ├── constants.js
     ├── protocol.js
@@ -232,6 +268,9 @@ GOLF/
     │   ├── pieces.js     # Tipos de pieza
     │   ├── walls.js      # Paredes automáticas y postes
     │   └── buildCourse.js# Constructor: datos del hoyo → partes etiquetadas
+    ├── rules/
+    │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
+    │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
     └── holes/            # Datos de cada hoyo
 ```
 
@@ -303,7 +342,9 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
     `sendShot()`; luego sigue por inercia y se desvanece. Con tirón < `PULL_MIN` se cancela.
   - **Clic derecho** cancela. Perder el bloqueo (Esc) también.
 - **Rueda**: acercar o alejar la cámara.
-- **R**: reiniciar bola.
+- **R**: reiniciar bola (implementado): vuelve al sitio del último golpe; pasa por
+  `resetBall()` en `client/actions.js`, igual que los golpes.
+- **Enter**: en el panel temporal de fin de hoyo, repetir el hoyo (hasta el prompt 9).
 - **Espacio**: saltar, si está activado.
 - **Tab** (mantener): marcador.
 - **V**: cámara libre para mirar el hoyo.
@@ -311,9 +352,13 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - Sensibilidad del ratón y modo de golpe configurables en el menú de opciones.
 
 Depuración (solo desarrollo):
-- **F1**: panel de ajustes (lil-gui): "Volver a la salida" (pone los golpes a 0), datos de la
-  bola en vivo, golpe (`PULL_MAX`, `PULL_MIN`, `POWER_CURVE`), cámara y ratón (`settings.js`),
-  física, y "Copiar constantes" (bloques para `constants.js` y `settings.js`).
+- **F1**: panel de ajustes (lil-gui): "Reiniciar hoyo" (todo a cero), datos de la bola en vivo
+  (con su estado), reglas (golpes máximos, penalización), golpe (`PULL_MAX`, `PULL_MIN`,
+  `POWER_CURVE`), cámara y ratón (`settings.js`), física, y "Copiar constantes" (bloques para
+  `constants.js` y `settings.js`).
+- En la consola del navegador (solo `npm run dev`): `golf.physics`, `golf.rules`, `golf.course`.
+  Por ejemplo, `golf.physics.placeBall('local', { x: 4, y: 0.6, z: -10 })` coloca la bola cerca
+  del hoyo.
 - **F2**: modo alambre.
 - **F3**: colisionadores de Rapier dibujados como líneas.
 - **F4**: cámara de depuración con OrbitControls (suelta el cursor; no se puede golpear).
@@ -343,6 +388,7 @@ Depuración (solo desarrollo):
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
+- `npm run test:rules`: pruebas automáticas de las reglas del hoyo (OK/FALLO por escenario).
 - `npm start`: modo partida (puerto 3000).
 
 ## Hoja de ruta (cada punto será un prompt)
@@ -366,7 +412,7 @@ Depuración (solo desarrollo):
 
 ## Estado actual
 
-- Prompt actual: 4 terminado (cámara, Pointer Lock y golpe en modo alternativo). Siguiente: 5.
+- Prompt actual: 5 terminado (reglas del hoyo, fuera de límites, R y avisos). Siguiente: 6.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -382,13 +428,17 @@ Depuración (solo desarrollo):
     con suavizado y sin atravesar paredes (rayo), F4 con OrbitControls, golpe en modo
     alternativo con putter visible (`putter.js`, `putterModel.js`), flecha y barra de fuerza,
     mira, contador "Golpes: N", `actions.js` con `sendShot()` y `client/settings.js`.
+  - Prompt 5: módulo `shared/rules/` (golpes, fuera de límites, reaparición, R con espera y
+    penalización, embocar con término, golpes máximos), `npm run test:rules` (8 escenarios),
+    avisos (`ui/notices.js`: grande central + lista lateral), panel temporal de fin de hoyo
+    (Enter repite), HUD con nombre del hoyo, par y "Golpes: N / máx", tecla R, "Reiniciar hoyo"
+    en el panel y `window.golf` en desarrollo.
 - Notas:
-  - De momento la física corre en el cliente con una sola bola (`'local'`); en el prompt 6 pasa
-    al servidor. Entonces solo hay que cambiar `sendShot()` en `client/actions.js`.
-  - El contador de golpes es local (en `main.js`); en el prompt 9 lo llevará el servidor.
-  - Temporal: el aviso "¡Dentro!" (los avisos de verdad llegan en el prompt 5).
-  - Una bola que cae fuera del recorrido sigue cayendo para siempre: el fuera de límites
-    (`killY`) es del prompt 5.
+  - De momento la física y las reglas corren en el cliente con un solo jugador (`'local'`); en
+    el prompt 6 pasan al servidor. Entonces solo hay que cambiar `sendShot()` y `resetBall()`
+    en `client/actions.js`.
+  - Temporal: el panel de fin de hoyo con Enter (se sustituye en el prompt 9). La
+    configuración de reglas está fija en `main.js` (llegará de la sala en el prompt 8).
   - Cambio de diseño en el prompt 2: paredes automáticas. Las piezas `recta`, `final` y
     `abierta` ya no existen; todas son `suelo`. `PIECE_SIZE` pasó a llamarse `TILE_SIZE`.
   - `npm run dev` solo arranca Vite (puerto 5173); el servidor llegará en el prompt 6.

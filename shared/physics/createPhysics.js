@@ -67,24 +67,32 @@ export function createPhysics(RAPIER, course) {
     return accumulator / stepSize;
   }
 
+  function describeBall(ball) {
+    const velocity = ball.body.linvel();
+    return {
+      id: ball.id,
+      position: ball.current.position,
+      rotation: ball.current.rotation,
+      previousPosition: ball.previous.position,
+      previousRotation: ball.previous.rotation,
+      velocity,
+      speed: Math.hypot(velocity.x, velocity.y, velocity.z),
+      stopped: ball.stopped,
+      onGround: ball.onGround,
+      surface: ball.surface,
+      groundNormal: ball.groundNormal,
+      holed: ball.holed,
+    };
+  }
+
   function getState() {
-    return [...balls.values()].map((ball) => {
-      const velocity = ball.body.linvel();
-      return {
-        id: ball.id,
-        position: ball.current.position,
-        rotation: ball.current.rotation,
-        previousPosition: ball.previous.position,
-        previousRotation: ball.previous.rotation,
-        velocity,
-        speed: Math.hypot(velocity.x, velocity.y, velocity.z),
-        stopped: ball.stopped,
-        onGround: ball.onGround,
-        surface: ball.surface,
-        groundNormal: ball.groundNormal,
-        holed: ball.holed,
-      };
-    });
+    return [...balls.values()].map(describeBall);
+  }
+
+  // Estado de una sola bola, o null si no existe
+  function getBallState(id) {
+    const ball = balls.get(id);
+    return ball ? describeBall(ball) : null;
   }
 
   // Aplica al mundo los parámetros cambiados en params, sin recargar nada
@@ -116,6 +124,7 @@ export function createPhysics(RAPIER, course) {
     },
     step,
     getState,
+    getBallState,
     drainEvents: () => events.splice(0),
     // Líneas de todos los colisionadores, para dibujarlos al depurar (F3)
     debugLines: () => world.debugRender(),

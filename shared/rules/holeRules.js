@@ -1,0 +1,196 @@
+// Reglas de un hoyo. Envuelven la física y llevan la cuenta de cada jugador.
+// Igual que la física, no dependen ni del navegador ni de Node: ahora las usa el cliente y en
+// el prompt 6 las usará el servidor sin reescribirlas.
+//
+// Uso:
+//   const rules = createHoleRules(physics, course, holeData, { maxStrokes: 15, resetPenalty: false });
+//   rules.addPlayer(id) / removePlayer(id)
+//   rules.hit(id, { x, z }, velocidad)   // true si se ha golpeado
+//   rules.resetBall(id)                  // tecla R: vuelve al sitio del último golpe
+//   const alpha = rules.step(dt)         // avanza física + reglas (alpha sirve para interpolar)
+//   rules.getPlayers()                   // [{ id, strokes, status, respawning, … }]
+//   rules.drainEvents()                  // [{ type, id, … }] (ver abajo)
+//   rules.restartHole()                  // todos a la salida, con 0 golpes
+//
+// Estados del jugador: 'jugando' | 'embocado' | 'maximo'
+// Eventos:
+//   { type: 'golpe', id, strokes }
+//   { type: 'fuera', id, reason, penalty }   reason: 'caida' | 'pared' | 'atascada' | etiqueta
+//   { type: 'reaparecida', id, cause, penalty }   cause: 'fuera' | 'reinicio'
+//   { type: 'embocada', id, strokes, par, term }
+//   { type: 'maximo', id, strokes }
+
+import {
+  DEFAULT_MAX_STROKES,
+  MAX_ROLL_TIME,
+  REAPPEAR_DELAY,
+  RESET_COOLDOWN,
+  OUT_OF_BOUNDS_SURFACES,
+} from '../constants.js';
+import { scoreTerm } from './scoreTerms.js';
+
+const copy = (v) => ({ x: v.x, y: v.y, z: v.z });
+
+export function createHoleRules(physics, course, holeData, config = {}) {
+  // Objeto modificable: el panel de ajustes puede cambiarlo en vivo
+  const settings = { maxStrokes: DEFAULT_MAX_STROKES, resetPenalty: false, ...config };
+  const players = new Map();
+  const events = [];
+  let time = 0; // reloj de las reglas (segundos), para los temporizadores
+
+  function newPlayer(id) {
+    return {
+      id,
+      strokes: 0,
+      status: 'jugando',
+      lastShotPosition: copy(course.spawn),
+      respawning: false,
+      respawnAt: 0,
+      movingTime: 0,
+      lastResetTime: -Infinity,
+    };
+  }
+
+  function addPlayer(id) {
+    physics.addBall(id, course.spawn);
+    players.set(id, newPlayer(id));
+  }
+
+  function removePlayer(id) {
+    physics.removeBall(id);
+    players.delete(id);
+  }
+
+  function hit(id, direction, speed) {
+    const player = players.get(id);
+    if (!player || player.status !== 'jugando' || player.respawning) return false;
+    const ball = physics.getBallState(id);
+    if (!ball || !ball.stopped) return false;
+
+    const position = copy(ball.position);
+    if (!physics.hit(id, direction, speed)) return false;
+    player.lastShotPosition = position;
+    player.strokes++;
+    player.movingTime = 0;
+    events.push({ type: 'golpe', id, strokes: player.strokes });
+    return true;
+  }
+
+  // R: devuelve la bola al sitio del último golpe, aunque se esté moviendo (como en Golf It!)
+  function resetBall(id) {
+    const player = players.get(id);
+    if (!player || player.status !== 'jugando' || player.respawning) return false;
+    if (time - player.lastResetTime < RESET_COOLDOWN) return false;
+
+    player.lastResetTime = time;
+    physics.placeBall(id, player.lastShotPosition);
+    player.movingTime = 0;
+    const penalty = settings.resetPenalty;
+    if (penalty) player.strokes++;
+    events.push({ type: 'reaparecida', id, cause: 'reinicio', penalty });
+    return true;
+  }
+
+  // Fuera de límites: la bola desaparece y reaparecerá en el sitio del último golpe
+  function goOut(player, reason) {
+    physics.removeBall(player.id);
+    player.respawning = true;
+    player.respawnAt = time + REAPPEAR_DELAY;
+    player.movingTime = 0;
+    const penalty = settings.resetPenalty;
+    if (penalty) player.strokes++;
+    events.push({ type: 'fuera', id: player.id, reason, penalty });
+  }
+
+  function step(dt) {
+    time += dt;
+    const alpha = physics.step(dt);
+
+    // 1. Lo que ha pasado en la física
+    for (const event of physics.drainEvents()) {
+      const player = players.get(event.id);
+      if (!player || player.status !== 'jugando' || player.respawning) continue;
+
+      if (event.type === 'embocada') {
+        player.status = 'embocado';
+        events.push({
+          type: 'embocada',
+          id: player.id,
+          strokes: player.strokes,
+          par: holeData.par,
+          term: scoreTerm(player.strokes, holeData.par),
+        });
+      } else if (event.type === 'parada' && physics.getBallState(player.id)?.surface === 'pared') {
+        goOut(player, 'pared'); // se ha quedado parada encima de una pared
+      }
+    }
+
+    // 2. Revisión de cada jugador
+    for (const player of players.values()) {
+      if (player.respawning) {
+        if (time >= player.respawnAt) {
+          physics.addBall(player.id, player.lastShotPosition); // nace parada
+          player.respawning = false;
+          events.push({ type: 'reaparecida', id: player.id, cause: 'fuera', penalty: settings.resetPenalty });
+        }
+        continue;
+      }
+      if (player.status !== 'jugando') continue;
+      const ball = physics.getBallState(player.id);
+      if (!ball) continue;
+
+      if (ball.position.y < course.killY) {
+        goOut(player, 'caida');
+        continue;
+      }
+      if (ball.surface && OUT_OF_BOUNDS_SURFACES.includes(ball.surface)) {
+        goOut(player, ball.surface);
+        continue;
+      }
+      player.movingTime = ball.stopped ? 0 : player.movingTime + dt;
+      if (player.movingTime > MAX_ROLL_TIME) {
+        goOut(player, 'atascada');
+        continue;
+      }
+      // Golpes máximos: cuando la bola se para sin haber embocado
+      if (ball.stopped && player.strokes >= settings.maxStrokes) {
+        player.status = 'maximo';
+        events.push({ type: 'maximo', id: player.id, strokes: player.strokes });
+      }
+    }
+
+    return alpha;
+  }
+
+  // Todos a la salida, con 0 golpes
+  function restartHole() {
+    for (const player of players.values()) {
+      if (physics.getBallState(player.id)) physics.placeBall(player.id, course.spawn);
+      else physics.addBall(player.id, course.spawn);
+      players.set(player.id, newPlayer(player.id));
+    }
+  }
+
+  function getPlayers() {
+    return [...players.values()].map((p) => ({
+      id: p.id,
+      strokes: p.strokes,
+      maxStrokes: settings.maxStrokes,
+      status: p.status,
+      respawning: p.respawning,
+      lastShotPosition: copy(p.lastShotPosition),
+    }));
+  }
+
+  return {
+    config: settings,
+    addPlayer,
+    removePlayer,
+    hit,
+    resetBall,
+    step,
+    restartHole,
+    getPlayers,
+    drainEvents: () => events.splice(0),
+  };
+}

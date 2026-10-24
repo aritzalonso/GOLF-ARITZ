@@ -18,6 +18,9 @@ const MATERIALS = {
   copa: cartoonMaterial({ color: 0x3a3a3a }),
   // polygonOffset adelanta un poco la alfombrilla para que no parpadee contra el suelo
   decoracion: cartoonMaterial({ color: 0xe0533d, polygonOffset: true, polygonOffsetFactor: -1 }),
+  // Preparados para piezas futuras (aún no hay ninguna que los use)
+  agua: cartoonMaterial({ color: 0x3fa7e0, roughness: 0.2 }),
+  'zona-fuera': cartoonMaterial({ color: 0xb5523b }),
 };
 
 const CASTS_SHADOW = new Set(['pared']);

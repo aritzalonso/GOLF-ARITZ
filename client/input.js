@@ -61,6 +61,8 @@ export function createInput(canvas) {
   });
 
   window.addEventListener('keydown', (event) => {
+    // Escribiendo en un campo del panel (por ejemplo, un número), las teclas no son del juego
+    if (event.target.closest?.('input, textarea, select')) return;
     if (!keysDown.has(event.code)) pending.pressedKeys.add(event.code);
     keysDown.add(event.code);
   });

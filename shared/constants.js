@@ -97,3 +97,23 @@ export const PULL_MIN = 10;
 // Curva de fuerza: fuerza = (tirón / PULL_MAX) ^ POWER_CURVE.
 // Con más de 1, los golpes suaves son más fáciles de controlar.
 export const POWER_CURVE = 1.4;
+
+// ---------------------------------------------------------------------------------------
+// Reglas del hoyo
+// ---------------------------------------------------------------------------------------
+
+// Golpes máximos por hoyo si la sala no dice otra cosa
+export const DEFAULT_MAX_STROKES = 15;
+
+// Si la bola lleva más de estos segundos moviéndose sin pararse, cuenta como fuera de límites
+// (seguridad por si se queda atrapada rodando o rebotando sin fin)
+export const MAX_ROLL_TIME = 30;
+
+// Segundos que tarda la bola en reaparecer tras salir de límites
+export const REAPPEAR_DELAY = 0.8;
+
+// Segundos mínimos entre dos reinicios con R (evita el spam)
+export const RESET_COOLDOWN = 1;
+
+// Superficies que sacan la bola de límites al tocarlas (aún no hay piezas que las usen)
+export const OUT_OF_BOUNDS_SURFACES = ['agua', 'zona-fuera'];
