@@ -18,24 +18,39 @@ export function createScene() {
   const ambient = new THREE.HemisphereLight(0xcfe8ff, 0x4a6b3a, 1.2);
   scene.add(ambient);
 
-  // Luz direccional: hace de sol y es la única que proyecta sombras
+  // Luz direccional: hace de sol y es la única que proyecta sombras.
+  // Su posición y su caja de sombras se ajustan al recorrido con fitSunToBounds().
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-  sun.position.set(4, 8, 3);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  // La sombra se calcula dentro de una "caja"; la ajustamos al tamaño del suelo de prueba
-  const shadowCamera = sun.shadow.camera;
-  shadowCamera.left = -4;
-  shadowCamera.right = 4;
-  shadowCamera.top = 4;
-  shadowCamera.bottom = -4;
-  shadowCamera.near = 0.5;
-  shadowCamera.far = 20;
   // Pequeño ajuste para evitar rayas en las sombras ("shadow acne")
   sun.shadow.bias = -0.0005;
   scene.add(sun);
+  scene.add(sun.target); // el punto al que apunta el sol tiene que estar en la escena para moverlo
 
-  return { renderer, scene };
+  return { renderer, scene, sun };
+}
+
+// Dirección desde la que llega la luz del sol (arriba y un poco de lado)
+const SUN_DIRECTION = new THREE.Vector3(4, 8, 3).normalize();
+
+// Coloca el sol apuntando al centro del recorrido y ajusta la "caja" dentro de la que se
+// calculan las sombras para que cubra todo el recorrido, sin desperdiciar resolución.
+export function fitSunToBounds(sun, bounds) {
+  const center = bounds.getCenter(new THREE.Vector3());
+  const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
+
+  sun.target.position.copy(center);
+  sun.position.copy(center).addScaledVector(SUN_DIRECTION, radius * 2);
+
+  const shadowCamera = sun.shadow.camera;
+  shadowCamera.left = -radius;
+  shadowCamera.right = radius;
+  shadowCamera.top = radius;
+  shadowCamera.bottom = -radius;
+  shadowCamera.near = 0.1;
+  shadowCamera.far = radius * 4;
+  shadowCamera.updateProjectionMatrix();
 }
 
 // Cielo degradado: un lienzo de 2D pintado de azul (arriba) a casi blanco (abajo),

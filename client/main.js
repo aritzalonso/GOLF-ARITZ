@@ -1,33 +1,35 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BALL_RADIUS } from '@shared/constants.js';
-import { createScene } from './scene.js';
-import { createCamera } from './camera.js';
+import { buildCourse } from '@shared/course/buildCourse.js';
+import hole01 from '@shared/holes/hole01.js';
+import { createScene, fitSunToBounds } from './scene.js';
+import { createCamera, createInspectionControls } from './camera.js';
+import { createCourseView } from './courseView.js';
+import { createFlag } from './flag.js';
+import { setupWireframeToggle } from './debug.js';
 import { createFpsCounter } from './ui/fpsCounter.js';
 
-const { renderer, scene } = createScene();
+const { renderer, scene, sun } = createScene();
 
-// --- Escena de prueba (temporal): un suelo de 6x6 y una bola encima ---
+// --- Hoyo de prueba ---
 
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(6, 6),
-  new THREE.MeshStandardMaterial({ color: 0x4caf50 }),
-);
-// PlaneGeometry nace vertical; lo tumbamos para que quede en el plano XZ (Y hacia arriba)
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
+const course = buildCourse(hole01);
+scene.add(createCourseView(course));
+if (course.hole) scene.add(createFlag(course.hole.position));
+fitSunToBounds(sun, course.bounds);
 
 const ball = new THREE.Mesh(
   new THREE.SphereGeometry(BALL_RADIUS, 32, 16),
   new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }),
 );
-// El centro de la bola está a un radio de altura, así queda apoyada en el suelo
-ball.position.set(0, BALL_RADIUS, 0);
+if (course.spawn) ball.position.copy(course.spawn);
 ball.castShadow = true;
 scene.add(ball);
 
-const camera = createCamera(ball.position);
+const camera = createCamera();
+const controls = createInspectionControls(camera, renderer.domElement, course.bounds);
+setupWireframeToggle(scene);
 
 // --- Adaptarse al tamaño de la ventana ---
 
@@ -45,6 +47,7 @@ const timer = new THREE.Timer();
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   fps.update(timer.getDelta());
+  controls.update();
   renderer.render(scene, camera);
 });
 

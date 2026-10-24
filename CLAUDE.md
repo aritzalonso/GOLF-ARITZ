@@ -45,11 +45,13 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 ## Unidades y medidas (valores iniciales, ajustables en `shared/constants.js`)
 
 - 1 unidad = 1 metro. El eje Y apunta hacia arriba.
-- Pieza de recorrido: 2 × 2 unidades.
+- Casilla de recorrido (`TILE_SIZE`): 2 × 2 unidades.
 - Bola: radio 0.1.
 - Copa del hoyo: radio 0.2 y profundidad 0.3.
 - Paredes: alto 0.3 y grosor 0.15.
-- Desnivel de una rampa: 0.5 por pieza.
+- Desnivel de una rampa (y de un nivel al siguiente): 0.5 por pieza.
+- Zócalo decorativo: baja 0.5 por debajo del suelo más bajo del hoyo.
+- Fuera de límites (`killY`): 2 por debajo del nivel más bajo del hoyo.
 
 ## Arquitectura
 
@@ -82,28 +84,51 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   que la bola no dé saltitos al pasar de una pieza a otra.
 
 ### Recorridos hechos con piezas (`shared/course/`)
-- Un hoyo es un **archivo de datos** con:
-  - nombre, par y tema;
-  - lista de **piezas** en una cuadrícula, cada una con tipo, x, z, rotación (0/90/180/270)
-    y nivel de altura;
-  - lista de **obstáculos** (molinos, aceleradores, cañones…);
-  - altura mínima: por debajo de ella la bola está fuera.
-- **Constructor de geometría compartido**: a partir de los datos genera la geometría con Three.js
-  y la devuelve como partes etiquetadas: `suelo`, `pared`, `copa`, `zona-fuera`, `sensor-hoyo`…
+- **Formato de un hoyo** (`shared/holes/holeXX.js`):
+  `export default { id, nombre, par, tema, piezas: [{ tipo, x, z, rot, nivel }], obstaculos: [] }`
+  (obstáculos: molinos, aceleradores, cañones…, más adelante).
+- **Convenciones de la cuadrícula** (`grid.js`):
+  - la pieza (x, z, nivel) tiene su centro en `(x * TILE_SIZE, nivel * RAMP_RISE, z * TILE_SIZE)`;
+  - Norte = −Z, Este = +X;
+  - `rot` en grados (0/90/180/270), sentido horario visto desde arriba. Con rot 0 el "frente"
+    de la pieza mira al norte;
+  - lados numerados en sentido horario: 0 = N, 1 = E, 2 = S, 3 = O. Al rotar la pieza, sus
+    lados rotan con ella.
+- **Tipos de pieza** (`pieces.js`). Cada tipo declara sus 4 lados locales `[N, E, S, O]`:
+  `{ height: 0 | 1 }` si conecta (a esa altura relativa, en niveles) o `null` si no conecta
+  (entonces la propia pieza dibuja su pared por ese lado).
+  - `suelo`: cuadrado plano, conecta por los 4 lados.
+  - `salida`: como suelo, más una alfombrilla decorativa y el punto de inicio en el centro.
+  - `hoyo`: cuadrado con un agujero circular real en el centro, una copa debajo (con fondo) y
+    un sensor en el fondo de la copa. Conecta por los 4 lados.
+  - `rampa`: sube un nivel de sur a norte (S a altura 0, N a altura 1). E y O no conectan:
+    llevan pared inclinada que sigue la pendiente.
+  - `curva`: cuarto de círculo de radio TILE_SIZE centrado en la esquina SE local. Conecta
+    por S y E y lleva su propia pared curva siguiendo el arco.
+- **Paredes automáticas** (`walls.js`):
+  - un borde lleva pared si la pieza conecta por ese lado y NO hay vecino que conecte de
+    vuelta a la misma altura absoluta;
+  - la pared va **por fuera** del borde (su cara interior coincide con él), así la zona
+    jugable de cada pieza mide exactamente TILE_SIZE;
+  - debajo de cada pared hay un faldón (tag `base`) hasta el fondo del zócalo;
+  - en las esquinas exteriores se ponen **postes** para que no queden huecos.
+- **Avisos**: el constructor avisa (con `console.warn` y en `warnings`) si dos piezas se
+  pisan, si un borde que conecta no encaja con su vecino (por ejemplo una rampa mal girada),
+  si un tipo o una rotación no existen, o si falta la salida o el hoyo.
+- **Constructor compartido** (`buildCourse.js`): solo usa el núcleo de Three.js y addons sin
+  navegador, porque el servidor lo usará en Node. Devuelve
+  `{ parts: [{ tag, geometry }], spawn, hole: { position, radius }, bounds, killY, warnings }`.
+  - Tags: `suelo`, `pared`, `copa`, `sensor-hoyo`, `base` (zócalo, solo visual) y
+    `decoracion` (alfombrilla, solo visual).
+  - El suelo de todas las piezas se fusiona en **una sola geometría con los vértices unidos**
+    (`mergeGeometries` + `mergeVertices`), sin costuras entre piezas. Las paredes se fusionan
+    en otra.
   - El **cliente** usa esas partes para dibujar, con un material distinto por etiqueta.
-  - La **física** usa sus vértices e índices para crear los colisionadores (trimesh), con el
-    material que le toca.
-  - Así lo que se ve es exactamente con lo que choca la bola.
-- La pieza **hoyo** tiene un agujero real en el suelo y una copa debajo. Un **sensor** en el
-  fondo de la copa detecta que la bola ha entrado.
-- Piezas iniciales:
-  - `salida`: con el punto de inicio;
-  - `recta`;
-  - `curva`;
-  - `final`: tramo cerrado por un lado;
-  - `rampa`;
-  - `abierta`: suelo sin paredes;
-  - `hoyo`.
+    Las franjas del césped las pinta el cliente sobre una copia del suelo.
+  - La **física** usará sus vértices e índices para crear los colisionadores (trimesh), con el
+    material que le toca. Así lo que se ve es exactamente con lo que choca la bola.
+- `npm run check:course` construye un hoyo en Node y muestra partes, triángulos, spawn, hoyo
+  y avisos (`npm run check:course -- ruta/al/hoyo.js` para otro archivo).
 
 ### Red
 - Socket.IO con mensajes definidos en `shared/protocol.js`.
@@ -146,17 +171,25 @@ GOLF/
 │   ├── scene.js          # Escena, luces, cielo, renderizador
 │   ├── camera.js         # Cámara orbital, espectador, cámara libre
 │   ├── courseView.js     # Dibuja un hoyo a partir de las partes
+│   ├── flag.js           # Bandera decorativa del hoyo
 │   ├── putter.js         # Palo visible y lógica del golpe con el ratón
 │   ├── ballsView.js      # Bolas, estelas, nombres, interpolación
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
 │   ├── network.js        # Conexión Socket.IO y reloj compartido
 │   ├── debug.js          # lil-gui y dibujado de colisionadores (solo desarrollo)
 │   └── ui/               # Menús, sala, HUD, marcador (HTML + CSS)
+├── scripts/
+│   └── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 └── shared/
     ├── constants.js
     ├── protocol.js
     ├── physics/          # Mundo Rapier, bolas, materiales, obstáculos
-    ├── course/           # Piezas y constructor de geometría
+    ├── course/
+    │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
+    │   ├── geometry.js   # Funciones de geometría de bajo nivel (bloques, polígonos, copa…)
+    │   ├── pieces.js     # Tipos de pieza
+    │   ├── walls.js      # Paredes automáticas y postes
+    │   └── buildCourse.js# Constructor: datos del hoyo → partes etiquetadas
     └── holes/            # Datos de cada hoyo
 ```
 
@@ -250,6 +283,7 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - `npm install`: instalar dependencias.
 - `npm run dev`: desarrollo.
 - `npm run build`: empaquetar el cliente.
+- `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
 - `npm start`: modo partida (puerto 3000).
 
 ## Hoja de ruta (cada punto será un prompt)
@@ -273,16 +307,23 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 
 ## Estado actual
 
-- Prompt actual: 1 terminado (proyecto preparado). Siguiente: 2.
+- Prompt actual: 2 terminado (piezas y primer hoyo, solo visual). Siguiente: 3.
 - Hecho:
-  - Repositorio git propio en GOLF/, `.gitignore` y `package.json` (`"type": "module"`).
-  - Vite con raíz en `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`.
-  - `shared/constants.js` con las medidas.
-  - Cliente de prueba: cielo degradado, luces con sombra, suelo 6x6, bola, cámara fija y
-    contador de FPS (`client/ui/fpsCounter.js`). Rapier se inicializa y escribe su versión en consola.
+  - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
+    `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
+    `shared/constants.js`; contador de FPS; Rapier se inicializa y escribe su versión en consola.
+  - Prompt 2: sistema de piezas con paredes automáticas (`shared/course/`), hoyo de prueba
+    `shared/holes/hole01.js` (par 4, usa todos los tipos), `npm run check:course`, dibujo del
+    hoyo en el cliente (`courseView.js`, damero de césped, bandera), bola en el spawn, cámara de
+    inspección con OrbitControls y F2 para el modo alambre.
 - Notas:
+  - Cambio de diseño en el prompt 2: paredes automáticas. Las piezas `recta`, `final` y
+    `abierta` ya no existen; todas son `suelo`. `PIECE_SIZE` pasó a llamarse `TILE_SIZE`.
   - `npm run dev` solo arranca Vite (puerto 5173); el servidor llegará en el prompt 6.
-  - La escena de prueba y la comprobación de Rapier de `client/main.js` son temporales.
+  - Temporal: la cámara de inspección (se cambia en el prompt 4) y la comprobación de Rapier
+    en `client/main.js` (hasta el prompt 3).
+  - Limitación conocida: dos rampas o curvas puestas una al lado de la otra (no en fila) llevan
+    pared entre ellas, porque sus lados laterales no conectan.
   - Al compilar, Vite avisa de que el JS ocupa unos 4,8 MB: es el WebAssembly de Rapier que la
     versión compat lleva dentro. Es normal.
   - En el portátil hay otro repositorio git en `C:/Users/Aritz` que contiene GOLF; el de GOLF

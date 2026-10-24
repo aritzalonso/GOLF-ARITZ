@@ -1,0 +1,173 @@
+// Tipos de pieza del recorrido.
+//
+// Cada tipo tiene:
+// - sides: sus 4 lados locales en orden [N, E, S, O], con la pieza sin girar (rot 0).
+//     { height: 0 | 1 } → el borde conecta, a esa altura relativa (en niveles).
+//                         El constructor pone pared automática si no hay vecino que conecte.
+//     null              → no conecta: la propia pieza dibuja su pared por ese lado.
+// - build(ctx): crea la geometría en coordenadas locales (centro en el origen, suelo a y = 0)
+//   y la devuelve agrupada por tag. ctx.bottom es la altura local del fondo del zócalo.
+//   Opcionalmente devuelve spawn (punto de inicio) y hole (centro del agujero).
+
+import * as THREE from 'three';
+import {
+  TILE_SIZE,
+  RAMP_RISE,
+  BALL_RADIUS,
+  CUP_RADIUS,
+  CUP_DEPTH,
+  WALL_HEIGHT,
+  WALL_THICKNESS,
+} from '../constants.js';
+import {
+  UP,
+  DOWN,
+  pushQuad,
+  geometryFromPositions,
+  block,
+  polygon,
+  circlePoints,
+  cup,
+  extrudeXZ,
+} from './geometry.js';
+
+const HALF = TILE_SIZE / 2;
+const CUP_SEGMENTS = 32; // lados del agujero y de la copa
+const ARC_SEGMENTS = 24; // trozos del arco de la curva
+const SENSOR_HEIGHT = 0.04;
+
+const FLAT = { height: 0 };
+const HIGH = { height: 1 };
+
+const SQUARE = [
+  { x: -HALF, z: -HALF },
+  { x: HALF, z: -HALF },
+  { x: HALF, z: HALF },
+  { x: -HALF, z: HALF },
+];
+
+// Placa que cierra el zócalo por debajo
+function bottomPlate(contour, ctx) {
+  return polygon(contour, [], ctx.bottom, DOWN);
+}
+
+const suelo = {
+  sides: [FLAT, FLAT, FLAT, FLAT],
+  build(ctx) {
+    return {
+      parts: {
+        suelo: [polygon(SQUARE)],
+        base: [bottomPlate(SQUARE, ctx)],
+      },
+    };
+  },
+};
+
+const salida = {
+  sides: [FLAT, FLAT, FLAT, FLAT],
+  build(ctx) {
+    // Alfombrilla rectangular, un pelo por encima del suelo (solo se ve, no choca)
+    const mat = [
+      { x: -0.45, z: -0.3 },
+      { x: 0.45, z: -0.3 },
+      { x: 0.45, z: 0.3 },
+      { x: -0.45, z: 0.3 },
+    ];
+    return {
+      parts: {
+        suelo: [polygon(SQUARE)],
+        base: [bottomPlate(SQUARE, ctx)],
+        decoracion: [polygon(mat, [], 0.002)],
+      },
+      spawn: new THREE.Vector3(0, BALL_RADIUS, 0),
+    };
+  },
+};
+
+const hoyo = {
+  sides: [FLAT, FLAT, FLAT, FLAT],
+  build(ctx) {
+    // Sensor: disco bajito en el fondo de la copa que detectará que la bola ha entrado
+    const sensor = new THREE.CylinderGeometry(CUP_RADIUS * 0.6, CUP_RADIUS * 0.6, SENSOR_HEIGHT, 16);
+    sensor.translate(0, -CUP_DEPTH + SENSOR_HEIGHT / 2, 0);
+
+    return {
+      parts: {
+        // Suelo cuadrado con un agujero circular de verdad en el centro
+        suelo: [polygon(SQUARE, [circlePoints(CUP_RADIUS, CUP_SEGMENTS)])],
+        copa: [cup(CUP_RADIUS, CUP_DEPTH, CUP_SEGMENTS)],
+        'sensor-hoyo': [sensor],
+        base: [bottomPlate(SQUARE, ctx)],
+      },
+      hole: new THREE.Vector3(0, 0, 0),
+    };
+  },
+};
+
+// Altura del suelo de la rampa: 0 en el borde S (z = +HALF) y RAMP_RISE en el borde N (z = -HALF)
+function rampHeight(x, z) {
+  return RAMP_RISE * (0.5 - z / TILE_SIZE);
+}
+
+const rampa = {
+  sides: [HIGH, null, FLAT, null],
+  build(ctx) {
+    const floor = [];
+    const corner = (x, z) => new THREE.Vector3(x, rampHeight(x, z), z);
+    pushQuad(floor, corner(-HALF, -HALF), corner(HALF, -HALF), corner(HALF, HALF), corner(-HALF, HALF), UP);
+
+    // Paredes laterales (E y O) por fuera del borde, siguiendo la pendiente,
+    // y debajo de cada una su faldón hasta el fondo del zócalo
+    const walls = [];
+    const skirts = [];
+    for (const [x0, x1] of [
+      [HALF, HALF + WALL_THICKNESS],
+      [-HALF - WALL_THICKNESS, -HALF],
+    ]) {
+      const strip = { x0, x1, z0: -HALF, z1: HALF };
+      walls.push(
+        block({ ...strip, bottom: rampHeight, top: (x, z) => rampHeight(x, z) + WALL_HEIGHT, withBottom: false }),
+      );
+      skirts.push(block({ ...strip, bottom: ctx.bottom, top: rampHeight, withTop: false }));
+    }
+
+    return {
+      parts: {
+        suelo: [geometryFromPositions(floor)],
+        pared: walls,
+        base: [...skirts, bottomPlate(SQUARE, ctx)],
+      },
+    };
+  },
+};
+
+// Puntos de un arco de radio r centrado en la esquina SE (x = +HALF, z = +HALF),
+// desde la esquina NE (ángulo 0) hasta la esquina SO (ángulo 90°)
+function arcPoints(radius) {
+  const points = [];
+  for (let i = 0; i <= ARC_SEGMENTS; i++) {
+    const angle = (i / ARC_SEGMENTS) * (Math.PI / 2);
+    points.push({ x: HALF - radius * Math.sin(angle), z: HALF - radius * Math.cos(angle) });
+  }
+  return points;
+}
+
+const curva = {
+  sides: [null, FLAT, FLAT, null],
+  build(ctx) {
+    // Suelo: cuarto de círculo de radio TILE_SIZE centrado en la esquina SE
+    const quarter = [{ x: HALF, z: HALF }, ...arcPoints(TILE_SIZE)];
+    // Pared: la franja entre el arco del suelo y otro arco WALL_THICKNESS más grande
+    const ring = [...arcPoints(TILE_SIZE + WALL_THICKNESS), ...arcPoints(TILE_SIZE).reverse()];
+
+    return {
+      parts: {
+        suelo: [polygon(quarter)],
+        pared: [extrudeXZ(ring, 0, WALL_HEIGHT, { withBottom: false })],
+        base: [extrudeXZ(ring, ctx.bottom, 0, { withTop: false }), bottomPlate(quarter, ctx)],
+      },
+    };
+  },
+};
+
+export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva };

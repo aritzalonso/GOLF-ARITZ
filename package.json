@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "check:course": "node scripts/checkCourse.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

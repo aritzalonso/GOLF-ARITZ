@@ -2,8 +2,8 @@
 // Convenio: 1 unidad = 1 metro, y el eje Y apunta hacia arriba.
 // Son valores iniciales: se pueden ajustar aquí y se aplican en todas partes.
 
-// Lado de una pieza de recorrido (cada pieza ocupa una casilla de PIECE_SIZE × PIECE_SIZE)
-export const PIECE_SIZE = 2;
+// Lado de una casilla de la cuadrícula (cada pieza ocupa TILE_SIZE × TILE_SIZE)
+export const TILE_SIZE = 2;
 
 // Radio de la bola
 export const BALL_RADIUS = 0.1;
@@ -19,3 +19,10 @@ export const WALL_THICKNESS = 0.15;
 // Cuánto sube (o baja) una rampa a lo largo de una pieza.
 // También es la diferencia de altura entre un "nivel" y el siguiente.
 export const RAMP_RISE = 0.5;
+
+// Cuánto baja el zócalo decorativo por debajo del suelo más bajo del hoyo.
+// Tiene que ser mayor que CUP_DEPTH para que la copa quede escondida dentro.
+export const BASE_DEPTH = 0.5;
+
+// La bola está fuera si cae más de esto por debajo del nivel más bajo del hoyo
+export const KILL_MARGIN = 2;
