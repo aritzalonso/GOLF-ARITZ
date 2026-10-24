@@ -1,0 +1,71 @@
+// Tema "pradera": isla verde de verano, cielo despejado y agua turquesa.
+// Todo lo visual lee estos valores: para crear otro tema basta con copiar este archivo y
+// cambiarlos (y registrarlo en themes/index.js).
+
+export default {
+  name: 'pradera',
+
+  course: {
+    grassLight: 0x7fd65a, // franjas del césped
+    grassDark: 0x62bf44,
+    wall: 0xc98a4b, // madera pintada de la baranda
+    wallGrain: 0x9c6230, // vetas de la madera
+    wallCap: 0xf6e7c8, // remate redondeado (bicolor)
+    base: 0x8c5b35, // zócalo: tierra
+    baseDark: 0x5e3b22,
+    baseStone: 0xa59c8e,
+    cup: 0x262626,
+    ring: 0xffffff, // aro blanco alrededor del agujero
+    flagPole: [0xe63946, 0xffffff], // rayas del mástil
+    flagCloth: 0xffd23f,
+    flagNumber: 0x3a2412,
+    mat: 0x2f6b3a, // alfombrilla de salida
+    matBorder: 0xe9f5db,
+    marker: 0xff6b35, // marcadores de salida
+  },
+
+  sky: {
+    zenith: 0x3d8fe3,
+    horizon: 0xd3ecfa, // también es el color de la niebla: así no se nota el corte
+    sun: 0xfff3c9,
+  },
+
+  fog: { near: 45, far: 260 },
+
+  light: {
+    sunColor: 0xfff1d8,
+    sunIntensity: 2.7,
+    sunDirection: [0.55, 0.75, 0.35], // hacia dónde está el sol (no hace falta normalizar)
+    hemiSky: 0xdcefff,
+    hemiGround: 0x5d7f3f,
+    hemiIntensity: 1.35,
+    exposure: 1.05,
+  },
+
+  water: {
+    shallow: 0x3fd0c4,
+    deep: 0x1a6aa8,
+  },
+
+  terrain: {
+    grass: 0x7cc84c,
+    grassDark: 0x5fae3b,
+    dirt: 0x9a7247,
+    sand: 0xead9a3,
+    wetSand: 0xc9b47f,
+    rock: 0x8e8b84,
+  },
+
+  // Decoración: cuántos de cada tipo con la calidad más alta (la calidad elige una fracción)
+  decoration: {
+    pine: { count: 55, colors: [0x2f7d3b, 0x3a8f45, 0x2a6b36] },
+    roundTree: { count: 45, colors: [0x4caf50, 0x6cc04a, 0x8bc34a, 0x3e9d4a] },
+    bush: { count: 80, colors: [0x4e9f3d, 0x5fb34a, 0x3f8a36] },
+    rock: { count: 45, colors: [0x9a968e, 0x85827c, 0xaaa59b] },
+    borderRock: { count: 70 },
+    flower: { count: 260, colors: [0xff5d73, 0xffd23f, 0xffffff, 0xb388ff, 0xff9f1c] },
+    grassTuft: { count: 420, colors: [0x86d457, 0x93dc5f, 0x7cc84c] },
+  },
+
+  clouds: { color: 0xffffff },
+};

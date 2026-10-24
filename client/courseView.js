@@ -1,64 +1,187 @@
-// Dibuja un hoyo a partir de las partes que devuelve buildCourse().
-// Cada tag tiene su material. El sensor del hoyo no se dibuja.
+// Dibuja un hoyo a partir de las partes que devuelve buildCourse(), con los colores y texturas
+// del tema. Cada tag tiene su material. El sensor del hoyo no se dibuja.
 
 import * as THREE from 'three';
-import { TILE_SIZE } from '@shared/constants.js';
+import { CUP_RADIUS } from '@shared/constants.js';
+import { createNoise2D } from '@shared/course/random.js';
+import { grassTexture, woodTexture, dirtTexture, matTexture } from './textures.js';
 
-const GRASS_LIGHT = new THREE.Color(0x5cc94a);
-const GRASS_DARK = new THREE.Color(0x48b039);
+const GRASS_TILE = 2; // la textura del césped cubre 2 × 2 m
+const RING_WIDTH = 0.035; // aro blanco alrededor del agujero
 
-function cartoonMaterial(options) {
-  return new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, ...options });
-}
-
-const MATERIALS = {
-  suelo: cartoonMaterial({ vertexColors: true }),
-  pared: cartoonMaterial({ color: 0xe8c48a }),
-  base: cartoonMaterial({ color: 0x7a4f2e }),
-  copa: cartoonMaterial({ color: 0x3a3a3a }),
-  // polygonOffset adelanta un poco la alfombrilla para que no parpadee contra el suelo
-  decoracion: cartoonMaterial({ color: 0xe0533d, polygonOffset: true, polygonOffsetFactor: -1 }),
-  // Preparados para piezas futuras (aún no hay ninguna que los use)
-  agua: cartoonMaterial({ color: 0x3fa7e0, roughness: 0.2 }),
-  'zona-fuera': cartoonMaterial({ color: 0xb5523b }),
-};
-
-const CASTS_SHADOW = new Set(['pared']);
-
-export function createCourseView(course) {
+export function createCourseView(course, theme) {
   const group = new THREE.Group();
+  const c = theme.course;
+
+  // material + cómo preparar la geometría de cada tag
+  const looks = {
+    suelo: {
+      material: new THREE.MeshStandardMaterial({ map: grassTexture(theme), roughness: 0.95 }),
+      prepare: (g) => worldUV(g, GRASS_TILE),
+    },
+    pared: {
+      material: new THREE.MeshStandardMaterial({ map: woodTexture(theme), roughness: 0.75 }),
+      prepare: (g) => boxUV(g, 1),
+      castShadow: true,
+    },
+    remate: {
+      material: new THREE.MeshStandardMaterial({ color: c.wallCap, roughness: 0.55 }),
+      castShadow: true,
+    },
+    base: {
+      material: new THREE.MeshStandardMaterial({ map: dirtTexture(theme), roughness: 1 }),
+      prepare: (g) => boxUV(g, 1.2),
+    },
+    copa: { material: new THREE.MeshStandardMaterial({ color: c.cup, roughness: 1 }) },
+    decoracion: {
+      // Alfombrilla de salida: un poco adelantada para que no parpadee contra el césped
+      material: new THREE.MeshStandardMaterial({ map: matTexture(theme), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }),
+      prepare: boundsUV,
+    },
+    marcador: { material: new THREE.MeshStandardMaterial({ color: c.marker, roughness: 0.4 }), castShadow: true },
+    terreno: {
+      material: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+      prepare: (g) => paintTerrain(g, course.terrain, theme),
+    },
+    // Preparados para piezas futuras
+    agua: { material: new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) },
+    'zona-fuera': { material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) },
+  };
 
   for (const { tag, geometry } of course.parts) {
-    const material = MATERIALS[tag];
-    if (!material) continue; // sensor-hoyo y cualquier tag sin material: no se dibuja
-
-    const mesh = new THREE.Mesh(tag === 'suelo' ? paintGrass(geometry) : geometry, material);
+    const look = looks[tag];
+    if (!look) continue; // sensor-hoyo y cualquier tag sin aspecto: no se dibuja
+    const mesh = new THREE.Mesh(look.prepare ? look.prepare(geometry) : geometry, look.material);
     mesh.name = tag;
-    mesh.castShadow = CASTS_SHADOW.has(tag);
+    mesh.castShadow = Boolean(look.castShadow);
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+
+  // Aro blanco a ras del suelo alrededor del agujero
+  if (course.hole) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(CUP_RADIUS, CUP_RADIUS + RING_WIDTH, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: c.ring, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }),
+    );
+    ring.position.copy(course.hole.position);
+    ring.position.y += 0.002;
+    ring.receiveShadow = true;
+    group.add(ring);
+  }
+
   return group;
 }
 
-// El suelo fusionado comparte vértices entre piezas, así que no puede llevar un color por pieza.
-// Para dibujarlo hacemos una copia con los triángulos separados (toNonIndexed) y pintamos cada
-// triángulo según la casilla en la que cae su centro: verde claro u oscuro, en damero.
-// La geometría original (la que usará la física) no se toca.
-function paintGrass(floorGeometry) {
-  const geometry = floorGeometry.toNonIndexed();
-  geometry.computeVertexNormals(); // sin vértices compartidos, cada triángulo queda plano
+// --- Coordenadas de textura (UV) ---
 
-  const position = geometry.attributes.position;
-  const colors = new Float32Array(position.count * 3);
+// UV a partir de la posición en el mundo (x, z): la textura sigue continua de una pieza a otra.
+// La geometría física comparte vértices entre piezas; para dibujar usamos una copia con los
+// triángulos separados (la física no se toca).
+function worldUV(geometry, tileSize) {
+  const g = geometry.toNonIndexed();
+  g.computeVertexNormals(); // sin vértices compartidos, cada triángulo queda plano
+  const position = g.attributes.position;
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    uv[i * 2] = position.getX(i) / tileSize;
+    uv[i * 2 + 1] = position.getZ(i) / tileSize;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+// UV "de caja": cada triángulo se proyecta desde el lado hacia el que mira (arriba, de frente o
+// de lado), como si la textura se pegara desde fuera. Sirve para paredes y zócalo.
+function boxUV(geometry, tileSize) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  const position = g.attributes.position;
+  const uv = new Float32Array(position.count * 2);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const d = new THREE.Vector3();
+  const normal = new THREE.Vector3();
   for (let i = 0; i < position.count; i += 3) {
-    const centerX = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
-    const centerZ = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
-    const tileX = Math.round(centerX / TILE_SIZE);
-    const tileZ = Math.round(centerZ / TILE_SIZE);
-    const color = (tileX + tileZ) % 2 === 0 ? GRASS_LIGHT : GRASS_DARK;
+    a.fromBufferAttribute(position, i);
+    b.fromBufferAttribute(position, i + 1);
+    d.fromBufferAttribute(position, i + 2);
+    normal.subVectors(b, a).cross(d.sub(a));
+    const ax = Math.abs(normal.x);
+    const ay = Math.abs(normal.y);
+    const az = Math.abs(normal.z);
+    for (let v = i; v < i + 3; v++) {
+      const x = position.getX(v);
+      const y = position.getY(v);
+      const z = position.getZ(v);
+      // Arriba/abajo: (x, z); mirando a ±X: (z, y); mirando a ±Z: (x, y)
+      const [u, w] = ay >= ax && ay >= az ? [x, z] : ax >= az ? [z, y] : [x, y];
+      uv[v * 2] = u / tileSize;
+      uv[v * 2 + 1] = w / tileSize;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+// UV que estira la textura justo sobre la caja de la geometría (para la alfombrilla)
+function boundsUV(geometry) {
+  const g = geometry.clone();
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  const wide = max.x - min.x >= max.z - min.z; // la textura va a lo largo del lado largo
+  const position = g.attributes.position;
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    const u = (position.getX(i) - min.x) / (max.x - min.x);
+    const w = (position.getZ(i) - min.z) / (max.z - min.z);
+    uv[i * 2] = wide ? u : w;
+    uv[i * 2 + 1] = wide ? w : u;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+// --- Colores del terreno ---
+
+// Un color por triángulo (aspecto low-poly), según la altura y la pendiente:
+// arena junto al agua, roca en pendientes fuertes y césped con manchas en el resto
+function paintTerrain(geometry, terrain, theme) {
+  const t = theme.terrain;
+  const g = geometry.toNonIndexed();
+  g.computeVertexNormals();
+  const position = g.attributes.position;
+  const normal = g.attributes.normal;
+  const colors = new Float32Array(position.count * 3);
+  const patches = createNoise2D(terrain.seed ^ 0x77);
+  const speckle = createNoise2D(terrain.seed ^ 0x99);
+  const palette = Object.fromEntries(Object.entries(t).map(([key, hex]) => [key, new THREE.Color(hex)]));
+  const waterDeep = new THREE.Color(theme.water.shallow).lerp(new THREE.Color(theme.water.deep), 0.5);
+  const color = new THREE.Color();
+
+  for (let i = 0; i < position.count; i += 3) {
+    const x = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
+    const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3;
+    const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
+    const up = normal.getY(i); // 1 = llano, menos = más inclinado
+    const aboveWater = y - terrain.waterLevel;
+
+    if (aboveWater < -0.05) {
+      // Bajo el agua: arena mojada que se funde con el color del agua al hacerse profundo
+      color.copy(palette.wetSand).lerp(waterDeep, Math.min(1, -aboveWater / 1.6));
+    } else if (aboveWater < 0.3) color.copy(palette.sand);
+    else if (up < 0.8 && aboveWater > 0.5) color.copy(palette.rock).lerp(palette.dirt, patches(x * 0.3, z * 0.3) * 0.5);
+    else if (up < 0.8) color.copy(palette.sand).lerp(palette.dirt, 0.3);
+    else {
+      // Césped con manchas de dos tonos y alguna calva de tierra
+      color.copy(palette.grass).lerp(palette.grassDark, patches(x * 0.12, z * 0.12));
+      if (speckle(x * 0.35, z * 0.35) > 0.84) color.lerp(palette.dirt, 0.3);
+      // Transición suave entre arena y césped
+      if (aboveWater < 0.55) color.lerp(palette.sand, (0.55 - aboveWater) / 0.25);
+    }
+    // Pequeña variación por triángulo, para que se noten las facetas
+    color.multiplyScalar(0.93 + speckle(x * 3.1, z * 3.1) * 0.14);
     for (let v = i; v < i + 3; v++) color.toArray(colors, v * 3);
   }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geometry;
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
 }

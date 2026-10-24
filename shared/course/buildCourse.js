@@ -4,11 +4,14 @@
 // colisionadores). Por eso solo usa el núcleo de Three.js y addons sin navegador.
 //
 // Salida:
-//   parts    [{ tag, geometry }]  tags: suelo, pared, copa, sensor-hoyo, base, decoracion
-//                                 (y agua, zona-fuera, preparados para piezas futuras)
+//   parts    [{ tag, geometry }]  tags con física: suelo, pared, copa, terreno (y agua,
+//                                 zona-fuera, preparados para piezas futuras); sin física:
+//                                 sensor-hoyo, base (zócalo), decoracion (alfombrilla),
+//                                 remate (parte de arriba redondeada de las paredes), marcador
 //   spawn    Vector3              punto de inicio de la bola
 //   hole     { position, radius } centro del agujero (a la altura del suelo) y su radio
-//   bounds   Box3                 caja que envuelve todo el recorrido
+//   bounds   Box3                 caja que envuelve el recorrido (sin el terreno)
+//   terrain  { heightAt, distanceToCourse, waterLevel, center, radii, seed } datos de la isla
 //   killY    número               por debajo de esta altura la bola está fuera
 //   warnings [texto]              avisos de piezas mal colocadas
 
@@ -17,10 +20,22 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { RAMP_RISE, CUP_RADIUS, BASE_DEPTH, KILL_MARGIN } from '../constants.js';
 import { PIECE_TYPES } from './pieces.js';
 import { buildWalls } from './walls.js';
+import { buildTerrain } from './terrain.js';
 import { cleanForMerge } from './geometry.js';
 import { VALID_ROTATIONS, cellKey, cellCenter, describePiece } from './grid.js';
 
-export const TAGS = ['suelo', 'pared', 'copa', 'sensor-hoyo', 'base', 'decoracion', 'agua', 'zona-fuera'];
+export const TAGS = [
+  'suelo',
+  'pared',
+  'copa',
+  'sensor-hoyo',
+  'base',
+  'decoracion',
+  'remate',
+  'marcador',
+  'agua',
+  'zona-fuera',
+];
 
 export function buildCourse(holeData) {
   const warnings = [];
@@ -69,6 +84,7 @@ export function buildCourse(holeData) {
   const walls = buildWalls(grid, pieces, bottomY, warn);
   byTag.pared.push(...walls.pared);
   byTag.base.push(...walls.base);
+  byTag.remate.push(...walls.remate);
 
   // Fusiona todas las geometrías de cada tag en una sola
   const parts = [];
@@ -78,17 +94,23 @@ export function buildCourse(holeData) {
     parts.push({ tag, geometry });
   }
 
+  // Límites del recorrido (antes de añadir el terreno, que es mucho más grande)
   const bounds = new THREE.Box3();
   for (const { geometry } of parts) {
     geometry.computeBoundingBox();
     bounds.union(geometry.boundingBox);
   }
 
+  // Isla alrededor del recorrido
+  const { geometry: terrainGeometry, ...terrain } = buildTerrain({ holeId: holeData.id, pieces, minLevel });
+  parts.push({ tag: 'terreno', geometry: terrainGeometry });
+
   return {
     parts,
     spawn,
     hole: holePosition ? { position: holePosition, radius: CUP_RADIUS } : null,
     bounds,
+    terrain,
     killY,
     warnings,
   };

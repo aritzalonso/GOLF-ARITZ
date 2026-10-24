@@ -3,28 +3,49 @@
 // Regla: un borde lleva pared si la pieza conecta por ese lado y NO hay vecino que conecte
 // de vuelta a la misma altura absoluta. La pared va por fuera del borde (su cara interior
 // coincide con él), así la zona jugable de cada pieza mide exactamente TILE_SIZE.
-// Debajo de cada pared va un faldón (tag "base") hasta el fondo del zócalo.
+// Debajo de cada pared va un faldón (tag "base") hasta el fondo del zócalo, y encima un remate
+// redondeado (tag "remate", solo visual: la física sigue usando la caja de la pared).
 
 import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS } from '../constants.js';
-import { block } from './geometry.js';
+import { block, cylinderBetween, sphereAt } from './geometry.js';
 import { SIDE_NAMES, SIDE_DIRS, oppositeSide, pieceSide, cellKey, describePiece } from './grid.js';
 
 const HALF = TILE_SIZE / 2;
+export const CAP_RADIUS = WALL_THICKNESS / 2;
 
 export function buildWalls(grid, pieces, bottomY, warn) {
   const walls = findWalls(grid, pieces, warn);
   const pared = [];
   const base = [];
+  const remate = [];
 
   const addWallBlock = (footprint, y) => {
     pared.push(block({ ...footprint, bottom: y, top: y + WALL_HEIGHT, withBottom: false }));
     base.push(block({ ...footprint, bottom: bottomY, top: y, withTop: false }));
   };
 
-  for (const wall of walls.values()) addWallBlock(wallFootprint(wall), wall.y);
-  for (const post of findPosts(grid, walls).values()) addWallBlock(post.footprint, post.y);
+  for (const wall of walls.values()) {
+    const footprint = wallFootprint(wall);
+    addWallBlock(footprint, wall.y);
+    remate.push(capAlong(footprint, wall.y + WALL_HEIGHT));
+  }
+  for (const post of findPosts(grid, walls).values()) {
+    addWallBlock(post.footprint, post.y);
+    const { x0, x1, z0, z1 } = post.footprint;
+    remate.push(sphereAt({ x: (x0 + x1) / 2, y: post.y + WALL_HEIGHT, z: (z0 + z1) / 2 }, CAP_RADIUS));
+  }
 
-  return { pared, base };
+  return { pared, base, remate };
+}
+
+// Remate redondeado: un cilindro a lo largo del centro de la parte de arriba de la pared
+function capAlong({ x0, x1, z0, z1 }, y) {
+  const alongX = x1 - x0 > z1 - z0;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  return alongX
+    ? cylinderBetween({ x: x0, y, z: cz }, { x: x1, y, z: cz }, CAP_RADIUS)
+    : cylinderBetween({ x: cx, y, z: z0 }, { x: cx, y, z: z1 }, CAP_RADIUS);
 }
 
 // Decide qué bordes llevan pared. Devuelve un Map "x,z,lado" → { piece, side, y }

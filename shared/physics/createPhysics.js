@@ -80,6 +80,7 @@ export function createPhysics(RAPIER, course) {
       stopped: ball.stopped,
       onGround: ball.onGround,
       surface: ball.surface,
+      contacts: ball.contacts,
       groundNormal: ball.groundNormal,
       holed: ball.holed,
     };

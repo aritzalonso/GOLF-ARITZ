@@ -4,8 +4,8 @@ import { settings } from './settings.js';
 
 const DEG = Math.PI / 180;
 
-// Partes del recorrido que la cámara no debe atravesar
-const COLLISION_TAGS = ['suelo', 'pared', 'copa', 'base'];
+// Partes del recorrido que la cámara no debe atravesar (también las colinas de la isla)
+const COLLISION_TAGS = ['suelo', 'pared', 'copa', 'base', 'terreno'];
 // Material solo para el rayo de la cámara: con DoubleSide el rayo choca con las caras por los
 // dos lados (por ejemplo, con el suelo de un nivel alto visto desde abajo)
 const COLLISION_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -17,7 +17,8 @@ const MIN_COLLISION_DISTANCE = 0.1;
 const smoothing = (k, dt) => 1 - Math.exp(-k * dt);
 
 export function createCamera() {
-  return new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 200);
+  // Llega lejos (800 m) para ver el mar hasta el horizonte; la niebla oculta el final
+  return new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 800);
 }
 
 // Cámara en tercera persona que orbita alrededor de la bola.

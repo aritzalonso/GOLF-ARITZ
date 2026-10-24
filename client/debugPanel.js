@@ -36,6 +36,7 @@ const SHOT_RANGES = {
   POWER_CURVE: [0.5, 3, 0.05],
 };
 
+// (QUALITY no va aquí: tiene su propio selector arriba del panel)
 const SETTINGS_RANGES = {
   MOUSE_SENSITIVITY: [0.0005, 0.01, 0.0001],
   CAMERA_PITCH_MIN: [0, 45, 1],
@@ -52,10 +53,12 @@ const SETTINGS_RANGES = {
 };
 
 // onRestartHole: "Reiniciar hoyo" (todo a cero usando las reglas)
-export function createDebugPanel({ physics, rules, ballId, onRestartHole }) {
+// onQualityChange(nombre): se ha elegido otra calidad gráfica
+export function createDebugPanel({ physics, rules, ballId, onRestartHole, onQualityChange }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
   gui.add({ restart: onRestartHole }, 'restart').name('Reiniciar hoyo');
+  gui.add(settings, 'QUALITY', ['baja', 'media', 'alta']).name('Calidad').onChange(onQualityChange);
 
   // --- Datos en vivo (solo lectura) ---
   const live = { status: '—', speed: '0.00 m/s', onGround: false, surface: '—', stopped: true, holed: false };
@@ -148,6 +151,7 @@ function copyConstants(physicsParams) {
 }
 
 function formatValue(name, value) {
+  if (typeof value === 'string') return `'${value}'`;
   // El paso se lee mejor como fracción: 1 / 120
   if (name === 'PHYSICS_STEP') {
     const perSecond = Math.round(1 / value);

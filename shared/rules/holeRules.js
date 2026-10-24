@@ -143,8 +143,10 @@ export function createHoleRules(physics, course, holeData, config = {}) {
         goOut(player, 'caida');
         continue;
       }
-      if (ball.surface && OUT_OF_BOUNDS_SURFACES.includes(ball.surface)) {
-        goOut(player, ball.surface);
+      // Toca (o tiene justo debajo) una superficie de fuera de límites: terreno, agua…
+      const outTag = [...ball.contacts, ball.surface].find((tag) => OUT_OF_BOUNDS_SURFACES.includes(tag));
+      if (outTag) {
+        goOut(player, outTag);
         continue;
       }
       player.movingTime = ball.stopped ? 0 : player.movingTime + dt;

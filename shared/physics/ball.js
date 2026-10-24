@@ -32,6 +32,7 @@ export function createBall(ctx, id, position) {
     surface: null,
     groundNormal: { x: 0, y: 1, z: 0 },
     slowTime: 0, // segundos seguidos yendo más lenta que STOP_SPEED
+    contacts: [], // etiquetas de las superficies que toca ahora mismo
     velocityBefore: ZERO, // velocidad justo antes del último paso (para medir la fuerza de un choque)
     touchingWall: false, // si en el paso anterior ya tocaba una pared
     previous: null,
@@ -131,16 +132,17 @@ export function afterStep(ctx, ball) {
   if (ball.holed) return;
 
   detectGround(ctx, ball);
+  const { tags, wallNormal } = scanContacts(ctx, ball);
+  ball.contacts = [...tags];
 
   // Choque con pared: los fuertes pierden energía extra (solo al empezar a tocarla)
-  const wallNormal = wallContactNormal(ctx, ball);
   if (wallNormal && !ball.touchingWall) absorbHardWallHit(ball, wallNormal, params);
   ball.touchingWall = Boolean(wallNormal);
 
   // En el suelo, la bola casi no puede despegarse (sin botes en paredes, uniones o rampas)
   if (ball.onGround) limitGroundBounce(ball, params.MAX_GROUND_BOUNCE_UP);
   if (ball.onGround && wallNormal) alignSpinToVelocity(ball);
-  if (touches(ctx, ball, 'copa')) limitLipHop(ball, params.CUP_LIP_MAX_UP_SPEED);
+  if (tags.has('copa')) limitLipHop(ball, params.CUP_LIP_MAX_UP_SPEED);
 
   // ¿Ha llegado al sensor del fondo de la copa?
   const sensor = courseColliders.holeSensor;
@@ -198,34 +200,27 @@ function detectGround(ctx, ball) {
   }
 }
 
-// ¿Está la bola tocando ahora mismo alguna superficie con esta etiqueta?
-function touches(ctx, ball, tag) {
+// Una sola pasada por todo lo que la bola toca ahora mismo. Devuelve:
+// - tags: etiquetas de las superficies que toca ('suelo', 'pared', 'copa', 'terreno'…)
+// - wallNormal: normal del contacto con una pared, o null. Su sentido no importa: solo se usa
+//   para medir la velocidad "de frente" contra la pared.
+function scanContacts(ctx, ball) {
   const { world, courseColliders } = ctx;
-  let touching = false;
+  const tags = new Set();
+  let wallNormal = null;
   world.contactPairsWith(ball.collider, (other) => {
-    if (touching || courseColliders.tagByHandle.get(other.handle) !== tag) return;
+    const tag = courseColliders.tagByHandle.get(other.handle);
+    if (!tag) return;
     world.contactPair(ball.collider, other, (manifold) => {
-      if (manifold.numContacts() > 0) touching = true;
-    });
-  });
-  return touching;
-}
-
-// Normal del contacto con una pared que la bola esté tocando ahora mismo, o null si no toca
-// ninguna. El sentido de la normal no importa: solo se usa para medir la velocidad "de frente".
-function wallContactNormal(ctx, ball) {
-  const { world, courseColliders } = ctx;
-  let normal = null;
-  world.contactPairsWith(ball.collider, (other) => {
-    if (normal || courseColliders.tagByHandle.get(other.handle) !== 'pared') return;
-    world.contactPair(ball.collider, other, (manifold) => {
-      if (manifold.numContacts() > 0) {
+      if (manifold.numContacts() === 0) return;
+      tags.add(tag);
+      if (tag === 'pared' && !wallNormal) {
         const n = manifold.normal();
-        normal = { x: n.x, y: n.y, z: n.z };
+        wallNormal = { x: n.x, y: n.y, z: n.z };
       }
     });
   });
-  return normal;
+  return { tags, wallNormal };
 }
 
 // Choques fuertes: además del rebote normal (WALL_RESTITUTION), si la bola llega a la pared

@@ -132,6 +132,32 @@ export function extrudeXZ(points, bottom, top, { withTop = true, withBottom = tr
   );
 }
 
+// --- Piezas redondeadas para el remate de las paredes (solo visuales) ---
+
+const CAP_SEGMENTS = 10; // lados de los cilindros del remate
+
+// Cilindro cerrado que va del punto a al punto b (puntos { x, y, z })
+export function cylinderBetween(a, b, radius) {
+  const start = new THREE.Vector3(a.x, a.y, a.z);
+  const direction = new THREE.Vector3(b.x, b.y, b.z).sub(start);
+  const geometry = new THREE.CylinderGeometry(radius, radius, direction.length(), CAP_SEGMENTS, 1);
+  // El cilindro nace vertical (eje Y) y centrado: lo giramos hacia b y lo llevamos al medio
+  geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize()));
+  geometry.translate(start.x + direction.x / 2, start.y + direction.y / 2, start.z + direction.z / 2);
+  return geometry;
+}
+
+// Tubo que sigue una línea de puntos { x, y, z } (para el remate de las paredes curvas)
+export function tubeAlong(points, radius) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
+  return new THREE.TubeGeometry(curve, points.length, radius, CAP_SEGMENTS, false);
+}
+
+// Esfera pequeña low-poly (para las juntas del remate)
+export function sphereAt(center, radius) {
+  return new THREE.IcosahedronGeometry(radius, 1).translate(center.x, center.y, center.z);
+}
+
 // Devuelve una copia sin los triángulos para los que shouldRemove(a, b, c) dice true
 export function removeTriangles(geometry, shouldRemove) {
   const source = geometry.index ? geometry.toNonIndexed() : geometry;

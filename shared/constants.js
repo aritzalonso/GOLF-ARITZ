@@ -128,5 +128,6 @@ export const REAPPEAR_DELAY = 0.8;
 // Segundos mínimos entre dos reinicios con R (evita el spam)
 export const RESET_COOLDOWN = 1;
 
-// Superficies que sacan la bola de límites al tocarlas (aún no hay piezas que las usen)
-export const OUT_OF_BOUNDS_SURFACES = ['agua', 'zona-fuera'];
+// Superficies que sacan la bola de límites en cuanto las toca: el terreno de la isla (fuera del
+// recorrido) y, para piezas futuras, agua y zonas prohibidas
+export const OUT_OF_BOUNDS_SURFACES = ['agua', 'zona-fuera', 'terreno'];

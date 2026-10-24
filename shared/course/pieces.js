@@ -31,7 +31,11 @@ import {
   circlePoints,
   cup,
   extrudeXZ,
+  cylinderBetween,
+  tubeAlong,
+  sphereAt,
 } from './geometry.js';
+import { CAP_RADIUS } from './walls.js';
 
 const HALF = TILE_SIZE / 2;
 const CUP_SEGMENTS = 32; // lados del agujero y de la copa
@@ -74,11 +78,14 @@ const salida = {
       { x: 0.45, z: 0.3 },
       { x: -0.45, z: 0.3 },
     ];
+    // Dos marcadores de salida a los lados de la alfombrilla (solo se ven)
+    const markers = [-1, 1].map((side) => sphereAt({ x: side * 0.62, y: 0.035, z: 0 }, 0.06));
     return {
       parts: {
         suelo: [polygon(SQUARE)],
         base: [bottomPlate(SQUARE, ctx)],
         decoracion: [polygon(mat, [], 0.002)],
+        marcador: markers,
       },
       spawn: new THREE.Vector3(0, BALL_RADIUS, 0),
     };
@@ -121,6 +128,7 @@ const rampa = {
     // y debajo de cada una su faldón hasta el fondo del zócalo
     const walls = [];
     const skirts = [];
+    const caps = [];
     for (const [x0, x1] of [
       [HALF, HALF + WALL_THICKNESS],
       [-HALF - WALL_THICKNESS, -HALF],
@@ -130,12 +138,22 @@ const rampa = {
         block({ ...strip, bottom: rampHeight, top: (x, z) => rampHeight(x, z) + WALL_HEIGHT, withBottom: false }),
       );
       skirts.push(block({ ...strip, bottom: ctx.bottom, top: rampHeight, withTop: false }));
+      // Remate inclinado siguiendo la pendiente
+      const x = (x0 + x1) / 2;
+      caps.push(
+        cylinderBetween(
+          { x, y: rampHeight(x, HALF) + WALL_HEIGHT, z: HALF },
+          { x, y: rampHeight(x, -HALF) + WALL_HEIGHT, z: -HALF },
+          CAP_RADIUS,
+        ),
+      );
     }
 
     return {
       parts: {
         suelo: [geometryFromPositions(floor)],
         pared: walls,
+        remate: caps,
         base: [...skirts, bottomPlate(SQUARE, ctx)],
       },
     };
@@ -160,11 +178,14 @@ const curva = {
     const quarter = [{ x: HALF, z: HALF }, ...arcPoints(TILE_SIZE)];
     // Pared: la franja entre el arco del suelo y otro arco WALL_THICKNESS más grande
     const ring = [...arcPoints(TILE_SIZE + WALL_THICKNESS), ...arcPoints(TILE_SIZE).reverse()];
+    // Remate: un tubo por el centro de la pared curva, cerrado con una bolita en cada punta
+    const capLine = arcPoints(TILE_SIZE + CAP_RADIUS).map((p) => ({ x: p.x, y: WALL_HEIGHT, z: p.z }));
 
     return {
       parts: {
         suelo: [polygon(quarter)],
         pared: [extrudeXZ(ring, 0, WALL_HEIGHT, { withBottom: false })],
+        remate: [tubeAlong(capLine, CAP_RADIUS), sphereAt(capLine[0], CAP_RADIUS), sphereAt(capLine.at(-1), CAP_RADIUS)],
         base: [extrudeXZ(ring, ctx.bottom, 0, { withTop: false }), bottomPlate(quarter, ctx)],
       },
     };

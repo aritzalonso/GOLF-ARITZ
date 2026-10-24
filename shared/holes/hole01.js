@@ -16,7 +16,7 @@ export default {
   id: 'hole01',
   nombre: 'Primer hoyo de prueba',
   par: 4,
-  tema: 'prueba',
+  tema: 'pradera',
   piezas: [
     { tipo: 'salida', x: 0, z: 0, rot: 0, nivel: 0 },
     { tipo: 'suelo', x: 0, z: -1, rot: 0, nivel: 0 },

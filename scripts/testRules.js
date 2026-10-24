@@ -72,9 +72,10 @@ scenario('1. Golpe que saca la bola del recorrido → fuera y reaparece en el si
   s.place(shotPosition);
   if (!s.rules.hit('p', SOUTH, 1.5)) problems.push('el golpe no se ha dado');
 
+  // Fuera de la pared está el terreno de la isla: al tocarlo, la bola sale de límites
   const out = s.run(5, (e) => e.type === 'fuera');
   if (!out) problems.push('no ha salido de límites');
-  else if (out.reason !== 'caida') problems.push(`motivo "${out.reason}" en vez de "caida"`);
+  else if (out.reason !== 'terreno') problems.push(`motivo "${out.reason}" en vez de "terreno"`);
   if (s.ball() !== null) problems.push('la bola sigue en la física mientras reaparece');
 
   const back = s.run(3, (e) => e.type === 'reaparecida');
@@ -192,7 +193,39 @@ scenario('7. Bola que se para encima de una pared → fuera (motivo "pared")', (
   return problems;
 });
 
-scenario('8. Tabla de términos (golf real)', () => {
+scenario('8. Bola que cae sobre el terreno de la isla → fuera al instante (motivo "terreno")', () => {
+  const problems = [];
+  const s = createScenario();
+  // 5 m al oeste de la salida, por encima del terreno: la soltamos con un golpe suave
+  const x = -6;
+  const z = 0;
+  const ground = course.terrain.heightAt(x, z);
+  s.place({ x, y: ground + 1, z });
+  s.rules.hit('p', { x: -1, z: 0 }, 0.3);
+  const out = s.run(3, (e) => e.type === 'fuera');
+  if (!out) problems.push('no ha salido de límites');
+  else {
+    if (out.reason !== 'terreno') problems.push(`motivo "${out.reason}" en vez de "terreno"`);
+    // "Al instante": en cuanto toca, sin rodar por el terreno (cae 1 m: unos 0.45 s)
+    if (out.time > 0.6) problems.push(`ha tardado ${out.time.toFixed(2)} s: debería salir al tocar el terreno`);
+  }
+  s.dispose();
+  return problems;
+});
+
+scenario('9. Bola que cae al vacío (lejos de la isla) → fuera por "caida"', () => {
+  const problems = [];
+  const s = createScenario();
+  s.place({ x: 300, y: 1, z: 0 }); // muy lejos: debajo no hay nada
+  s.rules.hit('p', { x: 1, z: 0 }, 0.3);
+  const out = s.run(5, (e) => e.type === 'fuera');
+  if (!out) problems.push('no ha salido de límites');
+  else if (out.reason !== 'caida') problems.push(`motivo "${out.reason}" en vez de "caida"`);
+  s.dispose();
+  return problems;
+});
+
+scenario('10. Tabla de términos (golf real)', () => {
   const cases = [
     [1, 3, 'Hoyo en uno'],
     [1, 5, 'Hoyo en uno'],

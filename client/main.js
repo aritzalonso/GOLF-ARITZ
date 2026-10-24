@@ -10,6 +10,10 @@ import { createInput } from './input.js';
 import { createCourseView } from './courseView.js';
 import { createBallsView } from './ballsView.js';
 import { createFlag } from './flag.js';
+import { createEnvironment } from './environment.js';
+import { getTheme } from './themes/index.js';
+import { QUALITY_PRESETS, loadQuality, saveQuality } from './quality.js';
+import { setMaxAnisotropy } from './textures.js';
 import { createPutter } from './putter.js';
 import { initActions, resetBall } from './actions.js';
 import { setupWireframeToggle, setupColliderDebug } from './debug.js';
@@ -23,15 +27,27 @@ import { showBigNotice, showSideNotice } from './ui/notices.js';
 await RAPIER.init();
 console.log(`Rapier listo (versión ${RAPIER.version()})`);
 
-const { renderer, scene, sun } = createScene();
+// Calidad gráfica (la guardada en el navegador o la de settings.js) y tema del hoyo
+const quality = loadQuality();
+const theme = getTheme(hole01.tema);
+
+const { renderer, scene, sun, sunDirection } = createScene({ theme, antialias: quality.antialias });
+setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
 const input = createInput(renderer.domElement);
 
-// --- Hoyo de prueba ---
+// --- Hoyo de prueba y su isla ---
 
 const course = buildCourse(hole01);
-scene.add(createCourseView(course));
-if (course.hole) scene.add(createFlag(course.hole.position));
-fitSunToBounds(sun, course.bounds);
+scene.add(createCourseView(course, theme));
+const holeNumber = Number.parseInt(hole01.id.replace(/\D/g, ''), 10) || 1; // 'hole01' → 1
+const flag = course.hole ? createFlag({ position: course.hole.position, number: holeNumber, theme }) : null;
+if (flag) scene.add(flag.object);
+// La sombra se ajusta al recorrido (y a la bandera, que sobresale por arriba)
+const shadowBounds = course.bounds.clone().expandByPoint(course.hole.position.clone().setY(course.hole.position.y + 1.2));
+fitSunToBounds(sun, shadowBounds, sunDirection);
+
+const environment = createEnvironment({ scene, renderer, sun, sunDirection, course, theme });
+environment.applyQuality(quality);
 
 // --- Física y reglas (de momento en el cliente; en el prompt 6 pasan al servidor) ---
 
@@ -42,15 +58,15 @@ rules.addPlayer(PLAYER_ID);
 initActions({ rules, playerId: PLAYER_ID });
 const ballsView = createBallsView(scene);
 
-// Solo en desarrollo: acceso desde la consola del navegador para probar cosas, por ejemplo
-// golf.physics.placeBall('local', { x: 4, y: 0.6, z: -10 })
-if (import.meta.env.DEV) window.golf = { rules, physics, course };
-
 // --- Cámaras ---
 
 const camera = createCamera();
 const followCamera = createFollowCamera(camera, course);
 const debugCamera = createDebugCamera(camera, renderer.domElement);
+
+// Solo en desarrollo: acceso desde la consola del navegador para probar cosas, por ejemplo
+// golf.physics.placeBall('local', { x: 4, y: 0.6, z: -10 })
+if (import.meta.env.DEV) window.golf = { rules, physics, course, camera, debugCamera, renderer, scene };
 
 // --- Golpe, interfaz y depuración ---
 
@@ -70,7 +86,24 @@ const hud = createHud({ onRequestLock: () => input.requestLock(), holeName: hole
 const endPanel = createHoleEndPanel();
 setupWireframeToggle(scene);
 const colliderDebug = setupColliderDebug(scene, physics);
-const panel = createDebugPanel({ physics, rules, ballId: PLAYER_ID, onRestartHole: restartHole });
+const panel = createDebugPanel({
+  physics,
+  rules,
+  ballId: PLAYER_ID,
+  onRestartHole: restartHole,
+  onQualityChange: changeQuality,
+});
+
+// Calidad elegida en el panel: se aplica en vivo y se guarda para la próxima vez.
+// El antialias no se puede cambiar sin recargar la página
+function changeQuality(name) {
+  const preset = QUALITY_PRESETS[name];
+  environment.applyQuality(preset);
+  saveQuality(name);
+  if (preset.antialias !== quality.antialias) {
+    showSideNotice(`Recarga la página para ${preset.antialias ? 'activar' : 'quitar'} el antialias`);
+  }
+}
 
 // --- Fin de hoyo (temporal: en el prompt 9 llegará el marcador de verdad) ---
 
@@ -97,6 +130,7 @@ const OUT_REASONS = {
   pared: 'Se ha quedado sobre una pared',
   agua: '¡Al agua!',
   'zona-fuera': 'Zona prohibida',
+  terreno: 'Fuera del recorrido',
   atascada: 'La bola no se paraba',
 };
 const strokesText = (n) => `${n} ${n === 1 ? 'golpe' : 'golpes'}`;
@@ -157,11 +191,12 @@ window.addEventListener('resize', () => {
 
 const fps = createFpsCounter();
 const timer = new THREE.Timer();
+let elapsed = 0;
 
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   const delta = timer.getDelta();
-  fps.update(delta);
+  elapsed += delta;
   input.beginFrame();
 
   // Teclas
@@ -192,5 +227,9 @@ renderer.setAnimationLoop((timestamp) => {
   });
   panel.update(states);
   colliderDebug.update();
+  environment.update(delta, camera);
+  flag?.update(elapsed);
   renderer.render(scene, camera);
+  // Draw calls del fotograma recién dibujado (incluye el dibujo del mapa de sombras)
+  fps.update(delta, renderer.info.render.calls);
 });

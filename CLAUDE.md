@@ -158,9 +158,17 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   si un tipo o una rotación no existen, o si falta la salida o el hoyo.
 - **Constructor compartido** (`buildCourse.js`): solo usa el núcleo de Three.js y addons sin
   navegador, porque el servidor lo usará en Node. Devuelve
-  `{ parts: [{ tag, geometry }], spawn, hole: { position, radius }, bounds, killY, warnings }`.
-  - Tags: `suelo`, `pared`, `copa`, `sensor-hoyo`, `base` (zócalo, solo visual) y
-    `decoracion` (alfombrilla, solo visual).
+  `{ parts: [{ tag, geometry }], spawn, hole: { position, radius }, bounds, terrain, killY, warnings }`.
+  - Tags con física: `suelo`, `pared`, `copa`, `terreno` (y `agua`, `zona-fuera` preparados).
+    Solo visuales: `sensor-hoyo`, `base` (zócalo), `decoracion` (alfombrilla), `remate` (parte
+    de arriba redondeada de las paredes: cilindros, tubos en las curvas y bolitas en las
+    esquinas) y `marcador` (marcadores de salida).
+  - `bounds` es solo el recorrido (sin el terreno): sirve para la sombra y la cámara.
+  - **Terreno** (`terrain.js` + `random.js`): isla low-poly determinista (semilla = hash del id
+    del hoyo, mismo resultado en cliente y servidor). Llana y 0,3 m por debajo del recorrido
+    junto a él, colinas suaves al alejarse y costa (elipse con ruido) que baja bajo el agua.
+    Unos 1.600 triángulos, que son también el colisionador. `course.terrain` da
+    `heightAt(x, z)`, `distanceToCourse(x, z)`, `waterLevel`, `center`, `radii` y `seed`.
   - El suelo de todas las piezas se fusiona en **una sola geometría con los vértices unidos**
     (`mergeGeometries` + `mergeVertices`), sin costuras entre piezas. Las paredes se fusionan
     en otra.
@@ -192,8 +200,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Fuera de límites** (`'fuera'`), con su motivo:
   - `'caida'`: la bola baja de `killY`;
   - `'pared'`: la bola se para encima de una pared;
-  - `'agua'` / `'zona-fuera'`: el rayo del suelo toca una superficie de
-    `OUT_OF_BOUNDS_SURFACES` (preparado; aún no hay piezas con esas etiquetas);
+  - `'terreno'` / `'agua'` / `'zona-fuera'`: la bola **toca** (contactos de la física) o tiene
+    justo debajo una superficie de `OUT_OF_BOUNDS_SURFACES`. El terreno de la isla saca la bola
+    al instante; agua y zona prohibida están preparadas (aún no hay piezas con ellas);
   - `'atascada'`: más de `MAX_ROLL_TIME` (30 s) moviéndose sin parar.
 
   La bola desaparece de la física y, tras `REAPPEAR_DELAY` (0,8 s), reaparece parada en
@@ -244,11 +253,19 @@ GOLF/
 ├── client/
 │   ├── index.html
 │   ├── main.js           # Punto de entrada y bucle principal
-│   ├── scene.js          # Escena, luces, cielo, renderizador
-│   ├── settings.js       # Ajustes del cliente (cámara, ratón), editables en vivo
+│   ├── scene.js          # Renderizador, luces y sombra ajustada al recorrido
+│   ├── settings.js       # Ajustes del cliente (calidad, cámara, ratón), editables en vivo
+│   ├── quality.js        # Calidad baja/media/alta (se guarda en el navegador)
 │   ├── camera.js         # Cámara orbital (y F4 depuración); más adelante espectador y libre
-│   ├── courseView.js     # Dibuja un hoyo a partir de las partes
-│   ├── flag.js           # Bandera decorativa del hoyo
+│   ├── courseView.js     # Dibuja un hoyo (césped, madera, zócalo, terreno, aro del hoyo)
+│   ├── textures.js       # Texturas generadas con canvas (césped, madera, tierra…)
+│   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
+│   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
+│   ├── water.js          # Agua con shader (profundidad, ondas, brillos)
+│   ├── vegetation.js     # Colocación de árboles, rocas, flores… (InstancedMesh)
+│   ├── vegetationModels.js # Modelos low-poly de la vegetación
+│   ├── themes/           # Temas visuales (pradera.js) y getTheme()
+│   ├── flag.js           # Bandera a rayas con banderín que ondea y número del hoyo
 │   ├── putter.js         # Lógica del golpe con el ratón (estados del palo)
 │   ├── putterModel.js    # Modelo 3D del putter
 │   ├── aimArrow.js       # Flecha de fuerza sobre el suelo
@@ -277,7 +294,9 @@ GOLF/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Funciones de geometría de bajo nivel (bloques, polígonos, copa…)
     │   ├── pieces.js     # Tipos de pieza
-    │   ├── walls.js      # Paredes automáticas y postes
+    │   ├── walls.js      # Paredes automáticas, postes y remates
+    │   ├── terrain.js    # Isla de terreno determinista alrededor del recorrido
+    │   ├── random.js     # Números aleatorios y ruido con semilla (deterministas)
     │   └── buildCourse.js# Constructor: datos del hoyo → partes etiquetadas
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
@@ -386,10 +405,33 @@ Depuración (solo desarrollo):
 
 - Estilo **cartoon/low-poly** original, con colores vivos. Debe ir fluido en ordenadores
   del instituto.
-- Una luz direccional con sombra, más luz ambiental. Nada de efectos pesados.
+- **Sin internet**: nada de CDNs, texturas ni fuentes externas. Las texturas se generan con
+  canvas (`textures.js`) o shaders.
+- **Pocos draw calls**: geometrías fusionadas por tag y un InstancedMesh por tipo de vegetación
+  y de nube (~36 draw calls en total, contando la sombra).
+- Render (prompt 5c): tone mapping ACESFilmic, salida sRGB, sombras `PCFShadowMap` con radio
+  (en Three r186 `PCFSoftShadowMap` ya no existe: PCFShadowMap ya es suave). HemisphereLight +
+  sol con sombra cuya caja se ajusta a los límites del hoyo. Niebla del color del horizonte.
+- Mundo: cúpula de cielo con degradado y sol (sin tone mapping, para que el horizonte coincida
+  con la niebla), nubes low-poly que giran despacio, isla (terreno con colores por altura y
+  pendiente), agua con shader y vegetación determinista fuera del recorrido.
+- Recorrido: césped con franjas de cortacésped (UV del mundo, continuo entre piezas), baranda
+  de madera con remate redondeado bicolor, zócalo de tierra y piedras con rocas al pie, aro
+  blanco en el hoyo, bandera a rayas con banderín que ondea, alfombrilla y marcadores de salida.
+- **Temas** (`client/themes/`): cada hoyo dice su `tema`; el tema da todos los colores, la luz,
+  la niebla, el agua, el terreno y la decoración (tipos y cantidades). Para crear otro tema,
+  copiar `pradera.js`, cambiar valores y registrarlo en `themes/index.js`.
+- **Calidad** (`settings.QUALITY` y panel F1, se guarda en el navegador):
+
+  | Calidad | Sombra | pixelRatio máx. | Antialias | Vegetación | Nubes |
+  |---|---|---|---|---|---|
+  | baja | 1024 | 1 | no | 35 % | 4 |
+  | media (por defecto) | 2048 | 1,5 | sí | 70 % | 9 |
+  | alta | 4096 | 2 | sí | 100 % | 14 |
+
+  Todo cambia en vivo salvo el antialias (hay que recargar).
 - Sin modelos 3D externos: todo con geometrías de Three.js.
-- Cada recorrido con un tema propio, inventado por nosotros.
-- Estela del color del jugador detrás de la bola.
+- Estela del color del jugador detrás de la bola (pendiente).
 
 ## Comandos
 
@@ -424,7 +466,7 @@ Depuración (solo desarrollo):
 
 ## Estado actual
 
-- Prompt actual: 5 terminado (reglas del hoyo, fuera de límites, R y avisos). Siguiente: 6.
+- Prompt actual: 5c terminado (mejora visual del mundo y del recorrido). Siguiente: 6.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -448,6 +490,11 @@ Depuración (solo desarrollo):
   - Prompt 5b: menos rebote (`WALL_RESTITUTION` 0,45 + pérdida extra en choques fuertes) y sin
     botes en el suelo (`MAX_GROUND_BOUNCE_UP`), con sus constantes en el panel F1 y
     `npm run check:bounce`.
+  - Prompt 5c: gran mejora visual. Isla de terreno determinista con física (tocarla = fuera,
+    motivo `'terreno'`), agua con shader, cielo con sol y nubes, vegetación instanciada, césped
+    con franjas, baranda de madera con remate redondeado, zócalo de tierra, aro del hoyo,
+    bandera que ondea con número, alfombrilla y marcadores, tema `pradera`, calidad
+    baja/media/alta y draw calls en el contador. `npm run test:rules` tiene 10 escenarios.
 - Notas:
   - Efecto del prompt 5b en hole01: un golpe muy fuerte que cruza el agujero rebota flojo en la
     pared del fondo y a menudo vuelve a entrar. Si resulta demasiado fácil, subir

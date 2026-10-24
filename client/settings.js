@@ -2,6 +2,9 @@
 // vivo desde el panel (F1) y copiarlos de vuelta con "Copiar constantes".
 
 export const settings = {
+  // Calidad gráfica: 'baja', 'media' o 'alta' (ver client/quality.js)
+  QUALITY: 'media',
+
   // Giro de la cámara por cada píxel de ratón, en radianes
   MOUSE_SENSITIVITY: 0.003,
 
