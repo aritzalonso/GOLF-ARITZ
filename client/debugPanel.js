@@ -54,7 +54,8 @@ const SETTINGS_RANGES = {
 
 // onRestartHole: "Reiniciar hoyo" (todo a cero usando las reglas)
 // onQualityChange(nombre): se ha elegido otra calidad gráfica
-export function createDebugPanel({ physics, rules, ballId, onRestartHole, onQualityChange }) {
+// onToggle(visible): el panel se ha abierto o cerrado (empieza cerrado)
+export function createDebugPanel({ physics, rules, ballId, onRestartHole, onQualityChange, onToggle }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
   gui.add({ restart: onRestartHole }, 'restart').name('Reiniciar hoyo');
@@ -93,13 +94,17 @@ export function createDebugPanel({ physics, rules, ballId, onRestartHole, onQual
 
   gui.add({ copy: () => copyConstants(physics.params) }, 'copy').name('Copiar constantes');
 
-  // F1: mostrar u ocultar (preventDefault evita que se abra la ayuda del navegador)
-  let visible = true;
+  // F1: mostrar u ocultar (preventDefault evita que se abra la ayuda del navegador).
+  // Empieza cerrado para que la pantalla de juego se vea limpia
+  let visible = false;
+  gui.show(visible);
+  onToggle?.(visible);
   window.addEventListener('keydown', (event) => {
     if (event.code !== 'F1') return;
     event.preventDefault();
     visible = !visible;
     gui.show(visible);
+    onToggle?.(visible);
   });
 
   function update(states) {

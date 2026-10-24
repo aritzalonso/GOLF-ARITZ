@@ -1,50 +1,116 @@
-// Interfaz en pantalla (HTML encima del canvas):
-// - overlay "Haz clic para jugar" cuando el cursor no está bloqueado;
-// - nombre del hoyo y par, arriba en el centro;
-// - mira en el centro con el cursor bloqueado;
-// - barra de fuerza mientras se apunta;
-// - contador de golpes "Golpes: N / máximo".
+// HUD: lo que se ve encima del juego mientras se juega.
+// - Arriba en el centro: "Hoyo N" y "Par X" (y el hueco del temporizador del prompt 9).
+// - Abajo a la izquierda: golpes actuales / máximo.
+// - Mira en el centro con el cursor bloqueado.
+// - Barra de fuerza mientras se apunta.
+// - Ayuda de teclas (H la oculta; se recuerda en el navegador).
 
-import { powerColor } from '../aimArrow.js';
+import './hud.css';
 
-export function createHud({ onRequestLock, holeName, par }) {
-  const overlay = element('div', 'lock-overlay');
-  overlay.innerHTML =
-    '<div class="lock-overlay__title">Haz clic para jugar</div>' +
-    '<div class="lock-overlay__hint">Ratón: girar · Mantén clic izquierdo y tira hacia atrás: golpear · ' +
-    'Clic derecho: cancelar · Rueda: zoom · R: reiniciar bola · Esc: soltar el ratón</div>';
-  overlay.addEventListener('click', onRequestLock);
+const HELP_STORAGE_KEY = 'golf.ayudaOculta';
 
-  const title = element('div', 'hole-title');
-  title.textContent = `${holeName} · Par ${par}`;
-
-  const crosshair = element('div', 'crosshair');
-
-  const powerBar = element('div', 'power-bar');
-  const powerFill = element('div', 'power-bar__fill');
-  powerBar.appendChild(powerFill);
-
-  const strokes = element('div', 'strokes');
-
-  // locked: cursor bloqueado; debugCamera: cámara F4 activa;
-  // power: fuerza 0..1 mientras se apunta (null si no); strokeCount / maxStrokes: golpes
-  function update({ locked, debugCamera, power, strokeCount, maxStrokes }) {
-    overlay.hidden = locked || debugCamera;
-    crosshair.hidden = !locked;
-    powerBar.hidden = power === null;
-    if (power !== null) {
-      powerFill.style.width = `${(power * 100).toFixed(1)}%`;
-      powerFill.style.background = powerColor(power).getStyle();
-    }
-    strokes.textContent = `Golpes: ${strokeCount} / ${maxStrokes}`;
-  }
-
-  return { update };
-}
-
-function element(tag, className) {
+function element(className, parent = document.body, tag = 'div') {
   const el = document.createElement(tag);
   el.className = className;
-  document.body.appendChild(el);
+  parent.appendChild(el);
   return el;
+}
+
+export function createHud({ holeNumber, par }) {
+  // --- Hoyo y par ---
+  const top = element('hud-top');
+  const hole = element('hud-hole outlined', top);
+  hole.textContent = `Hoyo ${holeNumber}`;
+  const parChip = element('hud-par ui-panel', top);
+  parChip.textContent = `Par ${par}`;
+  const timer = element('hud-timer ui-panel', top); // se usará en el prompt 9
+  timer.hidden = true;
+
+  // --- Golpes ---
+  const strokes = element('hud-strokes ui-panel');
+  strokes.innerHTML =
+    '<div class="hud-strokes__label">GOLPES</div>' +
+    '<div class="hud-strokes__value"><span class="hud-strokes__count">0</span><span class="hud-strokes__max"></span></div>';
+  const count = strokes.querySelector('.hud-strokes__count');
+  const max = strokes.querySelector('.hud-strokes__max');
+  let lastCount = 0;
+
+  // --- Mira ---
+  const crosshair = element('crosshair');
+  crosshair.innerHTML = '<span></span><span></span><span></span><span></span><span></span>';
+
+  // --- Barra de fuerza ---
+  const power = element('power ui-panel');
+  power.innerHTML =
+    '<div class="power__track"><div class="power__cover"></div>' +
+    '<div class="power__tick" style="left:25%"></div><div class="power__tick" style="left:50%"></div>' +
+    '<div class="power__tick" style="left:75%"></div></div>' +
+    '<div class="power__max">MAX</div><div class="power__pct">0%</div>';
+  const cover = power.querySelector('.power__cover');
+  const percent = power.querySelector('.power__pct');
+
+  // --- Ayuda de teclas ---
+  const help = element('help-bar ui-panel');
+  help.innerHTML = [
+    ['R', 'Reiniciar bola'],
+    ['Esc', 'Menú'],
+    ['F1', 'Ajustes'],
+    ['H', 'Ocultar ayuda'],
+  ]
+    .map(([key, text]) => `<span class="help-bar__item"><span class="kbd">${key}</span>${text}</span>`)
+    .join('');
+  help.hidden = loadHelpHidden();
+
+  // locked: cursor bloqueado; playing: se ve la partida (sin menú ni cámara de depuración);
+  // power: fuerza 0..1 mientras se apunta (null si no); strokeCount / maxStrokes: golpes
+  function update({ locked, playing, power: force, strokeCount, maxStrokes }) {
+    crosshair.hidden = !locked;
+
+    // Golpes: rebota al subir; naranja y rojo cerca del máximo
+    count.textContent = String(strokeCount);
+    max.textContent = `/ ${maxStrokes}`;
+    if (strokeCount > lastCount) {
+      count.classList.remove('bump');
+      void count.offsetWidth; // fuerza a reiniciar la animación
+      count.classList.add('bump');
+    }
+    lastCount = strokeCount;
+    const left = maxStrokes - strokeCount;
+    count.style.setProperty('--tone', left <= 1 ? 'var(--red)' : left <= 3 ? 'var(--orange)' : '#fff');
+
+    // Fuerza
+    const aiming = force !== null && playing;
+    power.classList.toggle('is-visible', aiming);
+    if (aiming) {
+      const pct = Math.round(force * 100);
+      cover.style.width = `${100 - force * 100}%`;
+      percent.textContent = `${pct}%`;
+      power.classList.toggle('is-full', pct >= 100);
+    }
+
+    help.style.visibility = playing ? 'visible' : 'hidden';
+  }
+
+  function toggleHelp() {
+    help.hidden = !help.hidden;
+    saveHelpHidden(help.hidden);
+  }
+
+  return { update, toggleHelp, timer };
+}
+
+function loadHelpHidden() {
+  try {
+    return localStorage.getItem(HELP_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveHelpHidden(hidden) {
+  try {
+    localStorage.setItem(HELP_STORAGE_KEY, hidden ? '1' : '0');
+  } catch {
+    // No pasa nada si no se puede guardar
+  }
 }

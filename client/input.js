@@ -46,7 +46,7 @@ export function createInput(canvas) {
   window.addEventListener(
     'wheel',
     (event) => {
-      if (event.target.closest?.('.lil-gui')) return;
+      if (event.target.closest?.('.lil-gui, .menu')) return; // ahí la rueda sirve para desplazarse
       event.preventDefault();
       pending.wheel += Math.sign(event.deltaY);
     },
@@ -78,27 +78,36 @@ export function createInput(canvas) {
   // Bloquea el cursor. unadjustedMovement pide el movimiento "en bruto" del ratón, sin la
   // aceleración de Windows, para que el tirón del golpe sea siempre igual. Si el navegador no
   // lo soporta, se pide el bloqueo normal.
-  function requestLock() {
-    if (!lockAllowed || isLocked()) return;
-    let request;
+  // Devuelve una promesa: true si el cursor ha quedado bloqueado. Puede ser false, por ejemplo,
+  // si se pide justo después de pulsar Esc (Chrome obliga a esperar un momento).
+  async function requestLock() {
+    if (!lockAllowed) return false;
+    if (isLocked()) return true;
     try {
-      request = canvas.requestPointerLock({ unadjustedMovement: true });
-    } catch {
-      requestPlainLock();
-      return;
+      // Esta llamada tiene que ir antes de cualquier "await": el navegador solo deja bloquear
+      // el cursor como respuesta directa a un clic
+      await canvas.requestPointerLock({ unadjustedMovement: true });
+    } catch (error) {
+      if (error?.name !== 'NotSupportedError') return false;
+      try {
+        await canvas.requestPointerLock();
+      } catch {
+        return false; // sin Pointer Lock: el juego sigue funcionando, pero sin bloquear el cursor
+      }
     }
-    request?.catch?.((error) => {
-      if (error?.name === 'NotSupportedError') requestPlainLock();
-      // Otros errores (por ejemplo, pedirlo justo después de pulsar Esc) se ignoran
-    });
+    return isLocked() || waitForLock(500);
   }
 
-  function requestPlainLock() {
-    try {
-      canvas.requestPointerLock()?.catch?.(() => {});
-    } catch {
-      // Sin Pointer Lock: el juego sigue funcionando, pero sin bloquear el cursor
-    }
+  // Algunos navegadores no devuelven promesa: esperamos al evento de bloqueo un ratito
+  function waitForLock(ms) {
+    return new Promise((resolve) => {
+      const done = () => {
+        document.removeEventListener('pointerlockchange', done);
+        resolve(isLocked());
+      };
+      document.addEventListener('pointerlockchange', done);
+      setTimeout(done, ms);
+    });
   }
 
   function beginFrame() {

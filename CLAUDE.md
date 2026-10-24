@@ -1,6 +1,7 @@
-# Minigolf 3D multijugador (red local), inspirado en Golf It!
+# ARITZ GOLF — minigolf 3D multijugador (red local), inspirado en Golf It!
 
-Juego de minigolf en 3D para jugar con amigos en clase, cada uno desde su ordenador,
+**ARITZ GOLF** (nombre en `client/gameInfo.js`) es un juego de minigolf en 3D para jugar con
+amigos en clase, cada uno desde su ordenador,
 conectados a la misma red local. **No se va a publicar en internet.**
 
 La **forma de jugar** debe ser lo más parecida posible a *Golf It!*:
@@ -39,6 +40,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Express**: servir el juego en modo partida.
 - **Vite**: desarrollo y empaquetado del cliente.
 - **lil-gui**: panel de ajustes en vivo, solo en modo desarrollo.
+- **@fontsource/fredoka**: fuente redondeada de la interfaz (licencia OFL). Vite la empaqueta con
+  el juego, así que funciona sin internet. Se importa el subconjunto `latin` (incluye á, ñ, ¡, ¿).
 - **concurrently**: arrancar servidor y Vite a la vez en desarrollo.
 - Mi ordenador usa **Windows**: los comandos deben funcionar en PowerShell.
 
@@ -267,15 +270,19 @@ GOLF/
 │   ├── themes/           # Temas visuales (pradera.js) y getTheme()
 │   ├── flag.js           # Bandera a rayas con banderín que ondea y número del hoyo
 │   ├── putter.js         # Lógica del golpe con el ratón (estados del palo)
-│   ├── putterModel.js    # Modelo 3D del putter
-│   ├── aimArrow.js       # Flecha de fuerza sobre el suelo
+│   ├── putterModel.js    # Modelo 3D del putter (pala biselada, varilla cromada, empuñadura)
+│   ├── aimArrow.js       # Chevrones animados de apuntar sobre el suelo
+│   ├── ballTextures.js   # Hoyuelos (mapa de normales), dibujo de la bola y anillo suave
+│   ├── readyRing.js      # Anillo que late alrededor de tu bola cuando está lista
+│   ├── envMap.js         # Mapa de entorno (del propio cielo) para reflejos de bola y putter
+│   ├── gameInfo.js       # Nombre del juego (ARITZ GOLF) y subtítulo
 │   ├── actions.js        # sendShot(): por aquí pasa TODO golpe (en el prompt 6, a la red)
 │   ├── ballsView.js      # Bolas, estelas, nombres, interpolación
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
 │   ├── network.js        # Conexión Socket.IO y reloj compartido
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
 │   ├── debugPanel.js     # Panel lil-gui, F1 (solo desarrollo)
-│   └── ui/               # HUD, avisos (notices.js), panel de fin de hoyo, menús… (HTML + CSS)
+│   └── ui/               # theme.css, icons.js, HUD, avisos, menú, tarjeta de fin de hoyo…
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
@@ -360,21 +367,23 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
     los últimos fotogramas y limitada al máximo.
   - Soltar el clic antes de tocar la bola cancela el golpe.
 - **Modo alternativo** (más fácil) — **implementado en el prompt 4**:
-  - Sin cursor bloqueado se ve "Haz clic para jugar"; al hacer clic se bloquea
-    (`unadjustedMovement` si el navegador lo soporta). Mover el ratón gira la cámara.
+  - Sin cursor bloqueado se ve el **menú** (logotipo, botón "Jugar"/"Continuar" y controles);
+    el botón bloquea el cursor (`unadjustedMovement` si el navegador lo soporta). **Esc**
+    suelta el cursor y abre el menú. Mover el ratón gira la cámara.
   - Solo se apunta con la bola parada. La dirección es hacia donde mira la cámara (horizontal).
   - Mantener clic izquierdo: la cámara se congela y aparece el palo. Ratón hacia atrás (hacia
     ti) = más tirón; hacia delante = menos (entre 0 y `PULL_MAX` píxeles).
     `fuerza = (tirón / PULL_MAX) ^ POWER_CURVE`, `velocidad = fuerza × MAX_SHOT_SPEED`.
-  - Se ven el palo alejándose (hasta ~0,8 m), una flecha en el suelo (verde → amarillo → rojo)
-    y una barra de fuerza.
+  - Se ven el palo alejándose (hasta ~0,8 m), chevrones animados en el suelo (verde → amarillo
+    → rojo) y una barra de fuerza con porcentaje y marca de máximo.
   - **Soltar** para golpear: el palo baja en 80-120 ms y, al tocar la bola, se llama a
     `sendShot()`; luego sigue por inercia y se desvanece. Con tirón < `PULL_MIN` se cancela.
   - **Clic derecho** cancela. Perder el bloqueo (Esc) también.
 - **Rueda**: acercar o alejar la cámara.
 - **R**: reiniciar bola (implementado): vuelve al sitio del último golpe; pasa por
   `resetBall()` en `client/actions.js`, igual que los golpes.
-- **Enter**: en el panel temporal de fin de hoyo, repetir el hoyo (hasta el prompt 9).
+- **Enter**: en la tarjeta de fin de hoyo, repetir el hoyo (temporal, hasta el prompt 9).
+- **H**: ocultar o mostrar la ayuda de teclas de abajo (se recuerda en el navegador).
 - **Espacio**: saltar, si está activado.
 - **Tab** (mantener): marcador.
 - **V**: cámara libre para mirar el hoyo.
@@ -382,7 +391,8 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - Sensibilidad del ratón y modo de golpe configurables en el menú de opciones.
 
 Depuración (solo desarrollo):
-- **F1**: panel de ajustes (lil-gui): "Reiniciar hoyo" (todo a cero), datos de la bola en vivo
+- **F1**: panel de ajustes (lil-gui, empieza cerrado; con él abierto se ven los FPS y los draw
+  calls abajo a la derecha): "Reiniciar hoyo" (todo a cero), calidad, datos de la bola en vivo
   (con su estado), reglas (golpes máximos, penalización), golpe (`PULL_MAX`, `PULL_MIN`,
   `POWER_CURVE`), cámara y ratón (`settings.js`), física, y "Copiar constantes" (bloques para
   `constants.js` y `settings.js`).
@@ -395,10 +405,21 @@ Depuración (solo desarrollo):
 
 ## Interfaz
 
-- Arriba: hoyo, par y **temporizador**.
-- Esquina: tus golpes en este hoyo y los golpes máximos.
-- Nombres flotando sobre las bolas.
-- Avisos breves: "¡Hoyo en uno!", "¡Birdie!", "Fuera de límites", "X ha embocado".
+- **Sistema de estilo** (`client/ui/theme.css`): variables CSS (colores, radios, sombras,
+  tamaños con `clamp()` para verse bien de 1366×768 a 1920×1080), fuente Fredoka, `.ui-panel`
+  (oscuro, semitransparente, con desenfoque), `.outlined` (texto con contorno grueso), `.kbd`
+  (tecla dibujada) y tonos `.tone-gold/purple/green/white/orange/red/blue`. Iconos SVG en línea
+  en `ui/icons.js`. Cada módulo de la interfaz importa su propio CSS.
+- Arriba en el centro: "Hoyo N" y "Par X", con un hueco `.hud-timer` para el **temporizador**
+  (prompt 9).
+- Abajo a la izquierda: tus golpes / máximo (naranja y rojo cerca del máximo, rebota al subir).
+- Mira fina, barra de fuerza con degradado, porcentaje y marca de máximo, y ayuda de teclas
+  (H la oculta).
+- Nombres flotando sobre las bolas (pendiente).
+- Avisos (`ui/notices.js`): grande con "pop" y color según el resultado (`scoreTone()`: hoyo
+  en uno dorado, cóndor/albatros/eagle morado, birdie verde, par blanco, bogey naranja, peor
+  rojo; fuera de límites rojo) y lista lateral con iconos ("X ha embocado" más adelante).
+- Menú de inicio/pausa (`ui/menu.js`) y tarjeta de fin de hoyo (`ui/scorecard.js`, temporal).
 - Marcador (Tab y entre hoyos): golpes por hoyo de cada jugador, total y diferencia con el par.
 
 ## Estilo visual
@@ -466,7 +487,7 @@ Depuración (solo desarrollo):
 
 ## Estado actual
 
-- Prompt actual: 5c terminado (mejora visual del mundo y del recorrido). Siguiente: 6.
+- Prompt actual: 5d terminado (bola, palo e interfaz). Siguiente: 6.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -495,7 +516,14 @@ Depuración (solo desarrollo):
     con franjas, baranda de madera con remate redondeado, zócalo de tierra, aro del hoyo,
     bandera que ondea con número, alfombrilla y marcadores, tema `pradera`, calidad
     baja/media/alta y draw calls en el contador. `npm run test:rules` tiene 10 escenarios.
+  - Prompt 5d: nombre ARITZ GOLF, fuente Fredoka, sistema de estilo de la interfaz, HUD
+    rediseñado (hoyo/par, golpes, mira, barra de fuerza, ayuda con H), avisos con colores por
+    resultado e iconos, menú de inicio/pausa con logotipo y controles, tarjeta de fin de hoyo,
+    bola de golf con hoyuelos y barniz, anillo de "lista", putter metálico nuevo, chevrones al
+    apuntar y reflejos con un mapa de entorno del propio cielo. Panel F1 cerrado al empezar.
 - Notas:
+  - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS
+    casi no avanzan: para capturas, congelar o copiar los elementos animados. No pasa con GPU.
   - Efecto del prompt 5b en hole01: un golpe muy fuerte que cruza el agujero rebota flojo en la
     pared del fondo y a menudo vuelve a entrar. Si resulta demasiado fácil, subir
     `WALL_RESTITUTION` o dejar más espacio detrás del hoyo en el diseño.

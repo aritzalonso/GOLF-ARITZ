@@ -32,6 +32,9 @@ export function createFpsCounter() {
 
   return {
     update,
+    setVisible(visible) {
+      element.hidden = !visible;
+    },
     get fps() {
       return lastFps;
     },

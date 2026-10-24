@@ -157,7 +157,7 @@ export function flagTexture(theme, number) {
   // Ribete junto al mástil
   ctx.fillStyle = 'rgba(0,0,0,0.12)';
   ctx.fillRect(0, 0, 14, 160);
-  ctx.font = 'bold 112px system-ui, "Segoe UI", Arial, sans-serif';
+  ctx.font = '700 112px Fredoka, system-ui, "Segoe UI", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 10;

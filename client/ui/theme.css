@@ -1,0 +1,170 @@
+/* Sistema de estilo de la interfaz: variables y clases comunes.
+   Tamaños con clamp(): crecen con la pantalla pero sin pasarse, de 1366×768 a 1920×1080. */
+
+:root {
+  --font: 'Fredoka', system-ui, 'Segoe UI', Arial, sans-serif;
+
+  /* Colores */
+  --ink: #0f1d2b; /* contorno oscuro del texto */
+  --text: #ffffff;
+  --text-dim: rgba(255, 255, 255, 0.72);
+  --panel: rgba(13, 22, 35, 0.6);
+  --panel-strong: rgba(13, 22, 35, 0.82);
+  --panel-border: rgba(255, 255, 255, 0.14);
+  --gold: #ffd23f;
+  --green: #5ee27a;
+  --purple: #c08bff;
+  --orange: #ff9f43;
+  --red: #ff5a5f;
+  --blue: #4cc9f0;
+
+  /* Formas */
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --radius-l: 22px;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --blur: 10px;
+
+  /* Tamaños */
+  --gap: clamp(8px, 1.1vw, 16px);
+  --fs-xs: clamp(0.72rem, 0.62rem + 0.28vw, 0.85rem);
+  --fs-s: clamp(0.85rem, 0.74rem + 0.34vw, 1rem);
+  --fs-m: clamp(1.05rem, 0.88rem + 0.5vw, 1.35rem);
+  --fs-l: clamp(1.5rem, 1.1rem + 1.3vw, 2.3rem);
+  --fs-xl: clamp(2.5rem, 1.7rem + 3vw, 4.4rem);
+  --fs-xxl: clamp(3rem, 1.6rem + 4.6vw, 6rem);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  font-family: var(--font);
+  color: var(--text);
+}
+
+canvas {
+  display: block;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Panel oscuro semitransparente con algo de desenfoque */
+.ui-panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+}
+
+/* Texto con contorno grueso y sombra: se lee sobre cualquier fondo */
+.outlined {
+  color: var(--text);
+  -webkit-text-stroke: 0.14em var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.07em 0 var(--ink),
+    0 0.14em 0.35em rgba(0, 0, 0, 0.35);
+}
+
+/* Tecla dibujada */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.9em;
+  height: 1.9em;
+  padding: 0 0.45em;
+  box-sizing: border-box;
+  border-radius: 0.45em;
+  background: linear-gradient(#ffffff, #dde4ec);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.82em;
+  line-height: 1;
+  box-shadow:
+    0 0.16em 0 #8f9cab,
+    0 0.25em 0.5em rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+}
+
+/* Colores por "tono" (resultados, avisos…) */
+.tone-gold {
+  --tone: var(--gold);
+}
+.tone-purple {
+  --tone: var(--purple);
+}
+.tone-green {
+  --tone: var(--green);
+}
+.tone-white {
+  --tone: #ffffff;
+}
+.tone-orange {
+  --tone: var(--orange);
+}
+.tone-red {
+  --tone: var(--red);
+}
+.tone-blue {
+  --tone: var(--blue);
+}
+
+/* Contador de FPS (solo con el panel de ajustes abierto), abajo a la derecha */
+.fps-counter {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 30;
+  padding: 2px 8px;
+  font: 12px/1.6 ui-monospace, Consolas, monospace;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 4px;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Animaciones comunes */
+@keyframes ui-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ui-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Quien prefiera menos movimiento en su sistema, ve las animaciones casi instantáneas */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

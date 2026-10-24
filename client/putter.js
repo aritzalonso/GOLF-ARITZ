@@ -36,8 +36,9 @@ export function forceFromPull(pull) {
 
 // getBall() → { position, stopped, holed } de la bola propia (posición tal y como se dibuja)
 // canAim() → false si ahora no se puede apuntar (por ejemplo, con la cámara de depuración)
-export function createPutter({ scene, input, followCamera, getBall, getMaxShotSpeed, canAim }) {
-  const model = createPutterModel();
+// envMap: mapa de entorno para los reflejos del metal (opcional)
+export function createPutter({ scene, input, followCamera, getBall, getMaxShotSpeed, canAim, envMap = null }) {
+  const model = createPutterModel({ envMap });
   model.object.visible = false;
   scene.add(model.object);
   const arrow = createAimArrow(scene);
@@ -161,6 +162,10 @@ export function createPutter({ scene, input, followCamera, getBall, getMaxShotSp
   return {
     update,
     cancel,
+    // true mientras se apunta, golpea o el palo sigue visible
+    get busy() {
+      return state !== 'idle';
+    },
     // Fuerza actual (0..1) mientras se apunta; null si no se está apuntando
     get power() {
       return state === 'aiming' ? forceFromPull(pull) : null;
