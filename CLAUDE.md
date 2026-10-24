@@ -66,22 +66,53 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 
 ### Módulo de física compartido (`shared/physics/`)
 - No depende ni del navegador ni de Node, así que se puede ejecutar en cualquiera de los dos.
-- Interfaz pensada para usarse igual en ambos sitios: crear mundo, cargar hoyo, añadir/quitar
-  bola, golpear bola, avanzar un paso y leer el estado.
-- **Paso fijo** de 1/120 s, con acumulador de tiempo.
-- **CCD** (detección continua de colisiones) activado en las bolas, para que no atraviesen paredes.
-- **Materiales por tipo de superficie**:
-  - césped: rozamiento medio y casi sin rebote;
-  - pared: rebote alto y poco rozamiento;
-  - copa;
-  - especiales: hielo, arena, acelerador…
-- **Rodadura**: Rapier no tiene resistencia a la rodadura, así que se simula con amortiguación
-  lineal/angular y una pequeña fuerza contraria cuando la bola está en el suelo.
-- **Parada**: si la velocidad está por debajo de un umbral durante unos 0.3 s, la bola se para
-  del todo (velocidad 0) y se marca como "parada".
+  **RAPIER se pasa como parámetro**: quien lo usa hace antes `await RAPIER.init()`.
+- API (`createPhysics.js`), igual en cliente y servidor:
+  ```js
+  const physics = createPhysics(RAPIER, course);   // course = buildCourse(datosDelHoyo)
+  physics.addBall(id, pos) / removeBall(id) / placeBall(id, pos)   // la bola queda "parada"
+  physics.hit(id, { x, z }, velocidad)   // solo si está parada; devuelve true/false
+  const alpha = physics.step(dtReal)     // acumulador de paso fijo; alpha sirve para interpolar
+  physics.getState()     // [{ id, position, rotation, previousPosition, previousRotation,
+                         //    velocity, speed, stopped, onGround, surface, groundNormal, holed }]
+  physics.drainEvents()  // devuelve y vacía la cola: [{ type: 'parada' | 'embocada', id }]
+  physics.params / physics.applyParams()   // constantes de física editables en vivo
+  ```
+- **Paso fijo** de `PHYSICS_STEP` (1/120 s) con acumulador; como mucho 8 pasos por llamada.
+- **Determinista** en la misma máquina: el mismo golpe da exactamente el mismo resultado
+  (`npm run sim` lo comprueba).
+- **Colisionadores**: un trimesh por cada parte `suelo`, `pared` y `copa` de buildCourse
+  (`base` y `decoracion` no tienen física). Suelo y copa llevan `TriMeshFlags.FIX_INTERNAL_EDGES`:
+  sin saltitos entre triángulos y "de una cara" (sin él, la bola chocaba por detrás con el canto
+  de la copa al pasar por encima del agujero y salía volando).
+- **Sensor del hoyo**: cilindro de Rapier en el fondo de la copa. Al tocarlo → evento
+  `'embocada'` y la bola se queda quieta, centrada en el fondo, sin gravedad.
+- **Materiales**: cada superficie tiene su rozamiento y su rebote; la bola tiene rebote 0 con
+  regla `Max` y rozamiento 1 con regla `Multiply`. En Rapier gana la regla de valor más alto
+  (Average < Min < Multiply < Max), así que **siempre manda el valor de la superficie**.
+  Ninguna superficie debe usar `Max` para el rozamiento.
+  - césped: rozamiento medio, casi sin rebote;
+  - pared: rebote alto, poco rozamiento;
+  - copa: rebote bajo;
+  - especiales (más adelante): hielo, arena, acelerador…
+- **Bola**: cuerpo dinámico con CCD y sin dormirse. Un rayo hacia abajo desde el centro detecta
+  el suelo (`onGround`), su normal y su etiqueta (`surface`).
+- **Rodadura**: en el suelo se resta `ROLLING_RESISTANCE × dt` a la velocidad en el plano del
+  suelo (sin pasar de 0) y el giro se reduce en la misma proporción; además hay amortiguación
+  lineal y angular.
+- **Parada**: en el suelo, con velocidad < `STOP_SPEED` durante `STOP_TIME` seguidos →
+  velocidades a 0, `stopped` y evento `'parada'`. Si algo la mueve, deja de estar parada.
+- **Golpe**: velocidad horizontal limitada a `MAX_SHOT_SPEED` más el giro de rodadura
+  correspondiente (ω = v / r), para que ruede desde el principio sin derrapar.
+- **Ajustes arcade**:
+  - al tocar una pared, el giro se recoloca para rodar en la nueva dirección (si no, el giro
+    "al revés" frenaba mucho el rebote, como en el billar);
+  - mientras toca la copa sin haber embocado, la velocidad hacia arriba se limita a
+    `CUP_LIP_MAX_UP_SPEED` (si no, el borde del otro lado del agujero lanza la bola por encima
+    de las paredes);
+  - la velocidad nunca pasa de `MAX_BALL_SPEED`.
 - **Uniones del suelo**: el suelo de un hoyo se combina en una sola malla con los vértices
-  unidos. Si la versión de Rapier lo permite, se activa la corrección de bordes internos, para
-  que la bola no dé saltitos al pasar de una pieza a otra.
+  unidos, así la corrección de bordes internos funciona también entre piezas.
 
 ### Recorridos hechos con piezas (`shared/course/`)
 - **Formato de un hoyo** (`shared/holes/holeXX.js`):
@@ -176,14 +207,21 @@ GOLF/
 │   ├── ballsView.js      # Bolas, estelas, nombres, interpolación
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
 │   ├── network.js        # Conexión Socket.IO y reloj compartido
-│   ├── debug.js          # lil-gui y dibujado de colisionadores (solo desarrollo)
+│   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
+│   ├── debugPanel.js     # Panel lil-gui, F1 (solo desarrollo)
 │   └── ui/               # Menús, sala, HUD, marcador (HTML + CSS)
 ├── scripts/
-│   └── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
+│   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
+│   └── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
 └── shared/
     ├── constants.js
     ├── protocol.js
-    ├── physics/          # Mundo Rapier, bolas, materiales, obstáculos
+    ├── physics/
+    │   ├── createPhysics.js   # Mundo Rapier, paso fijo y API
+    │   ├── ball.js            # Bola: rodadura, suelo, parada, hoyo, golpe
+    │   ├── courseColliders.js # Colisionadores del recorrido y sensor del hoyo
+    │   ├── materials.js       # Rozamiento/rebote por superficie y reglas de combinación
+    │   └── params.js          # Parámetros editables en vivo
     ├── course/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Funciones de geometría de bajo nivel (bloques, polígonos, copa…)
@@ -261,6 +299,12 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - **Espectador**: clic izquierdo para cambiar de jugador observado.
 - Sensibilidad del ratón y modo de golpe configurables en el menú de opciones.
 
+Depuración (solo desarrollo):
+- **F1**: panel de ajustes (lil-gui): golpe de prueba (temporal), datos de la bola en vivo,
+  constantes de física editables en vivo y botón "Copiar constantes".
+- **F2**: modo alambre.
+- **F3**: colisionadores de Rapier dibujados como líneas.
+
 ## Interfaz
 
 - Arriba: hoyo, par y **temporizador**.
@@ -284,15 +328,17 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - `npm run dev`: desarrollo.
 - `npm run build`: empaquetar el cliente.
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
+- `npm run sim`: simular un golpe en Node y comprobar el determinismo
+  (`npm run sim -- <ángulo> <velocidad> [--traza]`).
 - `npm start`: modo partida (puerto 3000).
 
 ## Hoja de ruta (cada punto será un prompt)
 
 1. Preparar el proyecto
 2. Sistema de piezas y primer hoyo de prueba (solo visual)
-3. Física compartida con Rapier y panel de ajustes
+3. Física compartida con Rapier y panel de ajustes (incluye parada de bola y detección del hoyo)
 4. Cámara, Pointer Lock y golpe en modo alternativo
-5. Parada de bola, hoyo, fuera de límites y reinicio
+5. Reacción del juego: fuera de límites, reinicio con R y avisos
 6. Servidor, red e interpolación (física al servidor)
 7. Pantalla de entrada, colores y nombres flotantes
 8. Sala de espera y ajustes del anfitrión
@@ -307,7 +353,7 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 
 ## Estado actual
 
-- Prompt actual: 2 terminado (piezas y primer hoyo, solo visual). Siguiente: 3.
+- Prompt actual: 3 terminado (física compartida y panel de ajustes). Siguiente: 4.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -316,12 +362,20 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
     `shared/holes/hole01.js` (par 4, usa todos los tipos), `npm run check:course`, dibujo del
     hoyo en el cliente (`courseView.js`, damero de césped, bandera), bola en el spawn, cámara de
     inspección con OrbitControls y F2 para el modo alambre.
+  - Prompt 3: módulo `shared/physics/` (colisionadores trimesh, sensor del hoyo, materiales,
+    rodadura, parada, golpe, eventos), bola con física en el cliente e interpolada, textura de
+    rayas, panel lil-gui (F1), colisionadores (F3), aviso "¡Dentro!" y `npm run sim`.
 - Notas:
+  - De momento la física corre en el cliente con una sola bola (`'local'`); en el prompt 6 pasa
+    al servidor.
+  - Temporal: el golpe de prueba del panel (hasta el prompt 4) y el aviso "¡Dentro!" (los
+    avisos de verdad llegan en el prompt 5).
+  - Una bola que cae fuera del recorrido sigue cayendo para siempre: el fuera de límites
+    (`killY`) es del prompt 5.
   - Cambio de diseño en el prompt 2: paredes automáticas. Las piezas `recta`, `final` y
     `abierta` ya no existen; todas son `suelo`. `PIECE_SIZE` pasó a llamarse `TILE_SIZE`.
   - `npm run dev` solo arranca Vite (puerto 5173); el servidor llegará en el prompt 6.
-  - Temporal: la cámara de inspección (se cambia en el prompt 4) y la comprobación de Rapier
-    en `client/main.js` (hasta el prompt 3).
+  - Temporal: la cámara de inspección (se cambia en el prompt 4).
   - Limitación conocida: dos rampas o curvas puestas una al lado de la otra (no en fila) llevan
     pared entre ellas, porque sus lados laterales no conectan.
   - Al compilar, Vite avisa de que el JS ocupa unos 4,8 MB: es el WebAssembly de Rapier que la

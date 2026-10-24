@@ -18,6 +18,8 @@ import {
   CUP_DEPTH,
   WALL_HEIGHT,
   WALL_THICKNESS,
+  HOLE_SENSOR_RADIUS,
+  HOLE_SENSOR_HEIGHT,
 } from '../constants.js';
 import {
   UP,
@@ -34,7 +36,6 @@ import {
 const HALF = TILE_SIZE / 2;
 const CUP_SEGMENTS = 32; // lados del agujero y de la copa
 const ARC_SEGMENTS = 24; // trozos del arco de la curva
-const SENSOR_HEIGHT = 0.04;
 
 const FLAT = { height: 0 };
 const HIGH = { height: 1 };
@@ -88,8 +89,8 @@ const hoyo = {
   sides: [FLAT, FLAT, FLAT, FLAT],
   build(ctx) {
     // Sensor: disco bajito en el fondo de la copa que detectará que la bola ha entrado
-    const sensor = new THREE.CylinderGeometry(CUP_RADIUS * 0.6, CUP_RADIUS * 0.6, SENSOR_HEIGHT, 16);
-    sensor.translate(0, -CUP_DEPTH + SENSOR_HEIGHT / 2, 0);
+    const sensor = new THREE.CylinderGeometry(HOLE_SENSOR_RADIUS, HOLE_SENSOR_RADIUS, HOLE_SENSOR_HEIGHT, 16);
+    sensor.translate(0, -CUP_DEPTH + HOLE_SENSOR_HEIGHT / 2, 0);
 
     return {
       parts: {

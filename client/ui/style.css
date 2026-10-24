@@ -24,3 +24,40 @@ canvas {
   pointer-events: none;
   user-select: none;
 }
+
+/* Aviso grande en el centro ("¡Dentro!") que aparece, se queda un momento y se desvanece */
+.notice {
+  position: fixed;
+  top: 35%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: bold 64px/1 system-ui, sans-serif;
+  color: #ffd23f;
+  text-shadow:
+    0 4px 0 #7a4f2e,
+    0 0 24px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  user-select: none;
+  animation: notice 1.8s ease-out forwards;
+}
+
+@keyframes notice {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+  25% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -60%) scale(1);
+  }
+}

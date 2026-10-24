@@ -26,3 +26,59 @@ export const BASE_DEPTH = 0.5;
 
 // La bola está fuera si cae más de esto por debajo del nivel más bajo del hoyo
 export const KILL_MARGIN = 2;
+
+// Sensor del hoyo: disco bajito en el fondo de la copa que detecta que la bola ha entrado
+export const HOLE_SENSOR_RADIUS = CUP_RADIUS * 0.6;
+export const HOLE_SENSOR_HEIGHT = 0.04;
+
+// ---------------------------------------------------------------------------------------
+// Física. Todos estos valores se pueden ajustar en vivo con el panel (F1) y copiar desde
+// allí con el botón "Copiar constantes".
+// ---------------------------------------------------------------------------------------
+
+// Duración de cada paso de la simulación, en segundos (120 pasos por segundo)
+export const PHYSICS_STEP = 1 / 120;
+
+// Aceleración de la gravedad, en m/s² (hacia abajo)
+export const GRAVITY = 9.81;
+
+// Densidad de la bola. Solo influye en los choques entre bolas (su masa)
+export const BALL_DENSITY = 1;
+
+// Césped: rozamiento medio y casi sin rebote
+export const FLOOR_FRICTION = 0.5;
+export const FLOOR_RESTITUTION = 0.05;
+
+// Paredes: poco rozamiento y rebote alto (0 = no rebota, 1 = rebota sin perder nada)
+export const WALL_FRICTION = 0.1;
+export const WALL_RESTITUTION = 0.7;
+
+// Copa: rebote bajo para que la bola se quede dentro (su rozamiento es el del césped)
+export const CUP_RESTITUTION = 0.1;
+
+// Frenado de la bola al rodar por el suelo, en m/s por segundo.
+// Rapier no simula la resistencia a la rodadura, así que la aplicamos nosotros.
+export const ROLLING_RESISTANCE = 1.0;
+
+// Amortiguación: frena un poco la bola siempre, también en el aire (lineal = avance, angular = giro)
+export const LINEAR_DAMPING = 0.2;
+export const ANGULAR_DAMPING = 0.2;
+
+// Parada: si la bola va más lenta que STOP_SPEED (m/s) durante STOP_TIME segundos seguidos
+// estando en el suelo, se para del todo
+export const STOP_SPEED = 0.08;
+export const STOP_TIME = 0.3;
+
+// Ajuste arcade: velocidad máxima hacia arriba (m/s) que puede tener la bola mientras toca el
+// borde de la copa sin haber embocado. Sin él, una bola rápida que cruza el agujero choca con el
+// borde del otro lado como si fuera una rampa y sale volando por encima de las paredes.
+export const CUP_LIP_MAX_UP_SPEED = 0.5;
+
+// Velocidad máxima de un golpe, en m/s
+export const MAX_SHOT_SPEED = 10;
+
+// Límite de seguridad: la bola nunca puede ir más rápida que esto (m/s)
+export const MAX_BALL_SPEED = 20;
+
+// Margen extra del rayo que detecta el suelo, por debajo de la bola
+export const GROUND_RAY_MARGIN = 0.05;
