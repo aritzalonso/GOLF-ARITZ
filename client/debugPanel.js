@@ -2,9 +2,11 @@
 
 import GUI from 'lil-gui';
 import { PHYSICS_PARAM_NAMES } from '@shared/physics/params.js';
+import { shotParams } from './putter.js';
+import { settings } from './settings.js';
 
-// Rango de cada parámetro en el panel: [mínimo, máximo, paso]
-const RANGES = {
+// Rango de cada valor en el panel: [mínimo, máximo, paso]
+const PHYSICS_RANGES = {
   PHYSICS_STEP: [1 / 240, 1 / 30, 0.0001],
   GRAVITY: [0, 30, 0.1],
   BALL_DENSITY: [0.1, 10, 0.1],
@@ -24,28 +26,32 @@ const RANGES = {
   GROUND_RAY_MARGIN: [0, 0.2, 0.005],
 };
 
-export function createDebugPanel({ physics, ballId, spawn }) {
+const SHOT_RANGES = {
+  PULL_MAX: [50, 1000, 10],
+  PULL_MIN: [0, 50, 1],
+  POWER_CURVE: [0.5, 3, 0.05],
+};
+
+const SETTINGS_RANGES = {
+  MOUSE_SENSITIVITY: [0.0005, 0.01, 0.0001],
+  CAMERA_PITCH_MIN: [0, 45, 1],
+  CAMERA_PITCH_MAX: [30, 89, 1],
+  CAMERA_PITCH_DEFAULT: [0, 89, 1],
+  CAMERA_DISTANCE_MIN: [0.3, 3, 0.1],
+  CAMERA_DISTANCE_MAX: [2, 20, 0.5],
+  CAMERA_DISTANCE_DEFAULT: [0.5, 10, 0.1],
+  ZOOM_STEP: [0.02, 0.5, 0.01],
+  ZOOM_SMOOTHING: [1, 30, 0.5],
+  FOLLOW_SMOOTHING: [1, 30, 0.5],
+  CAMERA_COLLISION_MARGIN: [0, 0.5, 0.01],
+  CAMERA_LOOK_HEIGHT: [0, 1, 0.01],
+};
+
+// onReset: "Volver a la salida" (coloca la bola, pone los golpes a 0 y cancela el apuntado)
+export function createDebugPanel({ physics, ballId, onReset }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
-  // --- Golpe de prueba (temporal: el golpe de verdad llega en el prompt 4) ---
-  const shot = {
-    angle: 0,
-    speed: 4,
-    hit() {
-      // Ángulo como "rot": 0 = norte (-Z), en sentido horario visto desde arriba
-      const radians = (shot.angle * Math.PI) / 180;
-      const ok = physics.hit(ballId, { x: Math.sin(radians), z: -Math.cos(radians) }, shot.speed);
-      if (!ok) console.log('No se puede golpear: la bola no está parada (o ya ha embocado).');
-    },
-    reset() {
-      physics.placeBall(ballId, spawn);
-    },
-  };
-  const shotFolder = gui.addFolder('Golpe de prueba');
-  shotFolder.add(shot, 'angle', 0, 360, 1).name('Ángulo (0 = norte)');
-  shotFolder.add(shot, 'speed', 0, physics.params.MAX_SHOT_SPEED, 0.1).name('Velocidad (m/s)');
-  shotFolder.add(shot, 'hit').name('Golpear');
-  shotFolder.add(shot, 'reset').name('Volver a la salida');
+  gui.add({ reset: onReset }, 'reset').name('Volver a la salida');
 
   // --- Datos en vivo (solo lectura) ---
   const live = { speed: '0.00 m/s', onGround: false, surface: '—', stopped: true, holed: false };
@@ -56,12 +62,19 @@ export function createDebugPanel({ physics, ballId, spawn }) {
   liveFolder.add(live, 'stopped').name('Parada').listen().disable();
   liveFolder.add(live, 'holed').name('Embocada').listen().disable();
 
+  // --- Golpe ---
+  const shotFolder = gui.addFolder('Golpe');
+  addAll(shotFolder, shotParams, SHOT_RANGES);
+  shotFolder.close();
+
+  // --- Cámara y ratón ---
+  const cameraFolder = gui.addFolder('Cámara y ratón');
+  addAll(cameraFolder, settings, SETTINGS_RANGES);
+  cameraFolder.close();
+
   // --- Física: cada cambio se aplica al momento al mundo ---
   const physicsFolder = gui.addFolder('Física');
-  for (const name of PHYSICS_PARAM_NAMES) {
-    const [min, max, step] = RANGES[name];
-    physicsFolder.add(physics.params, name, min, max, step).onChange(() => physics.applyParams());
-  }
+  addAll(physicsFolder, physics.params, PHYSICS_RANGES, () => physics.applyParams());
   physicsFolder.close();
 
   gui.add({ copy: () => copyConstants(physics.params) }, 'copy').name('Copiar constantes');
@@ -88,10 +101,26 @@ export function createDebugPanel({ physics, ballId, spawn }) {
   return { update };
 }
 
-// Genera el bloque de constantes listo para pegar en shared/constants.js
-function copyConstants(params) {
-  const text = PHYSICS_PARAM_NAMES.map((name) => `export const ${name} = ${formatValue(name, params[name])};`).join('\n');
-  console.log(`Constantes de física actuales:\n${text}`);
+function addAll(folder, object, ranges, onChange) {
+  for (const [name, [min, max, step]] of Object.entries(ranges)) {
+    const controller = folder.add(object, name, min, max, step);
+    if (onChange) controller.onChange(onChange);
+  }
+}
+
+// Genera los bloques listos para pegar en shared/constants.js y en client/settings.js
+function copyConstants(physicsParams) {
+  const shared = [
+    ...PHYSICS_PARAM_NAMES.map((name) => [name, physicsParams[name]]),
+    ...Object.entries(shotParams),
+  ]
+    .map(([name, value]) => `export const ${name} = ${formatValue(name, value)};`)
+    .join('\n');
+  const client = `export const settings = {\n${Object.entries(settings)
+    .map(([name, value]) => `  ${name}: ${formatValue(name, value)},`)
+    .join('\n')}\n};`;
+  const text = `// --- shared/constants.js ---\n${shared}\n\n// --- client/settings.js ---\n${client}`;
+  console.log(`Constantes actuales:\n${text}`);
 
   // El portapapeles solo funciona en "contexto seguro" (https o localhost). Si se abre el
   // juego por la IP de la red (http), el navegador no lo permite

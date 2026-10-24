@@ -82,3 +82,18 @@ export const MAX_BALL_SPEED = 20;
 
 // Margen extra del rayo que detecta el suelo, por debajo de la bola
 export const GROUND_RAY_MARGIN = 0.05;
+
+// ---------------------------------------------------------------------------------------
+// Golpe (modo alternativo): mantener clic y tirar del ratón hacia atrás.
+// También se ajustan en vivo desde el panel (F1).
+// ---------------------------------------------------------------------------------------
+
+// Tirón máximo, en píxeles de ratón: tirar más allá no da más fuerza
+export const PULL_MAX = 300;
+
+// Tirón mínimo: si se suelta con menos, el golpe se cancela (evita golpes sin querer)
+export const PULL_MIN = 10;
+
+// Curva de fuerza: fuerza = (tirón / PULL_MAX) ^ POWER_CURVE.
+// Con más de 1, los golpes suaves son más fáciles de controlar.
+export const POWER_CURVE = 1.4;

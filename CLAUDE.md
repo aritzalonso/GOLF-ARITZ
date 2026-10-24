@@ -200,16 +200,20 @@ GOLF/
 │   ├── index.html
 │   ├── main.js           # Punto de entrada y bucle principal
 │   ├── scene.js          # Escena, luces, cielo, renderizador
-│   ├── camera.js         # Cámara orbital, espectador, cámara libre
+│   ├── settings.js       # Ajustes del cliente (cámara, ratón), editables en vivo
+│   ├── camera.js         # Cámara orbital (y F4 depuración); más adelante espectador y libre
 │   ├── courseView.js     # Dibuja un hoyo a partir de las partes
 │   ├── flag.js           # Bandera decorativa del hoyo
-│   ├── putter.js         # Palo visible y lógica del golpe con el ratón
+│   ├── putter.js         # Lógica del golpe con el ratón (estados del palo)
+│   ├── putterModel.js    # Modelo 3D del putter
+│   ├── aimArrow.js       # Flecha de fuerza sobre el suelo
+│   ├── actions.js        # sendShot(): por aquí pasa TODO golpe (en el prompt 6, a la red)
 │   ├── ballsView.js      # Bolas, estelas, nombres, interpolación
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
 │   ├── network.js        # Conexión Socket.IO y reloj compartido
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
 │   ├── debugPanel.js     # Panel lil-gui, F1 (solo desarrollo)
-│   └── ui/               # Menús, sala, HUD, marcador (HTML + CSS)
+│   └── ui/               # HUD (mira, fuerza, golpes, overlay), avisos, menús… (HTML + CSS)
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   └── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
@@ -286,11 +290,18 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
   - Al **cruzar la bola**, la fuerza es la **velocidad del palo** en ese momento, suavizada con
     los últimos fotogramas y limitada al máximo.
   - Soltar el clic antes de tocar la bola cancela el golpe.
-- **Modo alternativo** (más fácil):
-  - Mantener clic izquierdo y arrastrar hacia atrás: la distancia decide la fuerza.
-    Se ve el palo alejarse y una barra de fuerza.
-  - **Soltar** para golpear.
-  - **Clic derecho** cancela.
+- **Modo alternativo** (más fácil) — **implementado en el prompt 4**:
+  - Sin cursor bloqueado se ve "Haz clic para jugar"; al hacer clic se bloquea
+    (`unadjustedMovement` si el navegador lo soporta). Mover el ratón gira la cámara.
+  - Solo se apunta con la bola parada. La dirección es hacia donde mira la cámara (horizontal).
+  - Mantener clic izquierdo: la cámara se congela y aparece el palo. Ratón hacia atrás (hacia
+    ti) = más tirón; hacia delante = menos (entre 0 y `PULL_MAX` píxeles).
+    `fuerza = (tirón / PULL_MAX) ^ POWER_CURVE`, `velocidad = fuerza × MAX_SHOT_SPEED`.
+  - Se ven el palo alejándose (hasta ~0,8 m), una flecha en el suelo (verde → amarillo → rojo)
+    y una barra de fuerza.
+  - **Soltar** para golpear: el palo baja en 80-120 ms y, al tocar la bola, se llama a
+    `sendShot()`; luego sigue por inercia y se desvanece. Con tirón < `PULL_MIN` se cancela.
+  - **Clic derecho** cancela. Perder el bloqueo (Esc) también.
 - **Rueda**: acercar o alejar la cámara.
 - **R**: reiniciar bola.
 - **Espacio**: saltar, si está activado.
@@ -300,10 +311,12 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - Sensibilidad del ratón y modo de golpe configurables en el menú de opciones.
 
 Depuración (solo desarrollo):
-- **F1**: panel de ajustes (lil-gui): golpe de prueba (temporal), datos de la bola en vivo,
-  constantes de física editables en vivo y botón "Copiar constantes".
+- **F1**: panel de ajustes (lil-gui): "Volver a la salida" (pone los golpes a 0), datos de la
+  bola en vivo, golpe (`PULL_MAX`, `PULL_MIN`, `POWER_CURVE`), cámara y ratón (`settings.js`),
+  física, y "Copiar constantes" (bloques para `constants.js` y `settings.js`).
 - **F2**: modo alambre.
 - **F3**: colisionadores de Rapier dibujados como líneas.
+- **F4**: cámara de depuración con OrbitControls (suelta el cursor; no se puede golpear).
 
 ## Interfaz
 
@@ -353,7 +366,7 @@ Depuración (solo desarrollo):
 
 ## Estado actual
 
-- Prompt actual: 3 terminado (física compartida y panel de ajustes). Siguiente: 4.
+- Prompt actual: 4 terminado (cámara, Pointer Lock y golpe en modo alternativo). Siguiente: 5.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -365,17 +378,20 @@ Depuración (solo desarrollo):
   - Prompt 3: módulo `shared/physics/` (colisionadores trimesh, sensor del hoyo, materiales,
     rodadura, parada, golpe, eventos), bola con física en el cliente e interpolada, textura de
     rayas, panel lil-gui (F1), colisionadores (F3), aviso "¡Dentro!" y `npm run sim`.
+  - Prompt 4: `input.js` (ratón/teclado por fotograma, Pointer Lock), cámara en tercera persona
+    con suavizado y sin atravesar paredes (rayo), F4 con OrbitControls, golpe en modo
+    alternativo con putter visible (`putter.js`, `putterModel.js`), flecha y barra de fuerza,
+    mira, contador "Golpes: N", `actions.js` con `sendShot()` y `client/settings.js`.
 - Notas:
   - De momento la física corre en el cliente con una sola bola (`'local'`); en el prompt 6 pasa
-    al servidor.
-  - Temporal: el golpe de prueba del panel (hasta el prompt 4) y el aviso "¡Dentro!" (los
-    avisos de verdad llegan en el prompt 5).
+    al servidor. Entonces solo hay que cambiar `sendShot()` en `client/actions.js`.
+  - El contador de golpes es local (en `main.js`); en el prompt 9 lo llevará el servidor.
+  - Temporal: el aviso "¡Dentro!" (los avisos de verdad llegan en el prompt 5).
   - Una bola que cae fuera del recorrido sigue cayendo para siempre: el fuera de límites
     (`killY`) es del prompt 5.
   - Cambio de diseño en el prompt 2: paredes automáticas. Las piezas `recta`, `final` y
     `abierta` ya no existen; todas son `suelo`. `PIECE_SIZE` pasó a llamarse `TILE_SIZE`.
   - `npm run dev` solo arranca Vite (puerto 5173); el servidor llegará en el prompt 6.
-  - Temporal: la cámara de inspección (se cambia en el prompt 4).
   - Limitación conocida: dos rampas o curvas puestas una al lado de la otra (no en fila) llevan
     pared entre ellas, porque sus lados laterales no conectan.
   - Al compilar, Vite avisa de que el JS ocupa unos 4,8 MB: es el WebAssembly de Rapier que la

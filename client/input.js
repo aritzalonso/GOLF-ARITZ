@@ -1,0 +1,134 @@
+// Entrada de ratón y teclado, en un único sitio.
+//
+// Los eventos del navegador llegan en cualquier momento; aquí se van acumulando y, al principio
+// de cada fotograma, input.beginFrame() los "congela" para que todo el fotograma vea lo mismo:
+//   input.mouseDelta        movimiento del ratón desde el fotograma anterior (píxeles)
+//   input.wheelSteps        pasos de rueda (+ alejar, − acercar)
+//   input.isDown(botón)     botón mantenido;  pressed / released: pulsado / soltado en este fotograma
+//   input.keyDown(código)   tecla mantenida;  keyPressed: pulsada en este fotograma
+//
+// Los botones del ratón solo cuentan con el cursor bloqueado (Pointer Lock). Así el clic que
+// bloquea el cursor no golpea, y los clics en el panel de ajustes no afectan al juego.
+
+export const MOUSE_LEFT = 0;
+export const MOUSE_RIGHT = 2;
+
+export function createInput(canvas) {
+  const buttonsDown = new Set();
+  const keysDown = new Set();
+  let lockAllowed = true;
+
+  // Lo que llega entre fotogramas
+  const pending = emptyFrame();
+  // Lo del fotograma actual
+  let frame = emptyFrame();
+
+  const isLocked = () => document.pointerLockElement === canvas;
+
+  document.addEventListener('mousemove', (event) => {
+    if (!isLocked()) return;
+    pending.dx += event.movementX;
+    pending.dy += event.movementY;
+  });
+
+  document.addEventListener('mousedown', (event) => {
+    if (!isLocked()) return;
+    buttonsDown.add(event.button);
+    pending.pressedButtons.add(event.button);
+  });
+
+  document.addEventListener('mouseup', (event) => {
+    if (!buttonsDown.delete(event.button)) return;
+    pending.releasedButtons.add(event.button);
+  });
+
+  // La rueda funciona siempre, salvo encima del panel de ajustes
+  window.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.target.closest?.('.lil-gui')) return;
+      event.preventDefault();
+      pending.wheel += Math.sign(event.deltaY);
+    },
+    { passive: false },
+  );
+
+  // Al perder el bloqueo (Esc) se sueltan todos los botones
+  document.addEventListener('pointerlockchange', () => {
+    if (isLocked()) return;
+    for (const button of buttonsDown) pending.releasedButtons.add(button);
+    buttonsDown.clear();
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (!keysDown.has(event.code)) pending.pressedKeys.add(event.code);
+    keysDown.add(event.code);
+  });
+  window.addEventListener('keyup', (event) => keysDown.delete(event.code));
+  window.addEventListener('blur', () => keysDown.clear());
+
+  // Sin menú contextual con el clic derecho (sirve para cancelar el golpe)
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  document.addEventListener('contextmenu', (event) => {
+    if (isLocked()) event.preventDefault();
+  });
+
+  // Bloquea el cursor. unadjustedMovement pide el movimiento "en bruto" del ratón, sin la
+  // aceleración de Windows, para que el tirón del golpe sea siempre igual. Si el navegador no
+  // lo soporta, se pide el bloqueo normal.
+  function requestLock() {
+    if (!lockAllowed || isLocked()) return;
+    let request;
+    try {
+      request = canvas.requestPointerLock({ unadjustedMovement: true });
+    } catch {
+      requestPlainLock();
+      return;
+    }
+    request?.catch?.((error) => {
+      if (error?.name === 'NotSupportedError') requestPlainLock();
+      // Otros errores (por ejemplo, pedirlo justo después de pulsar Esc) se ignoran
+    });
+  }
+
+  function requestPlainLock() {
+    try {
+      canvas.requestPointerLock()?.catch?.(() => {});
+    } catch {
+      // Sin Pointer Lock: el juego sigue funcionando, pero sin bloquear el cursor
+    }
+  }
+
+  function beginFrame() {
+    frame = { ...pending }; // se queda con lo acumulado…
+    Object.assign(pending, emptyFrame()); // …y se empieza a acumular de cero
+  }
+
+  return {
+    get locked() {
+      return isLocked();
+    },
+    requestLock,
+    // La cámara de depuración lo desactiva: suelta el cursor y no deja volver a bloquearlo
+    setLockAllowed(allowed) {
+      lockAllowed = allowed;
+      if (!allowed && isLocked()) document.exitPointerLock();
+    },
+    beginFrame,
+    get mouseDelta() {
+      return { x: frame.dx, y: frame.dy };
+    },
+    get wheelSteps() {
+      return frame.wheel;
+    },
+    isDown: (button) => buttonsDown.has(button),
+    pressed: (button) => frame.pressedButtons.has(button),
+    released: (button) => frame.releasedButtons.has(button),
+    keyDown: (code) => keysDown.has(code),
+    keyPressed: (code) => frame.pressedKeys.has(code),
+  };
+}
+
+function emptyFrame() {
+  return { dx: 0, dy: 0, wheel: 0, pressedButtons: new Set(), releasedButtons: new Set(), pressedKeys: new Set() };
+}

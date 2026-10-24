@@ -37,7 +37,12 @@ export function createBallsView(scene) {
     }
   }
 
-  return { update };
+  // Posición de la bola tal y como se dibuja (interpolada), o null si no existe
+  function getPosition(id) {
+    return meshes.get(id)?.position ?? null;
+  }
+
+  return { update, getPosition };
 }
 
 // Textura de la bola dibujada con canvas: blanca, con una franja en el ecuador, otra de polo a

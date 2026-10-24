@@ -1,0 +1,169 @@
+// Golpe en modo alternativo, con el palo visible.
+//
+// Estados: idle → aiming → striking → followThrough → idle
+// - idle: nada. Con clic izquierdo (cursor bloqueado y bola parada) se empieza a apuntar.
+// - aiming: la cámara se congela; tirar del ratón hacia atrás aleja el palo y sube la fuerza.
+//   Soltar el clic golpea (o cancela si el tirón es muy pequeño). Clic derecho cancela.
+// - striking: el palo baja hacia la bola acelerando; al tocarla se envía el golpe.
+// - followThrough: el palo sigue un poco por inercia y desaparece con un fundido.
+
+import { BALL_RADIUS, PULL_MAX, PULL_MIN, POWER_CURVE } from '@shared/constants.js';
+import { MOUSE_LEFT, MOUSE_RIGHT } from './input.js';
+import { createPutterModel, HEAD_HEIGHT } from './putterModel.js';
+import { createAimArrow } from './aimArrow.js';
+import { sendShot } from './actions.js';
+
+// Parámetros del golpe, modificables en vivo desde el panel (F1)
+export const shotParams = { PULL_MAX, PULL_MIN, POWER_CURVE };
+
+const HEAD_MAX_BACK = 0.8; // distancia máxima a la que se aleja la cabeza con el tirón máximo
+const HEAD_REST_GAP = 0.02; // hueco entre la cara y la bola con tirón 0
+const HEAD_LIFT = 0.1; // cuánto sube la cabeza, en arco, al alejarse del todo
+const STRIKE_TIME_MIN = 0.08; // segundos que tarda en bajar el palo (golpe suave)…
+const STRIKE_TIME_MAX = 0.12; // …y con fuerza máxima
+const FOLLOW_TIME = 0.15; // inercia después del golpe
+const FOLLOW_MAX_DISTANCE = 0.15;
+const FADE_TIME = 0.25; // fundido al desaparecer
+
+// La cabeza es más baja que el centro de la bola, así que toca la esfera un poco antes de
+// llegar a la vertical del borde: a esta distancia horizontal del centro
+const CONTACT_DISTANCE = Math.sqrt(BALL_RADIUS ** 2 - (BALL_RADIUS - HEAD_HEIGHT) ** 2);
+
+// fuerza = (tirón / PULL_MAX) ^ POWER_CURVE, entre 0 y 1
+export function forceFromPull(pull) {
+  return (pull / shotParams.PULL_MAX) ** shotParams.POWER_CURVE;
+}
+
+// getBall() → { position, stopped, holed } de la bola propia (posición tal y como se dibuja)
+// canAim() → false si ahora no se puede apuntar (por ejemplo, con la cámara de depuración)
+export function createPutter({ scene, input, followCamera, getBall, getMaxShotSpeed, canAim }) {
+  const model = createPutterModel();
+  model.object.visible = false;
+  scene.add(model.object);
+  const arrow = createAimArrow(scene);
+
+  let state = 'idle';
+  let pull = 0;
+  let time = 0;
+  let direction = { x: 0, z: -1 };
+  let origin = null; // posición de la bola al empezar a apuntar
+  let strike = null; // datos del golpe en curso: { force, speed, duration, startBack, follow }
+
+  function canStartAiming(ball) {
+    return input.locked && ball && ball.stopped && !ball.holed && canAim();
+  }
+
+  function startAiming(ball) {
+    state = 'aiming';
+    pull = 0;
+    direction = followCamera.aimDirection();
+    origin = ball.position.clone();
+    followCamera.frozen = true;
+    model.setOpacity(1);
+    model.object.visible = true;
+  }
+
+  function cancel() {
+    state = 'idle';
+    followCamera.frozen = false;
+    model.object.visible = false;
+    arrow.hide();
+  }
+
+  function startStrike() {
+    const force = forceFromPull(pull);
+    const speed = force * getMaxShotSpeed();
+    strike = {
+      force,
+      speed,
+      duration: STRIKE_TIME_MIN + (STRIKE_TIME_MAX - STRIKE_TIME_MIN) * force,
+      startBack: headBack(),
+      // Tras golpear, el palo sigue un poco, pero sin alcanzar a una bola lenta
+      follow: Math.min(FOLLOW_MAX_DISTANCE, speed * FOLLOW_TIME * 0.5),
+    };
+    state = 'striking';
+    time = 0;
+    arrow.hide();
+  }
+
+  // Distancia extra a la que está la cabeza por el tirón
+  function headBack() {
+    return HEAD_MAX_BACK * (pull / shotParams.PULL_MAX);
+  }
+
+  // Coloca el palo: "back" es cuánto está la cara por detrás de su punto de contacto con la bola
+  function placeModel(back) {
+    const lift = HEAD_LIFT * Math.max(0, back / HEAD_MAX_BACK) ** 2;
+    const faceDistance = CONTACT_DISTANCE + back;
+    model.object.position.set(
+      origin.x - direction.x * faceDistance,
+      origin.y - BALL_RADIUS + lift,
+      origin.z - direction.z * faceDistance,
+    );
+    model.object.rotation.y = Math.atan2(-direction.z, direction.x); // +X del palo → dirección
+  }
+
+  function update(dt) {
+    const ball = getBall();
+
+    switch (state) {
+      case 'idle':
+        if (input.pressed(MOUSE_LEFT) && canStartAiming(ball)) startAiming(ball);
+        if (state !== 'aiming') break;
+      // Si acabamos de empezar a apuntar, seguimos en este mismo fotograma
+      // falls through
+      case 'aiming': {
+        const lostControl = !input.locked || !ball || !ball.stopped || ball.holed || !canAim();
+        if (lostControl || input.pressed(MOUSE_RIGHT)) {
+          cancel();
+          break;
+        }
+        // Ratón hacia atrás (hacia ti) = movementY positivo = más tirón
+        pull = Math.min(Math.max(pull + input.mouseDelta.y, 0), shotParams.PULL_MAX);
+        if (input.released(MOUSE_LEFT)) {
+          if (pull < shotParams.PULL_MIN) cancel();
+          else startStrike();
+          break;
+        }
+        placeModel(HEAD_REST_GAP + headBack());
+        arrow.update(origin, direction, forceFromPull(pull));
+        break;
+      }
+
+      case 'striking': {
+        time += dt;
+        const progress = Math.min(1, time / strike.duration);
+        // progress² empieza despacio y acelera, como un palo que coge velocidad
+        placeModel((HEAD_REST_GAP + strike.startBack) * (1 - progress * progress));
+        if (progress >= 1) {
+          sendShot(direction, strike.speed); // justo cuando la cabeza toca la bola
+          followCamera.frozen = false;
+          state = 'followThrough';
+          time = 0;
+        }
+        break;
+      }
+
+      case 'followThrough': {
+        time += dt;
+        const t = Math.min(1, time / FOLLOW_TIME);
+        placeModel(-strike.follow * (1 - (1 - t) ** 2)); // sigue de largo, frenando
+        model.setOpacity(Math.max(0, 1 - time / FADE_TIME));
+        if (time >= FADE_TIME) {
+          model.object.visible = false;
+          state = 'idle';
+        }
+        break;
+      }
+    }
+  }
+
+  return {
+    update,
+    cancel,
+    // Fuerza actual (0..1) mientras se apunta; null si no se está apuntando
+    get power() {
+      return state === 'aiming' ? forceFromPull(pull) : null;
+    },
+  };
+}
