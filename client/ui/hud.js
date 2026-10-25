@@ -16,15 +16,20 @@ function element(className, parent = document.body, tag = 'div') {
   return el;
 }
 
-export function createHud({ holeNumber, par }) {
-  // --- Hoyo y par ---
+export function createHud() {
+  // --- Hoyo y par (se rellenan con setHole cuando el servidor dice qué hoyo se juega) ---
   const top = element('hud-top');
+  top.hidden = true;
   const hole = element('hud-hole outlined', top);
-  hole.textContent = `Hoyo ${holeNumber}`;
   const parChip = element('hud-par ui-panel', top);
-  parChip.textContent = `Par ${par}`;
   const timer = element('hud-timer ui-panel', top); // se usará en el prompt 9
   timer.hidden = true;
+
+  function setHole(holeNumber, par) {
+    hole.textContent = `Hoyo ${holeNumber}`;
+    parChip.textContent = `Par ${par}`;
+    top.hidden = false;
+  }
 
   // --- Golpes ---
   const strokes = element('hud-strokes ui-panel');
@@ -96,7 +101,7 @@ export function createHud({ holeNumber, par }) {
     saveHelpHidden(help.hidden);
   }
 
-  return { update, toggleHelp, timer };
+  return { update, setHole, toggleHelp, timer };
 }
 
 function loadHelpHidden() {

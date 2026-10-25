@@ -7,6 +7,17 @@ import { applyBallMaterial } from './materials.js';
 const length = (v) => Math.hypot(v.x, v.y, v.z);
 const ZERO = { x: 0, y: 0, z: 0 };
 
+// Grupos de colisión de Rapier: un número de 32 bits. Los 16 bits altos dicen a qué grupos
+// pertenece un colisionador y los 16 bajos con qué grupos puede chocar. Dos cosas chocan solo
+// si cada una está en algún grupo que la otra acepta.
+// - El recorrido usa el valor por defecto (pertenece a todos y choca con todos).
+// - Las bolas pertenecen al grupo 2 (0x0002) y chocan con todo MENOS con el grupo 2: así no
+//   chocan entre ellas (eso llegará en el prompt 10) pero sí con el recorrido.
+const BALL_GROUP_BITS = 0x0002;
+const BALL_COLLISION_GROUPS = (BALL_GROUP_BITS << 16) | (0xffff & ~BALL_GROUP_BITS);
+// El rayo del suelo tampoco debe "ver" otras bolas (al empezar están todas en la salida)
+const GROUND_RAY_GROUPS = 0xfffdfffd;
+
 export function createBall(ctx, id, position) {
   const { RAPIER, world, params } = ctx;
   const body = world.createRigidBody(
@@ -18,7 +29,9 @@ export function createBall(ctx, id, position) {
       .setAngularDamping(params.ANGULAR_DAMPING),
   );
   const collider = world.createCollider(
-    applyBallMaterial(RAPIER, RAPIER.ColliderDesc.ball(BALL_RADIUS).setDensity(params.BALL_DENSITY)),
+    applyBallMaterial(RAPIER, RAPIER.ColliderDesc.ball(BALL_RADIUS).setDensity(params.BALL_DENSITY)).setCollisionGroups(
+      BALL_COLLISION_GROUPS,
+    ),
     body,
   );
 
@@ -185,7 +198,7 @@ function detectGround(ctx, ball) {
     BALL_RADIUS + params.GROUND_RAY_MARGIN,
     true,
     RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-    undefined,
+    GROUND_RAY_GROUPS, // ni con otras bolas
     undefined,
     ball.body, // que el rayo no choque con la propia bola
   );

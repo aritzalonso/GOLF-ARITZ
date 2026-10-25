@@ -1,7 +1,10 @@
-// Panel de ajustes con lil-gui (solo para desarrollo). F1 lo muestra u oculta.
+// Panel de ajustes con lil-gui (para desarrollo). F1 lo muestra u oculta.
+// La física y las reglas viven en el servidor: los cambios de esas carpetas se le envían con
+// mensajes 'debug:*', que solo acepta en desarrollo (en modo partida los ignora).
 
 import GUI from 'lil-gui';
-import { PHYSICS_PARAM_NAMES } from '@shared/physics/params.js';
+import { PHYSICS_PARAM_NAMES, defaultParams } from '@shared/physics/params.js';
+import { C2S } from '@shared/protocol.js';
 import { shotParams } from './putter.js';
 import { settings } from './settings.js';
 
@@ -52,29 +55,45 @@ const SETTINGS_RANGES = {
   CAMERA_LOOK_HEIGHT: [0, 1, 0.01],
 };
 
-// onRestartHole: "Reiniciar hoyo" (todo a cero usando las reglas)
+// network: la conexión (para enviar los cambios y leer las estadísticas)
+// onReplayHole: "Reiniciar hoyo" (vuelve a empezar tu hoyo)
 // onQualityChange(nombre): se ha elegido otra calidad gráfica
 // onToggle(visible): el panel se ha abierto o cerrado (empieza cerrado)
-export function createDebugPanel({ physics, rules, ballId, onRestartHole, onQualityChange, onToggle }) {
+export function createDebugPanel({ network, onReplayHole, onQualityChange, onToggle }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
-  gui.add({ restart: onRestartHole }, 'restart').name('Reiniciar hoyo');
+  gui.add({ replay: onReplayHole }, 'replay').name('Reiniciar hoyo');
   gui.add(settings, 'QUALITY', ['baja', 'media', 'alta']).name('Calidad').onChange(onQualityChange);
 
-  // --- Datos en vivo (solo lectura) ---
-  const live = { status: '—', speed: '0.00 m/s', onGround: false, surface: '—', stopped: true, holed: false };
+  // --- Datos en vivo de tu bola (solo lectura) ---
+  const live = { status: '—', speed: '0.00 m/s', stopped: true, holed: false };
   const liveFolder = gui.addFolder('Bola en vivo');
   liveFolder.add(live, 'status').name('Estado').listen().disable();
   liveFolder.add(live, 'speed').name('Velocidad').listen().disable();
-  liveFolder.add(live, 'onGround').name('En el suelo').listen().disable();
-  liveFolder.add(live, 'surface').name('Superficie').listen().disable();
   liveFolder.add(live, 'stopped').name('Parada').listen().disable();
   liveFolder.add(live, 'holed').name('Embocada').listen().disable();
 
+  // --- Red ---
+  const net = { ping: '—', offset: '—', rate: '—', buffer: '—' };
+  const netFolder = gui.addFolder('Red');
+  netFolder.add(net, 'ping').name('Ping (ida y vuelta)').listen().disable();
+  netFolder.add(net, 'offset').name('Desfase del reloj').listen().disable();
+  netFolder.add(net, 'rate').name('Instantáneas/s').listen().disable();
+  netFolder.add(net, 'buffer').name('Búfer').listen().disable();
+  netFolder.add(settings, 'INTERP_DELAY', 0, 300, 5).name('INTERP_DELAY (ms)');
+  // Simulador de mala red: retrasa o pierde instantáneas al recibirlas
+  netFolder.add(network.simulator, 'delayMs', 0, 500, 10).name('Simular retraso (ms)');
+  netFolder.add(network.simulator, 'lossPercent', 0, 90, 1).name('Simular pérdida (%)');
+  netFolder.close();
+
   // --- Reglas (en el prompt 8 vendrán de los ajustes de la sala) ---
-  const rulesFolder = gui.addFolder('Reglas');
-  rulesFolder.add(rules.config, 'maxStrokes', 1, 30, 1).name('Golpes máximos');
-  rulesFolder.add(rules.config, 'resetPenalty').name('Penalización al reiniciar');
+  const rulesConfig = { maxStrokes: 15, resetPenalty: false };
+  const sendRules = () => network.send(C2S.DEBUG_RULES, { ...rulesConfig });
+  const rulesFolder = gui.addFolder('Reglas (servidor)');
+  const rulesControllers = [
+    rulesFolder.add(rulesConfig, 'maxStrokes', 1, 30, 1).name('Golpes máximos').onFinishChange(sendRules),
+    rulesFolder.add(rulesConfig, 'resetPenalty').name('Penalización al reiniciar').onChange(sendRules),
+  ];
   rulesFolder.close();
 
   // --- Golpe ---
@@ -87,12 +106,18 @@ export function createDebugPanel({ physics, rules, ballId, onRestartHole, onQual
   addAll(cameraFolder, settings, SETTINGS_RANGES);
   cameraFolder.close();
 
-  // --- Física: cada cambio se aplica al momento al mundo ---
-  const physicsFolder = gui.addFolder('Física');
-  addAll(physicsFolder, physics.params, PHYSICS_RANGES, () => physics.applyParams());
+  // --- Física: cada cambio se envía al servidor, que lo aplica al momento ---
+  const physicsParams = defaultParams(); // copia local; la bienvenida trae los del servidor
+  const physicsFolder = gui.addFolder('Física (servidor)');
+  const physicsControllers = PHYSICS_PARAM_NAMES.map((name) => {
+    const [min, max, step] = PHYSICS_RANGES[name];
+    return physicsFolder
+      .add(physicsParams, name, min, max, step)
+      .onFinishChange((value) => network.send(C2S.DEBUG_PHYSICS, { name, value }));
+  });
   physicsFolder.close();
 
-  gui.add({ copy: () => copyConstants(physics.params) }, 'copy').name('Copiar constantes');
+  gui.add({ copy: () => copyConstants(physicsParams) }, 'copy').name('Copiar constantes');
 
   // F1: mostrar u ocultar (preventDefault evita que se abra la ayuda del navegador).
   // Empieza cerrado para que la pantalla de juego se vea limpia
@@ -107,19 +132,31 @@ export function createDebugPanel({ physics, rules, ballId, onRestartHole, onQual
     onToggle?.(visible);
   });
 
-  function update(states) {
-    const player = rules.getPlayers().find((p) => p.id === ballId);
-    live.status = player ? (player.respawning ? 'reapareciendo' : player.status) : '—';
-    const state = states.find((s) => s.id === ballId);
-    if (!state) return;
-    live.speed = `${state.speed.toFixed(2)} m/s`;
-    live.onGround = state.onGround;
-    live.surface = state.surface ?? '— (aire)';
-    live.stopped = state.stopped;
-    live.holed = state.holed;
+  // Al recibir la bienvenida: valores actuales del servidor (devParams solo llega en desarrollo)
+  function setServerState({ config, devParams }) {
+    Object.assign(rulesConfig, config);
+    for (const controller of rulesControllers) controller.updateDisplay();
+    if (devParams) {
+      for (const name of PHYSICS_PARAM_NAMES) physicsParams[name] = devParams[name];
+      for (const controller of physicsControllers) controller.updateDisplay();
+    }
   }
 
-  return { update };
+  // me: tu jugador ({ status, respawning }); ball: tu bola interpolada; speed: m/s estimados;
+  // bufferSize: instantáneas guardadas
+  function update({ me, ball, speed, bufferSize }) {
+    live.status = me ? (me.respawning ? 'reapareciendo' : me.status) : '—';
+    live.speed = `${speed.toFixed(2)} m/s`;
+    live.stopped = Boolean(ball?.parada);
+    live.holed = Boolean(ball?.embocada);
+    const { ping, offset, snapshotRate } = network.stats;
+    net.ping = ping === null ? '—' : `${ping.toFixed(1)} ms`;
+    net.offset = `${offset.toFixed(1)} ms`;
+    net.rate = String(snapshotRate);
+    net.buffer = String(bufferSize);
+  }
+
+  return { update, setServerState, physicsParams };
 }
 
 function addAll(folder, object, ranges, onChange) {

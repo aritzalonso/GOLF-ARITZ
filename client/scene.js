@@ -1,34 +1,37 @@
 import * as THREE from 'three';
 
-// Crea el renderizador, la escena y las luces (colores e intensidades del tema).
-export function createScene({ theme, antialias }) {
+// Crea el renderizador (una sola vez, al arrancar)
+export function createRenderer({ antialias }) {
   const renderer = new THREE.WebGLRenderer({ antialias });
   renderer.setSize(window.innerWidth, window.innerHeight);
   // Tone mapping ACES: colores más ricos y luces fuertes sin "quemarse"
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = theme.light.exposure;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   // En esta versión de Three.js PCFShadowMap ya hace sombras suaves (PCFSoftShadowMap se quitó);
   // la suavidad se controla con shadow.radius
   renderer.shadowMap.type = THREE.PCFShadowMap;
   document.body.appendChild(renderer.domElement);
+  return renderer;
+}
 
-  const scene = new THREE.Scene();
+// Luces del tema (colores, intensidades y dirección del sol), en un grupo
+export function createLights(theme) {
+  const lights = new THREE.Group();
 
   // Luz de ambiente: azulada desde arriba (cielo) y verdosa desde abajo (rebote del césped)
-  scene.add(new THREE.HemisphereLight(theme.light.hemiSky, theme.light.hemiGround, theme.light.hemiIntensity));
+  lights.add(new THREE.HemisphereLight(theme.light.hemiSky, theme.light.hemiGround, theme.light.hemiIntensity));
 
   // Sol: la única luz con sombra
   const sun = new THREE.DirectionalLight(theme.light.sunColor, theme.light.sunIntensity);
   sun.castShadow = true;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
-  scene.add(sun);
-  scene.add(sun.target); // el punto al que apunta el sol tiene que estar en la escena para moverlo
+  lights.add(sun);
+  lights.add(sun.target); // el punto al que apunta el sol tiene que estar en la escena para moverlo
 
   const sunDirection = new THREE.Vector3(...theme.light.sunDirection).normalize();
-  return { renderer, scene, sun, sunDirection };
+  return { lights, sun, sunDirection };
 }
 
 const UP = new THREE.Vector3(0, 1, 0);

@@ -1,0 +1,91 @@
+// Conexión con el servidor (Socket.IO) y reloj compartido.
+//
+// - Se conecta a la misma dirección de la página (en desarrollo, Vite reenvía /socket.io al
+//   servidor; en modo partida, el propio servidor sirve la página).
+// - Reloj compartido: cada cierto tiempo se pregunta la hora al servidor ("ping"):
+//     ida y vuelta = t1 − t0;   desfase = horaServidor − (t0 + t1) / 2
+//   y se usa la medida con MENOR ida y vuelta de las últimas (es la más fiable).
+//   serverNow() = hora local + desfase ≈ hora del servidor.
+// - Simulador de mala red (solo para pruebas): retrasa o pierde instantáneas al recibirlas.
+
+import { io } from 'socket.io-client';
+import { C2S, S2C } from '@shared/protocol.js';
+
+const PING_INTERVAL_MS = 2000;
+const CLOCK_SAMPLES = 10;
+
+// handlers: { onWelcome, onSnapshot, onEvent, onPlayers, onDisconnect }
+export function createNetwork(handlers) {
+  const socket = io({ transports: ['websocket'] });
+  const simulator = { delayMs: 0, lossPercent: 0 };
+  let samples = [];
+  let offset = 0;
+  let lastRtt = null;
+  let snapshotsThisSecond = 0;
+  let snapshotRate = 0;
+
+  function measureClock() {
+    if (!socket.connected) return;
+    const t0 = performance.now();
+    socket.timeout(2000).emit(C2S.PING, null, (error, serverTime) => {
+      if (error || typeof serverTime !== 'number') return;
+      const t1 = performance.now();
+      lastRtt = t1 - t0;
+      samples.push({ rtt: lastRtt, offset: serverTime - (t0 + t1) / 2 });
+      if (samples.length > CLOCK_SAMPLES) samples.shift();
+      offset = samples.reduce((best, s) => (s.rtt < best.rtt ? s : best)).offset;
+    });
+  }
+
+  socket.on('connect', () => {
+    samples = []; // si el servidor se ha reiniciado, su reloj empieza de nuevo
+    // Unas cuantas medidas seguidas al conectar, para tener pronto un buen desfase
+    for (let i = 0; i < 5; i++) setTimeout(measureClock, i * 120);
+  });
+  setInterval(measureClock, PING_INTERVAL_MS);
+
+  socket.on(S2C.WELCOME, (welcome) => {
+    // Primera estimación del reloj (sin descontar el viaje) hasta que llegue el primer ping
+    if (samples.length === 0) offset = welcome.snapshot.t - performance.now();
+    handlers.onWelcome(welcome);
+  });
+
+  socket.on(S2C.SNAPSHOT, (snapshot) => {
+    if (simulator.lossPercent > 0 && Math.random() * 100 < simulator.lossPercent) return; // perdida
+    snapshotsThisSecond++;
+    if (simulator.delayMs > 0) setTimeout(() => handlers.onSnapshot(snapshot), simulator.delayMs);
+    else handlers.onSnapshot(snapshot);
+  });
+
+  socket.on(S2C.EVENT, (event) => handlers.onEvent(event));
+  socket.on(S2C.PLAYERS, (players) => handlers.onPlayers(players));
+  socket.on('disconnect', () => handlers.onDisconnect());
+
+  setInterval(() => {
+    snapshotRate = snapshotsThisSecond;
+    snapshotsThisSecond = 0;
+  }, 1000);
+
+  return {
+    send(type, data) {
+      socket.emit(type, data);
+    },
+    // Hora estimada del servidor (ms)
+    serverNow: () => performance.now() + offset,
+    get connected() {
+      return socket.connected;
+    },
+    simulator,
+    stats: {
+      get ping() {
+        return lastRtt;
+      },
+      get offset() {
+        return offset;
+      },
+      get snapshotRate() {
+        return snapshotRate;
+      },
+    },
+  };
+}

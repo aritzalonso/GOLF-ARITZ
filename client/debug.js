@@ -11,51 +11,62 @@ export function setupWireframeToggle(scene) {
     event.preventDefault();
     wireframe = !wireframe;
     scene.traverse((object) => {
-      if (object.material && !object.isLineSegments) object.material.wireframe = wireframe;
+      const material = object.material;
+      if (material && !object.isLineSegments && !material.userData.alwaysWireframe) material.wireframe = wireframe;
     });
     console.log(`Modo alambre: ${wireframe ? 'activado' : 'desactivado'}`);
   });
 }
 
-// F3: muestra u oculta los colisionadores de Rapier, dibujados como líneas.
-// Hay que llamar a update() en cada fotograma para que las líneas sigan a las bolas.
-export function setupColliderDebug(scene, physics) {
-  const lines = new THREE.LineSegments(
-    new THREE.BufferGeometry(),
-    // Sin prueba de profundidad: se ven por encima de todo, aunque estén tapadas
-    new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }),
-  );
-  lines.renderOrder = 999;
-  lines.frustumCulled = false;
-  lines.visible = false;
-  scene.add(lines);
+// F3: muestra u oculta los colisionadores. La física ahora va en el servidor, así que se dibujan
+// en alambre las partes del recorrido que tienen física: son exactamente las mismas geometrías
+// con las que el servidor crea sus colisionadores.
+const COLLIDER_COLORS = {
+  suelo: 0x00e5ff,
+  pared: 0xffb300,
+  copa: 0xff4081,
+  terreno: 0x76ff03,
+  agua: 0x2979ff,
+  'zona-fuera': 0xff1744,
+  'sensor-hoyo': 0xffffff,
+};
 
+let collidersVisible = false;
+const colliderViews = new Set();
+
+export function setupColliderToggle() {
   window.addEventListener('keydown', (event) => {
     if (event.code !== 'F3') return;
     event.preventDefault();
-    lines.visible = !lines.visible;
-    console.log(`Colisionadores: ${lines.visible ? 'visibles' : 'ocultos'}`);
+    collidersVisible = !collidersVisible;
+    for (const view of colliderViews) view.visible = collidersVisible;
+    console.log(`Colisionadores: ${collidersVisible ? 'visibles' : 'ocultos'}`);
   });
+}
 
-  function update() {
-    if (!lines.visible) return;
-    const { vertices, colors } = physics.debugLines();
-    const position = lines.geometry.attributes.position;
-
-    // Si el número de líneas no cambia, reutilizamos los mismos buffers (no se crean
-    // buffers nuevos en la tarjeta gráfica en cada fotograma)
-    if (position && position.array.length === vertices.length) {
-      position.array.set(vertices);
-      lines.geometry.attributes.color.array.set(colors);
-      position.needsUpdate = true;
-      lines.geometry.attributes.color.needsUpdate = true;
-    } else {
-      lines.geometry.dispose();
-      lines.geometry = new THREE.BufferGeometry();
-      lines.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices), 3));
-      lines.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 4));
-    }
+export function createColliderView(course) {
+  const group = new THREE.Group();
+  group.visible = collidersVisible;
+  for (const { tag, geometry } of course.parts) {
+    if (!(tag in COLLIDER_COLORS)) continue;
+    const material = new THREE.MeshBasicMaterial({
+      color: COLLIDER_COLORS[tag],
+      wireframe: true,
+      transparent: true,
+      opacity: tag === 'terreno' ? 0.25 : 0.7,
+      depthTest: false, // se ven por encima de todo, aunque estén tapados
+    });
+    material.userData.alwaysWireframe = true; // F2 no debe tocarlo
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.renderOrder = 999;
+    mesh.frustumCulled = false;
+    group.add(mesh);
   }
-
-  return { update };
+  colliderViews.add(group);
+  return {
+    object: group,
+    dispose() {
+      colliderViews.delete(group);
+    },
+  };
 }

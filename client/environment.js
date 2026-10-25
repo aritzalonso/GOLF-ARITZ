@@ -6,7 +6,8 @@ import { createSky, createClouds } from './sky.js';
 import { createWater } from './water.js';
 import { createVegetation } from './vegetation.js';
 
-export function createEnvironment({ scene, renderer, sun, sunDirection, course, theme }) {
+// scene: la escena (para la niebla); root: el grupo donde se añaden los objetos (el del mundo)
+export function createEnvironment({ scene, root = scene, renderer, sun, sunDirection, course, theme }) {
   // Niebla del color del horizonte: da profundidad y esconde el final del mar
   scene.fog = new THREE.Fog(theme.sky.horizon, theme.fog.near, theme.fog.far);
 
@@ -14,7 +15,7 @@ export function createEnvironment({ scene, renderer, sun, sunDirection, course, 
   const clouds = createClouds(theme, course.terrain.center);
   const water = createWater(theme, course.terrain, sunDirection);
   const vegetation = createVegetation(theme, course.terrain, course.bounds);
-  scene.add(sky.object, clouds.object, water.object, vegetation.object);
+  root.add(sky.object, clouds.object, water.object, vegetation.object);
 
   let time = 0;
 

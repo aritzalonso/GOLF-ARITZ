@@ -128,6 +128,19 @@ export const REAPPEAR_DELAY = 0.8;
 // Segundos mínimos entre dos reinicios con R (evita el spam)
 export const RESET_COOLDOWN = 1;
 
+// ---------------------------------------------------------------------------------------
+// Red
+// ---------------------------------------------------------------------------------------
+
+// Instantáneas por segundo que el servidor envía a cada cliente (posición de todas las bolas)
+export const SNAPSHOT_RATE = 60;
+
+// Vueltas por segundo que se le piden al bucle del servidor. Es aproximado: los temporizadores
+// de Node en Windows tienen ~15,6 ms de resolución, así que pedir 60 (16,7 ms) a menudo acaba en
+// 31 ms y salen ~49 instantáneas/s. Pidiendo 120 el bucle va a cada "tic" de Windows (~64/s) y
+// sí se alcanzan las 60 instantáneas/s. El bucle mide siempre el tiempo real transcurrido.
+export const SERVER_LOOP_RATE = 120;
+
 // Superficies que sacan la bola de límites en cuanto las toca: el terreno de la isla (fuera del
 // recorrido) y, para piezas futuras, agua y zonas prohibidas
 export const OUT_OF_BOUNDS_SURFACES = ['agua', 'zona-fuera', 'terreno'];

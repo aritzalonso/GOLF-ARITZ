@@ -1,3 +1,6 @@
+// Punto de entrada del cliente. La física y las reglas están en el servidor: aquí solo se
+// envían los golpes y se dibuja lo que cuenta el servidor (instantáneas interpoladas y eventos).
+
 // Fuente Fredoka (empaquetada con el juego: funciona sin internet) y estilos comunes
 import '@fontsource/fredoka/latin-500.css';
 import '@fontsource/fredoka/latin-600.css';
@@ -5,113 +8,151 @@ import '@fontsource/fredoka/latin-700.css';
 import './ui/theme.css';
 
 import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
-import { buildCourse } from '@shared/course/buildCourse.js';
-import { createPhysics } from '@shared/physics/createPhysics.js';
-import { createHoleRules } from '@shared/rules/holeRules.js';
-import hole01 from '@shared/holes/hole01.js';
-import { createScene, fitSunToBounds } from './scene.js';
-import { createCamera, createFollowCamera, createDebugCamera } from './camera.js';
+import { getHole } from '@shared/holes/index.js';
+import { C2S } from '@shared/protocol.js';
+import { MAX_SHOT_SPEED } from '@shared/constants.js';
+import { createRenderer } from './scene.js';
+import { createCamera, createDebugCamera } from './camera.js';
 import { createInput } from './input.js';
-import { createCourseView } from './courseView.js';
-import { createBallsView } from './ballsView.js';
-import { createReadyRing } from './readyRing.js';
-import { createFlag } from './flag.js';
-import { createEnvironment } from './environment.js';
-import { createSkyEnvironment } from './envMap.js';
-import { getTheme } from './themes/index.js';
+import { createWorld } from './world.js';
+import { paletteColor } from './ballsView.js';
+import { createNetwork } from './network.js';
+import { createSnapshotBuffer } from './snapshotBuffer.js';
 import { QUALITY_PRESETS, loadQuality, saveQuality } from './quality.js';
 import { setMaxAnisotropy } from './textures.js';
-import { createPutter } from './putter.js';
-import { initActions, resetBall } from './actions.js';
-import { setupWireframeToggle, setupColliderDebug } from './debug.js';
+import { settings } from './settings.js';
+import { initActions, sendShot, resetBall, replayHole } from './actions.js';
+import { setupWireframeToggle, setupColliderToggle } from './debug.js';
 import { createDebugPanel } from './debugPanel.js';
 import { createFpsCounter } from './ui/fpsCounter.js';
 import { createHud } from './ui/hud.js';
 import { createMenu } from './ui/menu.js';
 import { createScorecard } from './ui/scorecard.js';
+import { createConnectionNotice } from './ui/connection.js';
 import { showBigNotice, showSideNotice, scoreTone } from './ui/notices.js';
 import { GAME_NAME } from './gameInfo.js';
 
 document.title = GAME_NAME;
-
-// Rapier (el motor de física, en WebAssembly) tiene que cargarse antes de usarlo
-await RAPIER.init();
-console.log(`Rapier listo (versión ${RAPIER.version()})`);
 // La fuente tiene que estar cargada antes de pintar el número del banderín con ella
 await document.fonts.load('700 112px Fredoka').catch(() => {});
 
-// Calidad gráfica (la guardada en el navegador o la de settings.js) y tema del hoyo
+// --- Lo que no depende del hoyo: renderizador, cámara, entrada e interfaz ---
+
 const quality = loadQuality();
-const theme = getTheme(hole01.tema);
-
-const { renderer, scene, sun, sunDirection } = createScene({ theme, antialias: quality.antialias });
+const renderer = createRenderer({ antialias: quality.antialias });
 setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
-const input = createInput(renderer.domElement);
-// Reflejos del cielo para la bola y el putter
-const envMap = createSkyEnvironment(renderer, theme, sunDirection);
-
-// --- Hoyo de prueba y su isla ---
-
-const course = buildCourse(hole01);
-scene.add(createCourseView(course, theme));
-const holeNumber = Number.parseInt(hole01.id.replace(/\D/g, ''), 10) || 1; // 'hole01' → 1
-const flag = course.hole ? createFlag({ position: course.hole.position, number: holeNumber, theme }) : null;
-if (flag) scene.add(flag.object);
-// La sombra se ajusta al recorrido (y a la bandera, que sobresale por arriba)
-const shadowBounds = course.bounds.clone().expandByPoint(course.hole.position.clone().setY(course.hole.position.y + 1.2));
-fitSunToBounds(sun, shadowBounds, sunDirection);
-
-const environment = createEnvironment({ scene, renderer, sun, sunDirection, course, theme });
-environment.applyQuality(quality);
-
-// --- Física y reglas (de momento en el cliente; en el prompt 6 pasan al servidor) ---
-
-const PLAYER_ID = 'local';
-const physics = createPhysics(RAPIER, course);
-const rules = createHoleRules(physics, course, hole01, { resetPenalty: false });
-rules.addPlayer(PLAYER_ID);
-initActions({ rules, playerId: PLAYER_ID });
-// Color de cada bola: de momento todas blancas (en el prompt 7, el color de cada jugador)
-const ballsView = createBallsView(scene, { envMap, getBallColor: () => 0xffffff });
-const readyRing = createReadyRing(scene);
-
-// --- Cámaras ---
-
+const scene = new THREE.Scene();
 const camera = createCamera();
-const followCamera = createFollowCamera(camera, course);
 const debugCamera = createDebugCamera(camera, renderer.domElement);
+const input = createInput(renderer.domElement);
 
-// Solo en desarrollo: acceso desde la consola del navegador para probar cosas, por ejemplo
-// golf.physics.placeBall('local', { x: 4, y: 0.6, z: -10 })
-if (import.meta.env.DEV) window.golf = { rules, physics, course, camera, debugCamera, renderer, scene, envMap };
-
-// --- Golpe, interfaz y depuración ---
-
-let ballState = null; // estado físico de la bola propia en este fotograma
-let me = null; // estado del jugador propio según las reglas
-
-const putter = createPutter({
-  scene,
-  input,
-  followCamera,
-  getBall: () => ballState && { ...ballState, position: ballsView.getPosition(PLAYER_ID) },
-  getMaxShotSpeed: () => physics.params.MAX_SHOT_SPEED,
-  canAim: () => !debugCamera.active && me?.status === 'jugando' && !me.respawning,
-  envMap,
-});
-
-const hud = createHud({ holeNumber, par: hole01.par });
+const hud = createHud();
 const menu = createMenu({ onPlay: () => input.requestLock() });
 const scorecard = createScorecard();
+const connection = createConnectionNotice();
 const fps = createFpsCounter();
 setupWireframeToggle(scene);
-const colliderDebug = setupColliderDebug(scene, physics);
+setupColliderToggle();
+connection.show('Conectando con el servidor…');
+
+// --- Estado que llega del servidor ---
+
+let world = null; // mundo 3D del hoyo actual
+let myId = null;
+let players = new Map(); // id → { number, strokes, maxStrokes, status, respawning }
+let config = { maxStrokes: 15, resetPenalty: false };
+let me = null; // tu jugador
+let myBall = null; // tu bola interpolada en este fotograma
+let lastTeleports = null; // para notar cuándo tu bola salta (y que la cámara salte con ella)
+const buffer = createSnapshotBuffer();
+
+// Golpe enviado pero aún no visto en pantalla: mientras, no se puede volver a apuntar
+let shotPending = false;
+let shotPendingSince = 0;
+const SHOT_PENDING_TIMEOUT = 600; // ms (si el servidor lo rechaza, pasado este tiempo se libera)
+
+const network = createNetwork({
+  onWelcome: handleWelcome,
+  onSnapshot: (snapshot) => buffer.push(snapshot),
+  onEvent: handleRulesEvent,
+  onPlayers: setPlayers,
+  onDisconnect: () => {
+    world?.putter.cancel();
+    connection.show('Reconectando…');
+  },
+});
+
+initActions({
+  network,
+  onShot: () => {
+    shotPending = true;
+    shotPendingSince = performance.now();
+  },
+});
+
+const getBallColor = (id) => paletteColor(players.get(id)?.number);
+const playerLabel = (id) => `Jugador ${players.get(id)?.number ?? '?'}`;
+
+function setPlayers(list) {
+  players = new Map(list.map((p) => [p.id, p]));
+  me = players.get(myId) ?? null;
+}
+
+// Bienvenida: al conectar (y al reconectar) el servidor manda todo el estado actual
+function handleWelcome(welcome) {
+  myId = welcome.you;
+  config = welcome.config;
+  const holeData = getHole(welcome.holeId);
+  if (!holeData) {
+    connection.show(`El servidor juega un hoyo desconocido ("${welcome.holeId}")`);
+    return;
+  }
+  if (!world || world.holeData.id !== holeData.id) {
+    world?.dispose();
+    world = createWorld({
+      scene,
+      renderer,
+      camera,
+      holeData,
+      quality: QUALITY_PRESETS[settings.QUALITY],
+      getBallColor,
+      putterOptions: {
+        input,
+        getBall: () => (myBall && world ? { ...myBall, stopped: myBall.parada, holed: myBall.embocada, position: world.ballsView.getPosition(myId) } : null),
+        // El máximo que acepta el servidor (si en el panel se cambia, se usa el nuevo)
+        getMaxShotSpeed: () => panel.physicsParams.MAX_SHOT_SPEED ?? MAX_SHOT_SPEED,
+        canAim: () => canAim(),
+      },
+    });
+  } else {
+    world.putter.cancel();
+    world.ballsView.clear();
+  }
+  buffer.reset();
+  buffer.push(welcome.snapshot);
+  setPlayers(welcome.players);
+  lastTeleports = null;
+  shotPending = false;
+  clearTimeout(scorecardTimer);
+  scorecard.hide();
+  hud.setHole(world.holeNumber, holeData.par);
+  panel.setServerState(welcome);
+  world.followCamera.snap();
+  connection.hide();
+}
+
+// ¿Puedes apuntar? Tu bola parada, no embocada ni oculta, jugando y sin un golpe en camino
+function canAim() {
+  return Boolean(
+    myBall?.parada && !myBall.embocada && !myBall.oculta && me?.status === 'jugando' && !me.respawning && !shotPending && !debugCamera.active,
+  );
+}
+
+// --- Interfaz y depuración ---
+
 const panel = createDebugPanel({
-  physics,
-  rules,
-  ballId: PLAYER_ID,
-  onRestartHole: restartHole,
+  network,
+  onReplayHole: replayMyHole,
   onQualityChange: changeQuality,
   onToggle: (visible) => fps.setVisible(visible), // los FPS solo se ven con el panel abierto
 });
@@ -120,11 +161,29 @@ const panel = createDebugPanel({
 // El antialias no se puede cambiar sin recargar la página
 function changeQuality(name) {
   const preset = QUALITY_PRESETS[name];
-  environment.applyQuality(preset);
+  world?.applyQuality(preset);
   saveQuality(name);
   if (preset.antialias !== quality.antialias) {
     showSideNotice(`Recarga la página para ${preset.antialias ? 'activar' : 'quitar'} el antialias`, { icon: 'info' });
   }
+}
+
+// Solo en desarrollo: herramientas en la consola del navegador. Lo que mueve la bola se pide al
+// servidor (que solo lo acepta en desarrollo), por ejemplo: golf.place({ x: 4, y: 0.6, z: -10 })
+if (import.meta.env.DEV) {
+  window.golf = {
+    place: (position) => network.send(C2S.DEBUG_PLACE, position),
+    shoot: (direction, speed) => sendShot(direction, speed),
+    replay: () => replayMyHole(),
+    net: network,
+    camera,
+    debugCamera,
+    renderer,
+    scene,
+    get world() {
+      return world;
+    },
+  };
 }
 
 // --- Fin de hoyo (temporal: en el prompt 9 llegará el marcador de verdad) ---
@@ -134,18 +193,18 @@ let scorecardTimer = null;
 
 function scheduleScorecard(result) {
   clearTimeout(scorecardTimer);
-  scorecardTimer = setTimeout(() => scorecard.show({ holeNumber, par: hole01.par, ...result }), SCORECARD_DELAY_MS);
+  scorecardTimer = setTimeout(() => scorecard.show({ holeNumber: world.holeNumber, par: world.holeData.par, ...result }), SCORECARD_DELAY_MS);
 }
 
-function restartHole() {
+// Enter en la tarjeta o "Reiniciar hoyo" en F1: el servidor te devuelve a la salida con 0 golpes
+function replayMyHole() {
   clearTimeout(scorecardTimer);
   scorecard.hide();
-  putter.cancel();
-  rules.restartHole();
-  followCamera.snap();
+  world?.putter.cancel();
+  replayHole();
 }
 
-// --- Reacción a los eventos de las reglas ---
+// --- Reacción a los eventos de las reglas (llegan del servidor) ---
 
 const OUT_REASONS = {
   caida: 'La bola se ha caído',
@@ -158,18 +217,31 @@ const OUT_REASONS = {
 const strokesText = (n) => `${n} ${n === 1 ? 'golpe' : 'golpes'}`;
 
 function handleRulesEvent(event) {
-  if (event.id !== PLAYER_ID) return; // con más jugadores, aquí irán los avisos laterales
+  if (!world) return;
+
+  // Eventos de otros jugadores: solo un aviso lateral pequeño cuando embocan
+  if (event.id !== myId) {
+    if (event.type === 'embocada') {
+      showSideNotice(`${playerLabel(event.id)}: ${event.term} (${strokesText(event.strokes)})`, {
+        icon: 'flag',
+        tone: scoreTone(event.term),
+      });
+    }
+    return;
+  }
 
   switch (event.type) {
+    case 'golpe':
+      break; // la bola empezará a moverse en las próximas instantáneas
+
     case 'fuera':
-      putter.cancel();
+      world.putter.cancel();
       showBigNotice('Fuera de límites', OUT_REASONS[event.reason] ?? '', 'red');
       if (event.penalty) showSideNotice('+1 golpe de penalización', { icon: 'warning', tone: 'red' });
       break;
 
     case 'reaparecida':
-      putter.cancel();
-      followCamera.snap(); // la cámara salta a la bola, sin viajar desde donde cayó
+      world.putter.cancel();
       if (event.cause === 'reinicio') {
         showSideNotice(event.penalty ? 'Bola reiniciada (+1 golpe)' : 'Bola reiniciada', {
           icon: 'reset',
@@ -200,9 +272,9 @@ function toggleDebugCamera() {
     debugCamera.deactivate();
     input.setLockAllowed(true);
   } else {
-    putter.cancel();
+    world?.putter.cancel();
     input.setLockAllowed(false);
-    debugCamera.activate(ballsView.getPosition(PLAYER_ID) ?? course.spawn);
+    debugCamera.activate(world?.ballsView.getPosition(myId) ?? new THREE.Vector3());
   }
   console.log(`Cámara de depuración: ${debugCamera.active ? 'activada' : 'desactivada'}`);
 }
@@ -218,37 +290,56 @@ window.addEventListener('resize', () => {
 // --- Bucle principal ---
 
 const timer = new THREE.Timer();
-let elapsed = 0;
+const lastPosition = new THREE.Vector3();
+let estimatedSpeed = 0;
 
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   const delta = timer.getDelta();
-  elapsed += delta;
   input.beginFrame();
 
   // Teclas
-  if (input.keyPressed('KeyR')) resetBall(); // si está en espera (1 s) simplemente no hace nada
+  if (input.keyPressed('KeyR')) resetBall(); // si está en espera (1 s), el servidor lo ignora
   if (input.keyPressed('KeyH')) hud.toggleHelp();
-  if (input.keyPressed('Enter') && scorecard.visible) restartHole();
+  if (input.keyPressed('Enter') && scorecard.visible) replayMyHole();
   if (input.keyPressed('F4')) toggleDebugCamera();
 
-  // Física + reglas, y sus eventos
-  const alpha = rules.step(delta);
-  for (const event of rules.drainEvents()) handleRulesEvent(event);
-  me = rules.getPlayers().find((p) => p.id === PLAYER_ID) ?? null;
-  const states = physics.getState();
-  ballsView.update(states, alpha);
-  ballState = states.find((s) => s.id === PLAYER_ID) ?? null;
+  if (world) {
+    // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor
+    const balls = buffer.sample(network.serverNow() - settings.INTERP_DELAY);
+    myBall = balls.get(myId) ?? null;
+    world.ballsView.update(balls);
 
-  // El palo va antes que la cámara: si empieza a apuntar, la congela en este mismo fotograma
-  putter.update(delta);
+    // Si tu bola ha saltado (reaparición, reinicio…), la cámara salta con ella
+    if (myBall && myBall.tp !== null) {
+      if (lastTeleports !== null && myBall.tp !== lastTeleports) {
+        world.followCamera.snap();
+        world.putter.cancel();
+      }
+      lastTeleports = myBall.tp;
+    }
 
-  if (debugCamera.active) debugCamera.update();
-  else followCamera.update(delta, input, ballsView.getPosition(PLAYER_ID));
+    // El golpe deja de estar "en camino" cuando se ve moverse la bola (o pasado un tiempo)
+    if (shotPending && ((myBall && !myBall.parada) || performance.now() - shotPendingSince > SHOT_PENDING_TIMEOUT)) {
+      shotPending = false;
+    }
 
-  // Anillo de "lista para golpear": bola parada, en juego y sin el palo en marcha
-  const ready = Boolean(ballState?.stopped) && me?.status === 'jugando' && !me.respawning && !putter.busy;
-  readyRing.update(delta, ballsView.getPosition(PLAYER_ID), ready);
+    // El palo va antes que la cámara: si empieza a apuntar, la congela en este mismo fotograma
+    world.putter.update(delta);
+    const myPosition = world.ballsView.getPosition(myId);
+    if (debugCamera.active) debugCamera.update();
+    else world.followCamera.update(delta, input, myPosition);
+
+    // Anillo de "lista para golpear"
+    world.readyRing.update(delta, myPosition, canAim() && !world.putter.busy);
+
+    // Velocidad aproximada de tu bola (para el panel)
+    if (myPosition && delta > 0) {
+      estimatedSpeed += (lastPosition.distanceTo(myPosition) / delta - estimatedSpeed) * Math.min(1, delta * 8);
+      lastPosition.copy(myPosition);
+    }
+    world.update(delta);
+  }
 
   // Interfaz: el menú sale siempre que el cursor está libre (salvo con la cámara F4)
   const playing = input.locked && !debugCamera.active;
@@ -256,14 +347,12 @@ renderer.setAnimationLoop((timestamp) => {
   hud.update({
     locked: input.locked,
     playing: playing || debugCamera.active,
-    power: putter.power,
+    power: world ? world.putter.power : null,
     strokeCount: me?.strokes ?? 0,
-    maxStrokes: me?.maxStrokes ?? rules.config.maxStrokes,
+    maxStrokes: me?.maxStrokes ?? config.maxStrokes,
   });
-  panel.update(states);
-  colliderDebug.update();
-  environment.update(delta, camera);
-  flag?.update(elapsed);
+  panel.update({ me, ball: myBall, speed: estimatedSpeed, bufferSize: buffer.size });
+
   renderer.render(scene, camera);
   // Draw calls del fotograma recién dibujado (incluye el dibujo del mapa de sombras)
   fps.update(delta, renderer.info.render.calls);

@@ -58,14 +58,26 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 
 ## Arquitectura
 
-### Servidor autoritativo
+### Servidor autoritativo (`server/`, implementado en el prompt 6)
 - Un ordenador (el mío) ejecuta el **servidor**. Los demás solo abren el navegador en
-  `http://IP-DEL-SERVIDOR:3000`.
-- El servidor escucha en `0.0.0.0` y al arrancar **muestra la IP local** y la dirección completa.
-- **La física de todas las bolas se calcula en el servidor.** El cliente solo envía el golpe:
-  dirección y fuerza.
-- El servidor valida todo: que la bola esté parada, que la fuerza no pase del máximo, que la
-  partida esté en juego, etc.
+  `http://IP-DEL-SERVIDOR:3000` (modo partida) o `:5173` (desarrollo, a través de Vite).
+- `index.js`: Express + HTTP + Socket.IO, escucha en `0.0.0.0` (puerto 3000; `--port N` para
+  pruebas). Con `--partida` sirve `dist/` y desactiva los mensajes `debug:*`. Al arrancar muestra
+  un recuadro con **todas las IPv4 de red local** (`addresses.js`: Wi-Fi primero; las virtuales
+  —vEthernet/WSL, VirtualBox 192.168.56.x…— marcadas como tales) y la dirección completa.
+- `session.js`: el hoyo en juego (hole01). Inicializa Rapier en Node, `buildCourse`, física y
+  reglas. Al conectarse alguien → `rules.addPlayer` + `'bienvenida'`; al irse → `removePlayer`.
+  Numera a los jugadores ("Jugador 1, 2…", provisional hasta el prompt 7).
+- **Bucle**: `setInterval` de `1000 / SERVER_LOOP_RATE` (120: en Windows los temporizadores
+  tienen ~15,6 ms de resolución; pidiendo 60 salían ~49 instantáneas/s) que mide el **tiempo
+  real** con `performance.now()` (máx. 0,25 s) y se lo pasa a `rules.step(dt)`; la física lo
+  convierte en pasos fijos de 1/120.
+- **La física de todas las bolas se calcula en el servidor.** El cliente solo envía el golpe
+  (dirección y velocidad) y el servidor valida todo: números finitos, dirección no nula,
+  velocidad entre 0 y `MAX_SHOT_SPEED`, y después las reglas (bola parada, jugando…). Lo que no
+  es válido se ignora.
+- Las bolas **no chocan entre sí** todavía (grupos de colisión de Rapier en `ball.js`; el rayo del
+  suelo tampoco ve otras bolas). Llegará en el prompt 10.
 
 ### Módulo de física compartido (`shared/physics/`)
 - No depende ni del navegador ni de Node, así que se puede ejecutar en cualquiera de los dos.
@@ -194,9 +206,12 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   const alpha = rules.step(dt)         // avanza física + reglas
   rules.getPlayers()                   // [{ id, strokes, maxStrokes, status, respawning, lastShotPosition }]
   rules.drainEvents()                  // eventos (ver abajo)
+  rules.restartPlayer(id)              // ese jugador a la salida con 0 golpes ('repetirHoyo')
   rules.restartHole()                  // todos a la salida con 0 golpes
   rules.config                         // { maxStrokes, resetPenalty }, modificable en vivo
   ```
+  (La física, además, da `physics.stepCount` y un contador de teletransportes por bola, que usa
+  la red.)
 - Estado del jugador: `'jugando' | 'embocado' | 'maximo'`, más `respawning` mientras reaparece.
 - Eventos: `'golpe'`, `'fuera'` (`reason`), `'reaparecida'` (`cause`: `'fuera'` | `'reinicio'`),
   `'embocada'` (`strokes`, `par`, `term`) y `'maximo'`.
@@ -218,13 +233,34 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - `npm run test:rules` comprueba los escenarios en Node (fuera, R, espera de R, máximo, embocar,
   golpe en movimiento, parada en pared y tabla de términos).
 
-### Red
-- Socket.IO con mensajes definidos en `shared/protocol.js`.
-- El servidor simula a 120 pasos/s y envía **instantáneas** con la posición y rotación de las
-  bolas y su estado unas 30 veces por segundo.
-- El cliente guarda un pequeño búfer (unos 100 ms) e **interpola** entre instantáneas para un
-  movimiento suave.
-- **Reloj compartido**: el cliente calcula la diferencia con el reloj del servidor mediante pings.
+### Red (implementada en el prompt 6)
+- Socket.IO con todos los nombres de mensajes en `shared/protocol.js`:
+  - cliente → servidor: `'golpe'` `{ dir: {x, z}, velocidad }`, `'reiniciar'`, `'repetirHoyo'`
+    (temporal: reinicia solo a ese jugador), `'ping'` (con respuesta), y solo en desarrollo
+    `'debug:colocar'`, `'debug:fisica'`, `'debug:reglas'`;
+  - servidor → cliente: `'bienvenida'` `{ you, holeId, config, players, snapshot, tick,
+    devParams }`, `'instantanea'`, `'evento'` (eventos de las reglas con `id` y `tick`, fiables)
+    y `'jugadores'` `[{ id, number, strokes, maxStrokes, status, respawning }]`.
+- **Instantáneas** (`server/snapshot.js`), `SNAPSHOT_RATE` (60/s) con `volatile` (si se pierde
+  una no pasa nada): `{ t, tick, bolas: [{ id, p (mm), q (cuaternión, 4 decimales), parada,
+  embocada, oculta, tp }] }`. `tp` es el contador de **teletransportes** de la física (sube en
+  `addBall` y `placeBall`): si cambia, el cliente no interpola.
+- **Reloj compartido** (`client/network.js`): ping cada 2 s; desfase = horaServidor −
+  (t0 + t1) / 2, quedándose con la medida de menor ida y vuelta de las últimas 10.
+- **Interpolación** (`client/snapshotBuffer.js`): se dibuja en `serverNow() − INTERP_DELAY`
+  (50 ms, en `client/settings.js`), lerp de posición y slerp de rotación entre las dos
+  instantáneas que rodean ese momento; sin una más nueva se mantiene la última.
+- El cliente **no ejecuta física ni reglas** (ya no carga Rapier: el paquete pasó de 4,8 MB a
+  ~0,75 MB). HUD, avisos, anillo de "lista" y permiso para apuntar salen del estado y los eventos
+  del servidor. Tras enviar un golpe no se puede volver a apuntar hasta ver moverse la bola (o
+  0,6 s, por si el servidor lo rechaza).
+- **Reconexión**: si se corta, "Reconectando…"; al volver llega otra bienvenida y todo se
+  reconstruye sin recargar (`client/world.js` monta y desmonta el mundo del hoyo). El servidor
+  trata al que vuelve como jugador nuevo (hasta que haya nombres, prompt 7).
+- `npm run test:net`: servidor en el puerto 3199 + dos clientes; comprueba bienvenida e
+  instantáneas, que los dos ven moverse la bola de A, **determinismo servidor = simulación local**
+  (repitiendo en local los mismos `tick` de entrada y de golpe), golpe en movimiento ignorado y
+  desconexión.
 - **Obstáculos móviles**: su posición es una función del tiempo del hoyo, `posicion(t)`. El
   servidor los mueve como cuerpos cinemáticos y el cliente los dibuja con la misma función y el
   reloj compartido. No hace falta enviarlos por red.
@@ -250,12 +286,17 @@ GOLF/
 ├── package.json
 ├── vite.config.js
 ├── server/
-│   ├── index.js          # Express + Socket.IO, arranque, mostrar IP
-│   ├── lobby.js          # Sala: jugadores, anfitrión, ajustes
-│   └── game.js           # Máquina de estados, temporizador, golpes, marcador
+│   ├── index.js          # Express + Socket.IO, arranque (--partida, --port), mostrar IP
+│   ├── addresses.js      # IPv4 de red local y recuadro de direcciones
+│   ├── session.js        # Hoyo en juego: física + reglas, jugadores, bucle, mensajes
+│   ├── snapshot.js       # Construye las instantáneas
+│   ├── lobby.js          # (prompt 8) Sala: jugadores, anfitrión, ajustes
+│   └── game.js           # (prompt 9) Máquina de estados, temporizador, golpes, marcador
 ├── client/
 │   ├── index.html
-│   ├── main.js           # Punto de entrada y bucle principal
+│   ├── main.js           # Punto de entrada: conexión, bienvenida, eventos y bucle principal
+│   ├── world.js          # Mundo 3D de un hoyo (montar/desmontar): recorrido, isla, bolas, palo…
+│   ├── snapshotBuffer.js # Búfer de instantáneas e interpolación (lerp/slerp, teletransportes)
 │   ├── scene.js          # Renderizador, luces y sombra ajustada al recorrido
 │   ├── settings.js       # Ajustes del cliente (calidad, cámara, ratón), editables en vivo
 │   ├── quality.js        # Calidad baja/media/alta (se guarda en el navegador)
@@ -276,21 +317,22 @@ GOLF/
 │   ├── readyRing.js      # Anillo que late alrededor de tu bola cuando está lista
 │   ├── envMap.js         # Mapa de entorno (del propio cielo) para reflejos de bola y putter
 │   ├── gameInfo.js       # Nombre del juego (ARITZ GOLF) y subtítulo
-│   ├── actions.js        # sendShot(): por aquí pasa TODO golpe (en el prompt 6, a la red)
-│   ├── ballsView.js      # Bolas, estelas, nombres, interpolación
+│   ├── actions.js        # sendShot(), resetBall(), replayHole(): mensajes al servidor
+│   ├── ballsView.js      # Bolas de todos (colores de la paleta), estelas y nombres (pendiente)
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
-│   ├── network.js        # Conexión Socket.IO y reloj compartido
+│   ├── network.js        # Conexión Socket.IO, reloj compartido y simulador de mala red
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
-│   ├── debugPanel.js     # Panel lil-gui, F1 (solo desarrollo)
-│   └── ui/               # theme.css, icons.js, HUD, avisos, menú, tarjeta de fin de hoyo…
+│   ├── debugPanel.js     # Panel lil-gui, F1 (red, física y reglas del servidor…)
+│   └── ui/               # theme.css, icons.js, HUD, avisos, menú, tarjeta, conexión…
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
 │   ├── testRules.js      # Pruebas de las reglas (npm run test:rules)
-│   └── bounceCheck.js    # Mide rebotes y despegues (npm run check:bounce)
+│   ├── bounceCheck.js    # Mide rebotes y despegues (npm run check:bounce)
+│   └── testNet.js        # Prueba de red con servidor + dos clientes (npm run test:net)
 └── shared/
     ├── constants.js
-    ├── protocol.js
+    ├── protocol.js       # Nombres de todos los mensajes de red
     ├── physics/
     │   ├── createPhysics.js   # Mundo Rapier, paso fijo y API
     │   ├── ball.js            # Bola: rodadura, suelo, parada, hoyo, golpe
@@ -308,7 +350,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # Datos de cada hoyo
+    └── holes/            # Datos de cada hoyo e index.js (registro id → hoyo)
 ```
 
 ## Flujo de una partida
@@ -392,15 +434,16 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 
 Depuración (solo desarrollo):
 - **F1**: panel de ajustes (lil-gui, empieza cerrado; con él abierto se ven los FPS y los draw
-  calls abajo a la derecha): "Reiniciar hoyo" (todo a cero), calidad, datos de la bola en vivo
-  (con su estado), reglas (golpes máximos, penalización), golpe (`PULL_MAX`, `PULL_MIN`,
-  `POWER_CURVE`), cámara y ratón (`settings.js`), física, y "Copiar constantes" (bloques para
-  `constants.js` y `settings.js`).
-- En la consola del navegador (solo `npm run dev`): `golf.physics`, `golf.rules`, `golf.course`.
-  Por ejemplo, `golf.physics.placeBall('local', { x: 4, y: 0.6, z: -10 })` coloca la bola cerca
-  del hoyo.
+  calls abajo a la derecha): "Reiniciar hoyo" (tu hoyo, vía servidor), calidad, datos de tu
+  bola en vivo, **Red** (ping, desfase del reloj, instantáneas/s, búfer, `INTERP_DELAY`
+  editable y simulador de mala red: retraso y pérdida de instantáneas), reglas y física del
+  servidor (se envían con `debug:*`, solo en desarrollo), golpe, cámara y ratón, y "Copiar
+  constantes".
+- En la consola del navegador (solo `npm run dev`): `golf.place({ x: 4, y: 0.6, z: -10 })`
+  (pide al servidor colocar tu bola), `golf.shoot({ x: -1, z: 0 }, 3)`, `golf.replay()`,
+  `golf.net` (conexión y estadísticas) y `golf.world`.
 - **F2**: modo alambre.
-- **F3**: colisionadores de Rapier dibujados como líneas.
+- **F3**: partes del recorrido con física (las mismas que usa el servidor) dibujadas en alambre.
 - **F4**: cámara de depuración con OrbitControls (suelta el cursor; no se puede golpear).
 
 ## Interfaz
@@ -457,14 +500,30 @@ Depuración (solo desarrollo):
 ## Comandos
 
 - `npm install`: instalar dependencias.
-- `npm run dev`: desarrollo.
+- `npm run dev`: desarrollo. Arranca a la vez (concurrently) el servidor con `node --watch`
+  (se reinicia solo al cambiar el código, y los clientes se reconectan solos) y Vite en el
+  puerto 5173, que reenvía `/socket.io` al servidor (puerto 3000). Todos entran por Vite.
+- `npm run partida`: empaqueta (`build`) y arranca el servidor en modo partida.
+- `npm start`: solo arranca el modo partida (sirve `dist/` en el puerto 3000).
 - `npm run build`: empaquetar el cliente.
+- `npm run test:net`: prueba de red (servidor + dos clientes, determinismo servidor = local).
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
 - `npm run test:rules`: pruebas automáticas de las reglas del hoyo (OK/FALLO por escenario).
 - `npm run check:bounce`: medir rebotes contra paredes y despegues del suelo.
-- `npm start`: modo partida (puerto 3000).
+
+### Jugar desde otro dispositivo de la misma Wi-Fi
+1. En mi ordenador: `npm run partida` (o `npm run dev` para desarrollar).
+2. El servidor muestra un recuadro con las direcciones: usar la del **Wi-Fi**, por ejemplo
+   `http://192.168.1.134:3000` (en desarrollo, la misma IP con `:5173`). Las marcadas como
+   virtuales no sirven.
+3. La primera vez, Windows pregunta si Node puede usar la red: permitir en **redes privadas**.
+   Si no lo preguntó o se denegó, en "Firewall de Windows → Permitir una aplicación" activar
+   Node.js para redes privadas. La red Wi-Fi tiene que estar marcada como **privada**.
+4. Los amigos escriben esa dirección en su navegador. Las redes de algunos institutos aíslan a
+   los dispositivos entre sí: entonces no se ven y hace falta otra red (p. ej. un móvil
+   compartiendo datos).
 
 ## Hoja de ruta (cada punto será un prompt)
 
@@ -487,7 +546,8 @@ Depuración (solo desarrollo):
 
 ## Estado actual
 
-- Prompt actual: 5d terminado (bola, palo e interfaz). Siguiente: 6.
+- Prompt actual: 6 terminado (multijugador en red local, física y reglas en el servidor).
+  Siguiente: 7.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -521,23 +581,27 @@ Depuración (solo desarrollo):
     resultado e iconos, menú de inicio/pausa con logotipo y controles, tarjeta de fin de hoyo,
     bola de golf con hoyuelos y barniz, anillo de "lista", putter metálico nuevo, chevrones al
     apuntar y reflejos con un mapa de entorno del propio cielo. Panel F1 cerrado al empezar.
+  - Prompt 6: servidor autoritativo (`server/`), protocolo (`shared/protocol.js`), instantáneas
+    a 60/s con interpolación y teletransportes, reloj compartido, reconexión, varios jugadores a
+    la vez en el mismo hoyo (colores de paleta, "Jugador N"), mundo reconstruible
+    (`client/world.js`), panel "Red" con simulador de mala red, `npm run dev` con concurrently y
+    proxy de Vite, `npm start` / `npm run partida` y `npm run test:net` (5 comprobaciones).
 - Notas:
   - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS
     casi no avanzan: para capturas, congelar o copiar los elementos animados. No pasa con GPU.
   - Efecto del prompt 5b en hole01: un golpe muy fuerte que cruza el agujero rebota flojo en la
     pared del fondo y a menudo vuelve a entrar. Si resulta demasiado fácil, subir
     `WALL_RESTITUTION` o dejar más espacio detrás del hoyo en el diseño.
-  - De momento la física y las reglas corren en el cliente con un solo jugador (`'local'`); en
-    el prompt 6 pasan al servidor. Entonces solo hay que cambiar `sendShot()` y `resetBall()`
-    en `client/actions.js`.
-  - Temporal: el panel de fin de hoyo con Enter (se sustituye en el prompt 9). La
-    configuración de reglas está fija en `main.js` (llegará de la sala en el prompt 8).
+  - Provisional hasta el prompt 7: "Jugador N" y colores de una paleta; al reconectar eres un
+    jugador nuevo (0 golpes, en la salida).
+  - Temporal: la tarjeta de fin de hoyo con Enter (`'repetirHoyo'`, se sustituye en el
+    prompt 9). La configuración de reglas es la de por defecto del servidor (llegará de la sala
+    en el prompt 8).
+  - Probando con Chrome sin ventana las instantáneas/s salen bajas (~20) porque el navegador va
+    saturado dibujando sin tarjeta gráfica; `npm run test:net` mide ~59/s.
   - Cambio de diseño en el prompt 2: paredes automáticas. Las piezas `recta`, `final` y
     `abierta` ya no existen; todas son `suelo`. `PIECE_SIZE` pasó a llamarse `TILE_SIZE`.
-  - `npm run dev` solo arranca Vite (puerto 5173); el servidor llegará en el prompt 6.
   - Limitación conocida: dos rampas o curvas puestas una al lado de la otra (no en fila) llevan
     pared entre ellas, porque sus lados laterales no conectan.
-  - Al compilar, Vite avisa de que el JS ocupa unos 4,8 MB: es el WebAssembly de Rapier que la
-    versión compat lleva dentro. Es normal.
   - En el portátil hay otro repositorio git en `C:/Users/Aritz` que contiene GOLF; el de GOLF
     es independiente.

@@ -9,6 +9,11 @@
 //   physics.getState()                               // estado de cada bola
 //   physics.drainEvents()                            // [{ type: 'parada' | 'embocada', id }]
 //   physics.params / physics.applyParams()           // ajustes en vivo
+//   physics.stepCount                                // pasos dados desde que se creó el mundo
+//
+// Cada bola tiene un contador de "teletransportes" (teleports) que sube cada vez que se coloca de
+// golpe (al crearla, al reaparecer, al reiniciar). Sobrevive a quitar y volver a poner la bola,
+// y sirve al cliente para saber cuándo NO debe interpolar (la bola salta).
 
 import { defaultParams } from './params.js';
 import { applySurfaceMaterial } from './materials.js';
@@ -28,11 +33,16 @@ export function createPhysics(RAPIER, course) {
   const balls = new Map();
   const events = [];
   const ctx = { RAPIER, world, params, course, courseColliders, events };
+  const teleports = new Map(); // id → veces que la bola se ha colocado de golpe
   let accumulator = 0;
+  let stepCount = 0;
+
+  const countTeleport = (id) => teleports.set(id, (teleports.get(id) ?? 0) + 1);
 
   function addBall(id, position) {
     removeBall(id);
     balls.set(id, createBall(ctx, id, position));
+    countTeleport(id);
   }
 
   function removeBall(id) {
@@ -49,6 +59,7 @@ export function createPhysics(RAPIER, course) {
       afterStep(ctx, ball);
       saveTransform(ball);
     }
+    stepCount++;
   }
 
   // Acumulador de tiempo: el tiempo real de cada fotograma se va sumando y se gastan
@@ -83,6 +94,7 @@ export function createPhysics(RAPIER, course) {
       contacts: ball.contacts,
       groundNormal: ball.groundNormal,
       holed: ball.holed,
+      teleports: teleports.get(ball.id) ?? 0,
     };
   }
 
@@ -117,13 +129,18 @@ export function createPhysics(RAPIER, course) {
     removeBall,
     placeBall(id, position) {
       const ball = balls.get(id);
-      if (ball) placeBall(ball, position);
+      if (!ball) return;
+      placeBall(ball, position);
+      countTeleport(id);
     },
     hit(id, direction, speed) {
       const ball = balls.get(id);
       return ball ? hitBall(ctx, ball, direction, speed) : false;
     },
     step,
+    get stepCount() {
+      return stepCount;
+    },
     getState,
     getBallState,
     drainEvents: () => events.splice(0),

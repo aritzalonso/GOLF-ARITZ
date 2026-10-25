@@ -1,0 +1,89 @@
+// "Mundo" de un hoyo: todo lo 3D que depende del hoyo y de su tema, colgado de un único grupo
+// (root) para poder montarlo y desmontarlo entero, por ejemplo si al reconectar el servidor
+// está jugando otro hoyo.
+//
+// Contiene: luces, recorrido e isla, cielo, agua, vegetación, bandera, bolas, anillo de "lista",
+// putter, cámara de seguimiento y la vista de colisionadores (F3).
+
+import * as THREE from 'three';
+import { buildCourse } from '@shared/course/buildCourse.js';
+import { createLights, fitSunToBounds } from './scene.js';
+import { createCourseView } from './courseView.js';
+import { createFlag } from './flag.js';
+import { createEnvironment } from './environment.js';
+import { createSkyEnvironment } from './envMap.js';
+import { createBallsView } from './ballsView.js';
+import { createReadyRing } from './readyRing.js';
+import { createFollowCamera } from './camera.js';
+import { createPutter } from './putter.js';
+import { createColliderView } from './debug.js';
+import { getTheme } from './themes/index.js';
+
+// putterOptions: { input, getBall, getMaxShotSpeed, canAim } (ver putter.js)
+export function createWorld({ scene, renderer, camera, holeData, quality, getBallColor, putterOptions }) {
+  const theme = getTheme(holeData.tema);
+  const root = new THREE.Group();
+  scene.add(root);
+  renderer.toneMappingExposure = theme.light.exposure;
+
+  const { lights, sun, sunDirection } = createLights(theme);
+  root.add(lights);
+  const envMap = createSkyEnvironment(renderer, theme, sunDirection); // reflejos de bola y putter
+
+  // Recorrido, bandera e isla
+  const course = buildCourse(holeData);
+  root.add(createCourseView(course, theme));
+  const holeNumber = Number.parseInt(holeData.id.replace(/\D/g, ''), 10) || 1; // 'hole01' → 1
+  const flag = course.hole ? createFlag({ position: course.hole.position, number: holeNumber, theme }) : null;
+  if (flag) root.add(flag.object);
+  // La sombra se ajusta al recorrido (y a la bandera, que sobresale por arriba)
+  const shadowBounds = course.bounds.clone();
+  if (course.hole) shadowBounds.expandByPoint(course.hole.position.clone().setY(course.hole.position.y + 1.2));
+  fitSunToBounds(sun, shadowBounds, sunDirection);
+
+  const environment = createEnvironment({ scene, root, renderer, sun, sunDirection, course, theme });
+  environment.applyQuality(quality);
+
+  // Bolas, anillo, cámara y palo
+  const ballsView = createBallsView(root, { envMap, getBallColor });
+  const readyRing = createReadyRing(root);
+  const followCamera = createFollowCamera(camera, course);
+  const putter = createPutter({ scene: root, followCamera, envMap, ...putterOptions });
+  const colliders = createColliderView(course);
+  root.add(colliders.object);
+
+  let elapsed = 0;
+
+  return {
+    holeData,
+    holeNumber,
+    course,
+    theme,
+    ballsView,
+    readyRing,
+    followCamera,
+    putter,
+    applyQuality: (preset) => environment.applyQuality(preset),
+
+    update(dt) {
+      elapsed += dt;
+      environment.update(dt, camera);
+      flag?.update(elapsed);
+    },
+
+    // Quita todo de la escena y libera la memoria de la tarjeta gráfica
+    dispose() {
+      putter.cancel();
+      colliders.dispose();
+      scene.remove(root);
+      root.traverse((object) => {
+        object.geometry?.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) material?.dispose();
+      });
+      sun.shadow.map?.dispose();
+      envMap.dispose();
+      scene.fog = null;
+    },
+  };
+}

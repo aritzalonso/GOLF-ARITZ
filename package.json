@@ -5,12 +5,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n servidor,vite -c green,cyan \"node --watch server/index.js\" \"vite\"",
     "build": "vite build",
+    "start": "node server/index.js --partida",
+    "partida": "npm run build && npm start",
     "check:course": "node scripts/checkCourse.js",
     "sim": "node scripts/simShot.js",
     "test:rules": "node scripts/testRules.js",
-    "check:bounce": "node scripts/bounceCheck.js"
+    "check:bounce": "node scripts/bounceCheck.js",
+    "test:net": "node scripts/testNet.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

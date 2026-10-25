@@ -30,4 +30,8 @@ export const settings = {
 
   // La cámara mira a este punto por encima del centro de la bola, en metros
   CAMERA_LOOK_HEIGHT: 0.15,
+
+  // Las bolas se dibujan este tiempo "en el pasado" (ms) para poder interpolar entre dos
+  // instantáneas del servidor. Más alto = más suave con mala red, pero con más retraso
+  INTERP_DELAY: 50,
 };

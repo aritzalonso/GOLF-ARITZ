@@ -10,6 +10,7 @@
 //   const alpha = rules.step(dt)         // avanza física + reglas (alpha sirve para interpolar)
 //   rules.getPlayers()                   // [{ id, strokes, status, respawning, … }]
 //   rules.drainEvents()                  // [{ type, id, … }] (ver abajo)
+//   rules.restartPlayer(id)              // ese jugador a la salida, con 0 golpes
 //   rules.restartHole()                  // todos a la salida, con 0 golpes
 //
 // Estados del jugador: 'jugando' | 'embocado' | 'maximo'
@@ -164,13 +165,18 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     return alpha;
   }
 
+  // Un jugador vuelve a la salida con 0 golpes (los demás siguen como estaban)
+  function restartPlayer(id) {
+    if (!players.has(id)) return false;
+    if (physics.getBallState(id)) physics.placeBall(id, course.spawn);
+    else physics.addBall(id, course.spawn);
+    players.set(id, newPlayer(id));
+    return true;
+  }
+
   // Todos a la salida, con 0 golpes
   function restartHole() {
-    for (const player of players.values()) {
-      if (physics.getBallState(player.id)) physics.placeBall(player.id, course.spawn);
-      else physics.addBall(player.id, course.spawn);
-      players.set(player.id, newPlayer(player.id));
-    }
+    for (const id of players.keys()) restartPlayer(id);
   }
 
   function getPlayers() {
@@ -191,6 +197,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     hit,
     resetBall,
     step,
+    restartPlayer,
     restartHole,
     getPlayers,
     drainEvents: () => events.splice(0),
