@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CUP_RADIUS } from '@shared/constants.js';
 import { createNoise2D } from '@shared/course/random.js';
-import { grassTexture, woodTexture, dirtTexture, matTexture } from './textures.js';
+import { grassTexture, woodTexture, dirtTexture, matTexture, surfaceTexture } from './textures.js';
 
 const GRASS_TILE = 2; // la textura del césped cubre 2 × 2 m
 const RING_WIDTH = 0.035; // aro blanco alrededor del agujero
@@ -48,14 +48,39 @@ export function createCourseView(course, theme) {
     'zona-fuera': { material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) },
   };
 
-  for (const { tag, geometry } of course.parts) {
-    const look = looks[tag];
-    if (!look) continue; // sensor-hoyo y cualquier tag sin aspecto: no se dibuja
+  // Suelos y paredes de materiales especiales (hielo, arena, goma…): textura del material
+  const special = new Map();
+  const specialLook = (material) => {
+    if (!special.has(material)) {
+      special.set(material, new THREE.MeshStandardMaterial({ map: surfaceTexture(material), roughness: material === 'hielo' ? 0.25 : 0.9 }));
+    }
+    return special.get(material);
+  };
+
+  const addMesh = (name, geometry, look) => {
     const mesh = new THREE.Mesh(look.prepare ? look.prepare(geometry) : geometry, look.material);
-    mesh.name = tag;
+    mesh.name = name;
     mesh.castShadow = Boolean(look.castShadow);
     mesh.receiveShadow = true;
     group.add(mesh);
+  };
+
+  for (const { tag, material, geometry } of course.parts) {
+    if (tag === 'suelo') {
+      // El suelo es una sola malla (para la física); para dibujarlo se separa por material
+      for (const [floorMaterial, part] of splitByMaterial(geometry, course.materialAt)) {
+        const look = floorMaterial === 'cesped' ? looks.suelo : { material: specialLook(floorMaterial), prepare: (g) => worldUV(g, GRASS_TILE) };
+        addMesh(`suelo-${floorMaterial}`, part, look);
+      }
+      continue;
+    }
+    if (tag === 'pared' && material !== 'madera') {
+      addMesh(`pared-${material}`, geometry, { ...looks.pared, material: specialLook(material) });
+      continue;
+    }
+    const look = looks[tag];
+    if (!look) continue; // sensor-hoyo y cualquier tag sin aspecto: no se dibuja
+    addMesh(tag, geometry, look);
   }
 
   // Aro blanco a ras del suelo alrededor del agujero
@@ -79,7 +104,7 @@ export function createCourseView(course, theme) {
 // La geometría física comparte vértices entre piezas; para dibujar usamos una copia con los
 // triángulos separados (la física no se toca).
 function worldUV(geometry, tileSize) {
-  const g = geometry.toNonIndexed();
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
   g.computeVertexNormals(); // sin vértices compartidos, cada triángulo queda plano
   const position = g.attributes.position;
   const uv = new Float32Array(position.count * 2);
@@ -89,6 +114,30 @@ function worldUV(geometry, tileSize) {
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
+}
+
+// Separa los triángulos del suelo por material (el de la casilla donde cae su centro).
+// Devuelve Map material → geometría sin índice
+function splitByMaterial(geometry, materialAt) {
+  const flat = geometry.toNonIndexed();
+  const position = flat.attributes.position;
+  const byMaterial = new Map(); // material → [x, y, z, x, y, z…]
+  for (let i = 0; i < position.count; i += 3) {
+    const cx = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
+    const cz = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
+    const material = materialAt(cx, cz);
+    if (!byMaterial.has(material)) byMaterial.set(material, []);
+    const list = byMaterial.get(material);
+    for (let v = i; v < i + 3; v++) list.push(position.getX(v), position.getY(v), position.getZ(v));
+  }
+  const result = new Map();
+  for (const [material, list] of byMaterial) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
+    g.computeVertexNormals();
+    result.set(material, g);
+  }
+  return result;
 }
 
 // UV "de caja": cada triángulo se proyecta desde el lado hacia el que mira (arriba, de frente o

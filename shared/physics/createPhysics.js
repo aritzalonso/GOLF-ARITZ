@@ -5,6 +5,8 @@
 //   const physics = createPhysics(RAPIER, course);   // course = buildCourse(datosDelHoyo)
 //   physics.addBall(id, posicion) / removeBall(id) / placeBall(id, posicion)
 //   physics.hit(id, { x, z }, velocidad)             // true si se ha podido golpear
+//   physics.dropBall(id, posicion)                   // la deja en el aire y cae (laboratorio)
+//   physics.getShotStats(id)                         // medidas del último golpe o caída
 //   const alpha = physics.step(dtReal)               // avanza con paso fijo
 //   physics.getState()                               // estado de cada bola
 //   physics.drainEvents()                            // [{ type: 'parada' | 'embocada', id }]
@@ -19,6 +21,7 @@ import { defaultParams } from './params.js';
 import { applySurfaceMaterial } from './materials.js';
 import { createCourseColliders } from './courseColliders.js';
 import { createBall, placeBall, hitBall, beforeStep, afterStep, saveTransform } from './ball.js';
+import { createShotStats } from './shotStats.js';
 
 // Si el navegador se queda parado un rato (pestaña en segundo plano), no intentamos
 // recuperar todo el tiempo perdido de golpe: como mucho 8 pasos por llamada
@@ -34,6 +37,7 @@ export function createPhysics(RAPIER, course) {
   const events = [];
   const ctx = { RAPIER, world, params, course, courseColliders, events };
   const teleports = new Map(); // id → veces que la bola se ha colocado de golpe
+  const shotStats = new Map(); // id → medidor del último golpe o caída
   let accumulator = 0;
   let stepCount = 0;
 
@@ -50,6 +54,7 @@ export function createPhysics(RAPIER, course) {
     if (!ball) return;
     world.removeRigidBody(ball.body); // también quita su colisionador
     balls.delete(id);
+    shotStats.get(id)?.finish('fuera'); // si estaba midiendo un golpe, acaba aquí
   }
 
   function singleStep() {
@@ -58,6 +63,12 @@ export function createPhysics(RAPIER, course) {
     for (const ball of balls.values()) {
       afterStep(ctx, ball);
       saveTransform(ball);
+      const stats = shotStats.get(ball.id);
+      if (stats) {
+        stats.update(ball.current.position, ball.contacts.length > 0, params.PHYSICS_STEP);
+        if (ball.holed) stats.finish('embocada');
+        else if (ball.stopped) stats.finish('parada');
+      }
     }
     stepCount++;
   }
@@ -91,6 +102,7 @@ export function createPhysics(RAPIER, course) {
       stopped: ball.stopped,
       onGround: ball.onGround,
       surface: ball.surface,
+      material: ball.material,
       contacts: ball.contacts,
       groundNormal: ball.groundNormal,
       holed: ball.holed,
@@ -112,8 +124,8 @@ export function createPhysics(RAPIER, course) {
   function applyParams() {
     world.gravity = { x: 0, y: -params.GRAVITY, z: 0 };
     world.timestep = params.PHYSICS_STEP;
-    for (const { collider, tag } of courseColliders.surfaces) {
-      applySurfaceMaterial(RAPIER, collider, tag, params);
+    for (const { collider, material } of courseColliders.surfaces) {
+      applySurfaceMaterial(RAPIER, collider, material, params);
     }
     for (const ball of balls.values()) {
       ball.body.setLinearDamping(params.LINEAR_DAMPING);
@@ -135,8 +147,21 @@ export function createPhysics(RAPIER, course) {
     },
     hit(id, direction, speed) {
       const ball = balls.get(id);
-      return ball ? hitBall(ctx, ball, direction, speed) : false;
+      if (!ball || !hitBall(ctx, ball, direction, speed)) return false;
+      shotStats.set(id, createShotStats(ball.body.translation()));
+      return true;
     },
+    // Coloca la bola en el aire y la deja caer (con placeBall se quedaría "parada" allí)
+    dropBall(id, position) {
+      const ball = balls.get(id);
+      if (!ball || ball.holed) return false;
+      placeBall(ball, position);
+      ball.stopped = false;
+      countTeleport(id);
+      shotStats.set(id, createShotStats(position));
+      return true;
+    },
+    getShotStats: (id) => shotStats.get(id)?.result() ?? null,
     step,
     get stepCount() {
       return stepCount;

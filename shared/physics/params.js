@@ -1,5 +1,6 @@
 // Parámetros de la física que se pueden cambiar en vivo (panel F1).
 // Tienen el mismo nombre que en constants.js para poder copiarlos de vuelta tal cual.
+// Además de los valores sueltos, params.SURFACES es una copia de la tabla de materiales.
 
 import * as constants from '../constants.js';
 
@@ -7,16 +8,7 @@ export const PHYSICS_PARAM_NAMES = [
   'PHYSICS_STEP',
   'GRAVITY',
   'BALL_DENSITY',
-  'FLOOR_FRICTION',
-  'FLOOR_RESTITUTION',
-  'WALL_FRICTION',
-  'WALL_RESTITUTION',
-  'WALL_HARD_HIT_SPEED',
-  'WALL_HARD_HIT_LOSS',
-  'WALL_HARD_HIT_MAX_LOSS',
-  'MAX_GROUND_BOUNCE_UP',
-  'CUP_RESTITUTION',
-  'ROLLING_RESISTANCE',
+  'BOUNCE_THRESHOLD',
   'LINEAR_DAMPING',
   'ANGULAR_DAMPING',
   'STOP_SPEED',
@@ -27,7 +19,13 @@ export const PHYSICS_PARAM_NAMES = [
   'GROUND_RAY_MARGIN',
 ];
 
+// Campos de cada material de SURFACES
+export const SURFACE_FIELDS = ['friction', 'restitution', 'rolling'];
+
 // Objeto nuevo con los valores de constants.js
 export function defaultParams() {
-  return Object.fromEntries(PHYSICS_PARAM_NAMES.map((name) => [name, constants[name]]));
+  return {
+    ...Object.fromEntries(PHYSICS_PARAM_NAMES.map((name) => [name, constants[name]])),
+    SURFACES: structuredClone(constants.SURFACES),
+  };
 }

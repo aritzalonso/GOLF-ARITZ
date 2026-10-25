@@ -1,16 +1,32 @@
-// Mide los rebotes de la bola en hole01, en Node (sin navegador):
-// 1. Choques de frente contra una pared: velocidad justo antes y justo después.
-// 2. Despegues del suelo: en varios recorridos (bajar la rampa, cruzar uniones, chocar con
-//    paredes) cuenta el tiempo en el aire y la velocidad máxima hacia arriba.
+// Mide cómo se comporta la bola en el laboratorio (shared/holes/lab.js), en Node (sin navegador).
+// Usa el mismo medidor que el panel F1 (shared/physics/shotStats.js).
 // Uso: npm run check:bounce
+//
+// 1. Distancia en la pista de césped a fuerza 25 %, 50 % y 100 %.
+// 2. Choques contra una pared: de frente (3, 6 y 10 m/s) y a 45°.
+// 3. Salto de la rampa sobre el hueco.
+// 4. Caídas desde 1 m y 2 m sobre césped y goma.
+// 5. Cruzar el hoyo rápido (¿salta por encima de las paredes?).
+// 6. Distancia al 50 % en los carriles de hielo, arena y goma.
 
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';
-import hole01 from '../shared/holes/hole01.js';
+import { BALL_RADIUS, MAX_SHOT_SPEED } from '../shared/constants.js';
+import lab from '../shared/holes/lab.js';
 
 await RAPIER.init();
-const course = buildCourse(hole01);
+const course = buildCourse(lab);
+const MAX_SECONDS = 25;
+
+const NORTH = { x: 0, z: -1 };
+const EAST = { x: 1, z: 0 };
+const at = (point, dx = 0, dz = 0) => ({ x: point.x + dx, y: point.y + BALL_RADIUS, z: point.z + dz });
+const pad = (value, width) => String(value).padStart(width);
+const m = (v) => `${v.toFixed(2)} m`;
+const s = (v) => `${v.toFixed(2)} s`;
+const cm = (v) => `${(v * 100).toFixed(1)} cm`;
+const pct = (v) => `${(v * 100).toFixed(0)} %`;
 
 function newWorld(start) {
   const physics = createPhysics(RAPIER, course);
@@ -19,79 +35,165 @@ function newWorld(start) {
   return physics;
 }
 
-// --- 1. Choque de frente contra la pared este de la salida ---
-// Se lanza desde el oeste de la casilla hacia el este y se mira vx justo antes de que cambie
-// de signo (antes del choque) y unos pasos después (ya rebotada)
-console.log('\nChoque de frente contra una pared (desde la salida hacia el este):');
-console.log('  golpe      antes del choque   después del choque   conserva');
-for (const speed of [3, 6, 10]) {
-  const physics = newWorld({ x: -0.8, y: 0.1, z: 0 });
+// Avanza paso a paso hasta que la bola se para, emboca o sale (toca el terreno o cae).
+// onStep(estado, paso) se llama en cada paso. Devuelve las medidas del medidor y cómo acabó.
+function run(physics, onStep = () => {}) {
   const dt = physics.params.PHYSICS_STEP;
-  physics.hit('b', { x: 1, z: 0 }, speed);
-  let before = null;
-  let after = null;
-  let lastVx = 0;
-  for (let i = 0; i < 240 && after === null; i++) {
-    physics.step(dt);
-    const vx = physics.getBallState('b').velocity.x;
-    if (before === null && lastVx > 0 && vx < 0) {
-      before = lastVx;
-      physics.step(dt * 3); // unos pasos tras el choque
-      after = -physics.getBallState('b').velocity.x;
-    }
-    lastVx = vx;
-  }
-  physics.dispose();
-  console.log(
-    `  ${String(speed).padStart(3)} m/s    ${before.toFixed(2).padStart(6)} m/s         ` +
-      `${after.toFixed(2).padStart(6)} m/s          ${((after / before) * 100).toFixed(0).padStart(3)} %`,
-  );
-}
-
-// --- 2. Despegues del suelo ---
-const trips = [
-  { name: 'Bajar la rampa a 6 m/s', start: { x: 6, y: 0.6, z: -10 }, dir: { x: 0, z: 1 }, speed: 6 },
-  { name: 'Subir la rampa a 8 m/s', start: { x: 6, y: 0.1, z: -5 }, dir: { x: 0, z: -1 }, speed: 8 },
-  { name: 'Salida al norte a 10 m/s (uniones, curva)', start: { x: 0, y: 0.1, z: 0 }, dir: { x: 0, z: -1 }, speed: 10 },
-  { name: 'Zona ancha en diagonal a 10 m/s (paredes)', start: { x: 4, y: 0.1, z: -4 }, dir: { x: 1, z: -0.6 }, speed: 10 },
-];
-console.log('\nDespegues del suelo (bola a más de 5 mm del suelo):');
-console.log('  recorrido                                    tiempo en el aire   altura máx.   vel. máx. separándose del suelo');
-for (const trip of trips) {
-  const physics = newWorld(trip.start);
-  const dt = physics.params.PHYSICS_STEP;
-  physics.hit('b', trip.dir, trip.speed);
-  let airTime = 0;
-  let maxHeight = 0;
-  let maxUp = 0;
-  for (let i = 0; i < 120 * 8; i++) {
+  for (let i = 0; i < MAX_SECONDS / dt; i++) {
     physics.step(dt);
     const ball = physics.getBallState('b');
-    if (!ball || ball.stopped) break;
-    // Velocidad perpendicular al suelo que tiene debajo (subir una rampa no cuenta: va paralela)
-    if (ball.onGround) {
-      const { velocity: v, groundNormal: n } = ball;
-      maxUp = Math.max(maxUp, v.x * n.x + v.y * n.y + v.z * n.z);
+    onStep(ball, i);
+    if (ball.contacts.includes('terreno') || ball.position.y < course.killY) {
+      physics.removeBall('b'); // el medidor acaba con 'fuera'
+      break;
     }
-    const gap = groundGap(physics, ball);
-    if (gap > 0.005) airTime += dt;
-    maxHeight = Math.max(maxHeight, gap);
+    if (ball.stopped || ball.holed) break;
   }
+  const stats = physics.getShotStats('b');
   physics.dispose();
+  return stats;
+}
+
+const ending = (stats) => ({ parada: 'se para', embocada: 'EMBOCA', fuera: 'FUERA' })[stats.end] ?? 'sin parar';
+
+// --- 1. Distancia en la pista ---
+console.log('\n1. Pista de césped, golpe hacia el norte:');
+console.log('   fuerza   velocidad   recorrido   en línea recta   tiempo     final');
+for (const power of [0.25, 0.5, 1]) {
+  const physics = newWorld(course.spawn);
+  physics.hit('b', NORTH, power * MAX_SHOT_SPEED);
+  const st = run(physics);
   console.log(
-    `  ${trip.name.padEnd(44)} ${airTime.toFixed(2).padStart(6)} s        ${(maxHeight * 100).toFixed(1).padStart(5)} cm` +
-      `      ${maxUp.toFixed(2).padStart(5)} m/s`,
+    `   ${pad(pct(power), 5)}   ${pad(`${(power * MAX_SHOT_SPEED).toFixed(1)} m/s`, 8)}   ${pad(m(st.distance), 9)}` +
+      `   ${pad(m(st.straight), 14)}   ${pad(s(st.time), 7)}    ${ending(st)}`,
   );
 }
-console.log();
 
-// Distancia entre la bola y el suelo que tiene debajo (0 = apoyada).
-// Sobre la rampa, una bola apoyada tiene el centro a r / cos(pendiente) del suelo, no a r.
-function groundGap(physics, ball) {
-  const { x, y, z } = ball.position;
-  const RAMP_COS = 2 / Math.hypot(2, 0.5);
-  // Suelo de hole01 en ese punto: nivel 0, nivel 1 o rampa (casilla x=3, z=-4)
-  if (z < -9) return y - 0.5 - 0.1;
-  if (z < -7 && x > 5 && x < 7) return y - 0.5 * ((-7 - z) / 2) - 0.1 / RAMP_COS;
-  return y - 0.1;
+// --- 2. Choques contra pared ---
+// Zona de paredes: casillas x 9..11, z -2..-4 → la pared este tiene la cara en x = 23 y la
+// norte en z = -9. Medimos la velocidad justo antes del choque y 3 pasos después.
+function wallHit(start, direction, speed, normalAxis) {
+  const physics = newWorld(start);
+  physics.hit('b', direction, speed);
+  let before = null;
+  let after = null;
+  let later = null;
+  let hop = 0;
+  let last = null;
+  let hitStep = null;
+  const ball0 = { x: 0, y: 0, z: 0 }; // si se para antes de 0,3 s
+  run(physics, (ball, i) => {
+    const v = ball.velocity;
+    // El choque: la componente hacia la pared cambia de signo
+    if (hitStep === null && last && Math.sign(last[normalAxis]) !== Math.sign(v[normalAxis]) && Math.abs(last[normalAxis]) > 0.05) {
+      before = last;
+      hitStep = i;
+    }
+    if (hitStep !== null && i === hitStep + 3) after = { ...v };
+    if (hitStep !== null && i === hitStep + 36) later = { ...v }; // 0,3 s después
+    // Saltito tras el choque: altura del centro por encima de la de una bola apoyada
+    if (hitStep !== null && i < hitStep + 60) hop = Math.max(hop, ball.position.y - BALL_RADIUS);
+    last = { ...v };
+    return false;
+  });
+  return { before, after, later: later ?? ball0, hop };
 }
+
+const horizontal = (v) => Math.hypot(v.x, v.z);
+console.log('\n2a. Choque DE FRENTE contra la pared (madera), desde el centro de la zona hacia el este:');
+console.log('   golpe      antes del choque   justo después   conserva   a los 0,3 s   saltito');
+for (const speed of [3, 6, 10]) {
+  const { before, after, later, hop } = wallHit(at(lab.laboratorio.puntos.paredes), EAST, speed, 'x');
+  console.log(
+    `   ${pad(`${speed} m/s`, 6)}     ${pad(`${horizontal(before).toFixed(2)} m/s`, 9)}        ${pad(`${horizontal(after).toFixed(2)} m/s`, 8)}` +
+      `         ${pad(pct(horizontal(after) / horizontal(before)), 6)}     ${pad(`${horizontal(later).toFixed(2)} m/s`, 9)}   ${pad(cm(hop), 7)}`,
+  );
+}
+
+console.log('\n2b. Choque A 45° contra la pared norte (5 m/s):');
+{
+  const diagonal = { x: Math.SQRT1_2, z: -Math.SQRT1_2 };
+  const { before, after, hop } = wallHit(at(lab.laboratorio.puntos.paredes, -2, 0), diagonal, 5, 'z');
+  // Ángulo con la pared (0° = paralela a la pared, 90° = de frente)
+  const angleIn = (Math.atan2(Math.abs(before.z), Math.abs(before.x)) * 180) / Math.PI;
+  const angleOut = (Math.atan2(Math.abs(after.z), Math.abs(after.x)) * 180) / Math.PI;
+  console.log(
+    `   entra a ${angleIn.toFixed(0)}° y ${horizontal(before).toFixed(2)} m/s → sale a ${angleOut.toFixed(0)}° y ` +
+      `${horizontal(after).toFixed(2)} m/s (conserva ${pct(horizontal(after) / horizontal(before))}, saltito ${cm(hop)})`,
+  );
+}
+
+// --- 3. Salto ---
+// La rampa (casilla 14, -2) acaba en z = -5 a medio metro de altura; el hueco va de z = -5 a -7
+console.log('\n3. Salto de la rampa sobre el hueco (2 m de hueco, se aterriza 0,5 m más abajo):');
+console.log('   golpe      tiempo en el aire   altura máx.   aterriza (pasado el hueco)   botes   final');
+for (const power of [0.8, 0.9, 1]) {
+  const physics = newWorld(at(lab.laboratorio.puntos.salto));
+  physics.hit('b', NORTH, power * MAX_SHOT_SPEED);
+  let flying = 0;
+  let landing = null;
+  const st = run(physics, (ball) => {
+    if (ball.contacts.length === 0) flying++;
+    else {
+      if (flying > 12 && landing === null && ball.position.z < -5) landing = ball.position.z;
+      flying = 0;
+    }
+  });
+  const landed = landing === null ? '—' : m(-7 - landing);
+  console.log(
+    `   ${pad(pct(power), 5)}      ${pad(s(st.airTime), 7)}            ${pad(cm(st.maxHeight), 8)}      ${pad(landed, 8)}` +
+      `                     ${pad(st.bounces, 3)}    ${ending(st)}`,
+  );
+}
+
+// --- 4. Caídas ---
+console.log('\n4. Dejar caer la bola sobre la plataforma:');
+console.log('   superficie   altura   botes   primer bote   tiempo hasta pararse');
+for (const material of ['cesped', 'goma']) {
+  for (const height of [1, 2]) {
+    const floor = lab.laboratorio.caidas[material];
+    const physics = createPhysics(RAPIER, course);
+    physics.addBall('b', at(floor));
+    physics.dropBall('b', { x: floor.x, y: floor.y + BALL_RADIUS + height, z: floor.z });
+    // Altura del primer bote: la más alta tras tocar el suelo por primera vez
+    let touched = false;
+    let firstBounce = 0;
+    let left = false;
+    const st = run(physics, (ball) => {
+      const gap = ball.position.y - BALL_RADIUS - floor.y;
+      if (ball.contacts.length > 0) {
+        if (left) touched = 'segundo'; // ya ha vuelto a tocar: el primer bote ha terminado
+        else touched = touched || 'primero';
+      } else if (touched === 'primero') {
+        left = true;
+        firstBounce = Math.max(firstBounce, gap);
+      }
+    });
+    console.log(`   ${material.padEnd(10)}   ${pad(`${height} m`, 5)}   ${pad(st.bounces, 5)}   ${pad(cm(firstBounce), 11)}   ${pad(s(st.time), 9)}`);
+  }
+}
+
+// --- 5. Cruzar el hoyo ---
+// Aterrizaje (14, -4) → hoyo en (28, -12). Se golpea desde el centro de la casilla de aterrizaje
+console.log('\n5. Cruzar el hoyo rápido (desde 4 m antes, hacia el norte):');
+console.log('   golpe     altura máx. sobre el suelo   final');
+for (const speed of [4, 6, 8]) {
+  const physics = newWorld({ x: 28, y: BALL_RADIUS, z: -8 });
+  physics.hit('b', NORTH, speed);
+  let maxGap = 0;
+  const st = run(physics, (ball) => {
+    maxGap = Math.max(maxGap, ball.position.y - BALL_RADIUS);
+  });
+  console.log(`   ${pad(`${speed} m/s`, 6)}    ${pad(cm(maxGap), 10)}                   ${ending(st)}`);
+}
+
+// --- 6. Carriles ---
+console.log('\n6. Carriles de materiales, golpe al 50 % (5 m/s) hacia el norte:');
+console.log('   material   recorrido   en línea recta   tiempo     final');
+for (const material of ['hielo', 'arena', 'goma']) {
+  const physics = newWorld(at(lab.laboratorio.puntos[material]));
+  physics.hit('b', NORTH, 0.5 * MAX_SHOT_SPEED);
+  const st = run(physics);
+  console.log(`   ${material.padEnd(8)}   ${pad(m(st.distance), 9)}   ${pad(m(st.straight), 14)}   ${pad(s(st.time), 7)}    ${ending(st)}`);
+}
+console.log();

@@ -4,10 +4,16 @@
 // colisionadores). Por eso solo usa el núcleo de Three.js y addons sin navegador.
 //
 // Salida:
-//   parts    [{ tag, geometry }]  tags con física: suelo, pared, copa, terreno (y agua,
+//   parts    [{ tag, geometry, material? }]
+//                                 tags con física: suelo, pared, copa, terreno (y agua,
 //                                 zona-fuera, preparados para piezas futuras); sin física:
 //                                 sensor-hoyo, base (zócalo), decoracion (alfombrilla),
-//                                 remate (parte de arriba redondeada de las paredes), marcador
+//                                 remate (parte de arriba redondeada de las paredes), marcador.
+//                                 Hay una parte "pared" por cada material de pared (con
+//                                 material); el suelo es UNA sola malla aunque tenga varios
+//                                 materiales (así no hay costuras): su material se pregunta
+//                                 con materialAt
+//   materialAt(x, z)              material del suelo en ese punto (el de la pieza de esa casilla)
 //   spawn    Vector3              punto de inicio de la bola
 //   hole     { position, radius } centro del agujero (a la altura del suelo) y su radio
 //   bounds   Box3                 caja que envuelve el recorrido (sin el terreno)
@@ -17,12 +23,21 @@
 
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RAMP_RISE, CUP_RADIUS, BASE_DEPTH, KILL_MARGIN } from '../constants.js';
+import {
+  TILE_SIZE,
+  RAMP_RISE,
+  CUP_RADIUS,
+  BASE_DEPTH,
+  KILL_MARGIN,
+  SURFACES,
+  DEFAULT_FLOOR_MATERIAL,
+  DEFAULT_WALL_MATERIAL,
+} from '../constants.js';
 import { PIECE_TYPES } from './pieces.js';
 import { buildWalls } from './walls.js';
 import { buildTerrain } from './terrain.js';
 import { cleanForMerge } from './geometry.js';
-import { VALID_ROTATIONS, cellKey, cellCenter, describePiece } from './grid.js';
+import { VALID_ROTATIONS, SIDE_NAMES, cellKey, cellCenter, describePiece } from './grid.js';
 
 export const TAGS = [
   'suelo',
@@ -51,8 +66,13 @@ export function buildCourse(holeData) {
   const bottomY = minLevel * RAMP_RISE - BASE_DEPTH;
   const killY = minLevel * RAMP_RISE - KILL_MARGIN;
 
-  // Construye cada pieza en su sitio
+  // Construye cada pieza en su sitio. Las paredes se agrupan por material: material → [geometrías]
   const byTag = Object.fromEntries(TAGS.map((tag) => [tag, []]));
+  const wallsByMaterial = new Map();
+  const addWall = (material, geometry) => {
+    if (!wallsByMaterial.has(material)) wallsByMaterial.set(material, []);
+    wallsByMaterial.get(material).push(geometry);
+  };
   let spawn = null;
   let holePosition = null;
 
@@ -66,7 +86,11 @@ export function buildCourse(holeData) {
 
     const result = piece.type.build({ bottom: bottomY - origin.y });
     for (const [tag, geometries] of Object.entries(result.parts)) {
-      for (const geometry of geometries) byTag[tag].push(geometry.applyMatrix4(matrix));
+      for (const geometry of geometries) {
+        geometry.applyMatrix4(matrix);
+        if (tag === 'pared') addWall(piece.wallMaterial, geometry);
+        else byTag[tag].push(geometry);
+      }
     }
 
     if (result.spawn) {
@@ -82,16 +106,26 @@ export function buildCourse(holeData) {
   if (!holePosition) warn('no hay ninguna pieza "hoyo"');
 
   const walls = buildWalls(grid, pieces, bottomY, warn);
-  byTag.pared.push(...walls.pared);
+  for (const { material, geometry } of walls.pared) addWall(material, geometry);
   byTag.base.push(...walls.base);
   byTag.remate.push(...walls.remate);
 
-  // Fusiona todas las geometrías de cada tag en una sola
+  // Fusiona todas las geometrías de cada tag en una sola (las paredes, una por material)
+  const merge = (geometries) => mergeGeometries(geometries.map((g) => cleanForMerge(g)));
   const parts = [];
   for (const tag of TAGS) {
+    if (tag === 'pared') {
+      for (const [material, geometries] of wallsByMaterial) parts.push({ tag, material, geometry: merge(geometries) });
+      continue;
+    }
     if (byTag[tag].length === 0) continue;
-    const geometry = tag === 'suelo' ? mergeFloor(byTag[tag]) : mergeGeometries(byTag[tag].map((g) => cleanForMerge(g)));
-    parts.push({ tag, geometry });
+    parts.push({ tag, geometry: tag === 'suelo' ? mergeFloor(byTag[tag]) : merge(byTag[tag]) });
+  }
+
+  // Material del suelo en un punto: el de la pieza que ocupa esa casilla
+  function materialAt(x, z) {
+    const piece = grid.get(cellKey(Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)));
+    return piece ? piece.material : DEFAULT_FLOOR_MATERIAL;
   }
 
   // Límites del recorrido (antes de añadir el terreno, que es mucho más grande)
@@ -107,6 +141,7 @@ export function buildCourse(holeData) {
 
   return {
     parts,
+    materialAt,
     spawn,
     hole: holePosition ? { position: holePosition, radius: CUP_RADIUS } : null,
     bounds,
@@ -120,6 +155,13 @@ export function buildCourse(holeData) {
 function indexPieces(rawPieces, warn) {
   const grid = new Map();
   const pieces = [];
+  // Un material desconocido (por ejemplo una falta de ortografía) se cambia por el de por defecto
+  const checkMaterial = (name, fallback) => {
+    if (name === undefined) return fallback;
+    if (SURFACES[name] && name !== 'copa') return name;
+    warn(`material "${name}" desconocido; se usa "${fallback}"`);
+    return fallback;
+  };
 
   for (const raw of rawPieces) {
     const piece = {
@@ -129,7 +171,14 @@ function indexPieces(rawPieces, warn) {
       z: raw.z,
       rot: raw.rot ?? 0,
       level: raw.nivel ?? 0,
+      material: checkMaterial(raw.material, DEFAULT_FLOOR_MATERIAL),
+      wallMaterial: checkMaterial(raw.materialPared, DEFAULT_WALL_MATERIAL),
+      open: new Set(), // lados del mundo ('N', 'E', 'S', 'O') que no llevan pared automática
     };
+    for (const side of raw.abierto ?? []) {
+      if (SIDE_NAMES.includes(side)) piece.open.add(side);
+      else warn(`${describePiece(piece)}: lado abierto "${side}" no válido (usa N, E, S u O)`);
+    }
     if (!piece.type) {
       warn(`${describePiece(piece)}: tipo de pieza desconocido, se ignora`);
       continue;

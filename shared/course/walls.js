@@ -5,6 +5,10 @@
 // coincide con él), así la zona jugable de cada pieza mide exactamente TILE_SIZE.
 // Debajo de cada pared va un faldón (tag "base") hasta el fondo del zócalo, y encima un remate
 // redondeado (tag "remate", solo visual: la física sigue usando la caja de la pared).
+// Cada pared lleva el material de paredes de su pieza (piece.wallMaterial).
+//
+// Lados abiertos (piece.open, por ejemplo el final de una rampa de salto): no llevan pared, solo
+// un faldón visual pegado por dentro al borde para que el zócalo no se vea hueco.
 
 import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS } from '../constants.js';
 import { block, cylinderBetween, sphereAt } from './geometry.js';
@@ -14,25 +18,30 @@ const HALF = TILE_SIZE / 2;
 export const CAP_RADIUS = WALL_THICKNESS / 2;
 
 export function buildWalls(grid, pieces, bottomY, warn) {
-  const walls = findWalls(grid, pieces, warn);
-  const pared = [];
+  const { walls, openEdges } = findWalls(grid, pieces, warn);
+  const pared = []; // [{ material, geometry }]
   const base = [];
   const remate = [];
 
-  const addWallBlock = (footprint, y) => {
-    pared.push(block({ ...footprint, bottom: y, top: y + WALL_HEIGHT, withBottom: false }));
+  const addWallBlock = (footprint, y, material) => {
+    pared.push({ material, geometry: block({ ...footprint, bottom: y, top: y + WALL_HEIGHT, withBottom: false }) });
     base.push(block({ ...footprint, bottom: bottomY, top: y, withTop: false }));
   };
 
   for (const wall of walls.values()) {
     const footprint = wallFootprint(wall);
-    addWallBlock(footprint, wall.y);
+    addWallBlock(footprint, wall.y, wall.piece.wallMaterial);
     remate.push(capAlong(footprint, wall.y + WALL_HEIGHT));
   }
   for (const post of findPosts(grid, walls).values()) {
-    addWallBlock(post.footprint, post.y);
+    addWallBlock(post.footprint, post.y, post.material);
     const { x0, x1, z0, z1 } = post.footprint;
     remate.push(sphereAt({ x: (x0 + x1) / 2, y: post.y + WALL_HEIGHT, z: (z0 + z1) / 2 }, CAP_RADIUS));
+  }
+  // Lado abierto: faldón fino por DENTRO del borde, que acaba un pelo por debajo del suelo
+  for (const edge of openEdges) {
+    const footprint = insideStrip(edge);
+    base.push(block({ ...footprint, bottom: bottomY, top: edge.y - 0.002, withTop: false }));
   }
 
   return { pared, base, remate };
@@ -48,9 +57,12 @@ function capAlong({ x0, x1, z0, z1 }, y) {
     : cylinderBetween({ x: cx, y, z: z0 }, { x: cx, y, z: z1 }, CAP_RADIUS);
 }
 
-// Decide qué bordes llevan pared. Devuelve un Map "x,z,lado" → { piece, side, y }
+// Decide qué bordes llevan pared. Devuelve:
+// - walls: Map "x,z,lado" → { piece, side, y }
+// - openEdges: [{ piece, side, y }] bordes sin vecino que la pieza pide dejar abiertos
 function findWalls(grid, pieces, warn) {
   const walls = new Map();
+  const openEdges = [];
   for (const piece of pieces) {
     for (let side = 0; side < 4; side++) {
       const edge = pieceSide(piece, side);
@@ -61,20 +73,23 @@ function findWalls(grid, pieces, warn) {
       if (neighbor) {
         const back = pieceSide(neighbor, oppositeSide(side));
         if (back && neighbor.level + back.height === piece.level + edge.height) continue; // conectan
+      }
+      const y = (piece.level + edge.height) * RAMP_RISE;
+      if (piece.open.has(SIDE_NAMES[side])) {
+        openEdges.push({ piece, side, y });
+        continue;
+      }
+      if (neighbor) {
         warn(
           `${describePiece(piece)} no encaja por su lado ${SIDE_NAMES[side]} con ` +
             `${describePiece(neighbor)}: se pone pared`,
         );
       }
 
-      walls.set(wallKey(piece.x, piece.z, side), {
-        piece,
-        side,
-        y: (piece.level + edge.height) * RAMP_RISE,
-      });
+      walls.set(wallKey(piece.x, piece.z, side), { piece, side, y });
     }
   }
-  return walls;
+  return { walls, openEdges };
 }
 
 function wallKey(x, z, side) {
@@ -104,6 +119,22 @@ function wallFootprint({ piece, side }) {
   }
 }
 
+// Franja fina pegada por DENTRO al borde de la casilla (para el faldón de un lado abierto)
+function insideStrip({ piece, side }) {
+  const e = cellEdges(piece.x, piece.z);
+  const t = 0.02;
+  switch (SIDE_NAMES[side]) {
+    case 'N':
+      return { x0: e.minX, x1: e.maxX, z0: e.minZ, z1: e.minZ + t };
+    case 'S':
+      return { x0: e.minX, x1: e.maxX, z0: e.maxZ - t, z1: e.maxZ };
+    case 'E':
+      return { x0: e.maxX - t, x1: e.maxX, z0: e.minZ, z1: e.maxZ };
+    default: // 'O'
+      return { x0: e.minX, x1: e.minX + t, z0: e.minZ, z1: e.maxZ };
+  }
+}
+
 // ¿Hay ya una pared por el lado "side" de la casilla (x, z)?
 // Cuenta tanto una pared automática como un lado cerrado de la propia pieza (rampa, curva).
 function hasWall(grid, walls, x, z, side) {
@@ -124,6 +155,7 @@ function findPosts(grid, walls) {
   const t = WALL_THICKNESS;
 
   for (const { piece, side, y } of walls.values()) {
+    const material = piece.wallMaterial;
     const out = SIDE_DIRS[side];
     // Los dos extremos de la pared están en las direcciones perpendiculares al lado
     for (const along of [(side + 1) % 4, (side + 3) % 4]) {
@@ -146,7 +178,7 @@ function findPosts(grid, walls) {
       // Dos paredes que forman la misma esquina piden el mismo poste: solo se pone uno
       const key = `${footprint.x0.toFixed(3)},${footprint.z0.toFixed(3)}`;
       const existing = posts.get(key);
-      if (!existing || existing.y < y) posts.set(key, { footprint, y });
+      if (!existing || existing.y < y) posts.set(key, { footprint, y, material });
     }
   }
   return posts;

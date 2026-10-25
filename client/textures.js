@@ -85,6 +85,88 @@ export function woodTexture(theme) {
   return toTexture(canvas);
 }
 
+// Aspecto de los materiales especiales (hielo, arena…): color base, color de los detalles y
+// dibujo. El césped y la madera tienen sus propias texturas (grassTexture y woodTexture).
+const SURFACE_LOOKS = {
+  piedra: { base: 0x9c9a94, detail: 0x6f6d68, pattern: 'losas' },
+  hielo: { base: 0xbfe6fb, detail: 0xffffff, pattern: 'grietas' },
+  nieve: { base: 0xf3f7fc, detail: 0xc9d9ee, pattern: 'motas' },
+  goma: { base: 0x5a4bb8, detail: 0x8f84e0, pattern: 'puntos' },
+  arena: { base: 0xe6cc8a, detail: 0xc9a865, pattern: 'ondas' },
+};
+
+// Textura de un material especial. Representa 2 × 2 m (como la del césped)
+export function surfaceTexture(material) {
+  const look = SURFACE_LOOKS[material] ?? SURFACE_LOOKS.piedra;
+  const size = 256;
+  const { canvas, ctx } = makeCanvas(size, size);
+  const random = createRandom(material.length * 97 + material.charCodeAt(0));
+  ctx.fillStyle = css(look.base);
+  ctx.fillRect(0, 0, size, size);
+  // Ruido fino común a todos: puntitos más claros y más oscuros
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = random() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+    ctx.fillRect(random() * size, random() * size, 1 + random() * 2, 1 + random() * 2);
+  }
+  ctx.strokeStyle = css(look.detail);
+  ctx.fillStyle = css(look.detail);
+  if (look.pattern === 'losas') {
+    // Losas de 50 cm con juntas, cada una de un tono algo distinto
+    const tile = size / 4;
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        ctx.fillStyle = mix(look.base, look.detail, random() * 0.25);
+        ctx.fillRect(x * tile + 2, y * tile + 2, tile - 4, tile - 4);
+      }
+    }
+  } else if (look.pattern === 'grietas') {
+    // Brillos y grietas finas en diagonal
+    ctx.globalAlpha = 0.55;
+    for (let i = 0; i < 26; i++) {
+      ctx.lineWidth = 0.6 + random() * 1.2;
+      ctx.beginPath();
+      let x = random() * size;
+      let y = random() * size;
+      ctx.moveTo(x, y);
+      for (let k = 0; k < 4; k++) {
+        x += (random() - 0.3) * 40;
+        y += (random() - 0.3) * 40;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } else if (look.pattern === 'motas') {
+    ctx.globalAlpha = 0.5;
+    for (let i = 0; i < 140; i++) {
+      ctx.beginPath();
+      ctx.arc(random() * size, random() * size, 2 + random() * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (look.pattern === 'puntos') {
+    // Suelo de goma de parque: granitos de colores
+    ctx.globalAlpha = 0.8;
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = random() < 0.7 ? css(look.detail) : 'rgba(255,255,255,0.5)';
+      ctx.fillRect(random() * size, random() * size, 2, 2);
+    }
+  } else if (look.pattern === 'ondas') {
+    // Ondas de arena
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 2;
+    for (let y0 = 8; y0 < size; y0 += 18) {
+      ctx.beginPath();
+      for (let x = 0; x <= size; x += 8) {
+        const y = y0 + Math.sin((x / size) * Math.PI * 4 + y0) * 3;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  return toTexture(canvas);
+}
+
 // Zócalo: capas de tierra con piedrecitas. 1 × 1 m.
 export function dirtTexture(theme) {
   const size = 256;

@@ -1,49 +1,53 @@
-// Materiales: rozamiento y rebote de cada superficie.
+// Materiales: rozamiento, rebote y rodadura de cada superficie (tabla SURFACES de constants.js).
 //
-// Cuando dos colisionadores chocan, Rapier combina sus valores con una regla
+// REBOTE: Rapier rebota en cualquier contacto nuevo, vaya a la velocidad que vaya; no tiene el
+// "umbral de rebote" de PhysX (el motor de Unreal). Por eso en Rapier todo lleva rebote 0 y el
+// rebote lo aplica ball.js al estilo PhysX: solo si el choque supera BOUNCE_THRESHOLD.
+//
+// ROZAMIENTO: cuando dos colisionadores chocan, Rapier combina sus valores con una regla
 // (CoefficientCombineRule). Si cada uno tiene una regla distinta, gana la de valor más alto:
 // Average (0) < Min (1) < Multiply (2) < Max (3).
-//
-// Queremos que mande siempre la superficie, así que la bola lleva:
-// - rebote 0 con regla Max      → max(0, rebote de la superficie) = rebote de la superficie
-// - rozamiento 1 con Multiply   → 1 × rozamiento de la superficie = rozamiento de la superficie
-// y las superficies usan Average. ¡Ojo! Ninguna superficie debe usar Max para el rozamiento:
-// ganaría a Multiply y daría max(1, f) = 1.
+// - El suelo es UNA sola malla aunque tenga varios materiales (así no hay costuras), así que no
+//   puede tener un rozamiento propio: lleva 1 y la bola lleva el rozamiento del material que
+//   pisa (ball.js lo cambia en cada paso), con la regla Min → min(material, 1) = material.
+// - Paredes y copa llevan el rozamiento de su material → min(suelo que pisa la bola, pared).
 
 // Tags del recorrido que tienen física ('base', 'decoracion', 'remate' y 'marcador' son solo
 // visuales). 'agua' y 'zona-fuera' aún no los usa ninguna pieza: están preparados para el prompt 13.
 export const PHYSICAL_TAGS = ['suelo', 'pared', 'copa', 'terreno', 'agua', 'zona-fuera'];
 
-export function surfaceMaterial(tag, params) {
+// Material de una parte del recorrido. Para el suelo no hay uno fijo (depende de la casilla:
+// course.materialAt), así que devuelve null.
+export function partMaterial(tag, material) {
   switch (tag) {
     case 'suelo':
-      return { friction: params.FLOOR_FRICTION, restitution: params.FLOOR_RESTITUTION };
+      return null;
     case 'pared':
-      return { friction: params.WALL_FRICTION, restitution: params.WALL_RESTITUTION };
+      return material;
     case 'copa':
-      return { friction: params.FLOOR_FRICTION, restitution: params.CUP_RESTITUTION };
-    // Zonas de fuera de límites: se comportan como el césped; las reglas sacan la bola al tocarlas
+      return 'copa';
+    // Fuera de límites: se comportan como el césped; las reglas sacan la bola al tocarlas
     case 'terreno':
     case 'agua':
     case 'zona-fuera':
-      return { friction: params.FLOOR_FRICTION, restitution: params.FLOOR_RESTITUTION };
+      return 'cesped';
     default:
       throw new Error(`La superficie "${tag}" no tiene material`);
   }
 }
 
-export function applySurfaceMaterial(RAPIER, collider, tag, params) {
-  const { friction, restitution } = surfaceMaterial(tag, params);
-  collider.setFriction(friction);
-  collider.setRestitution(restitution);
+// material: nombre del material de la parte, o null para el suelo
+export function applySurfaceMaterial(RAPIER, collider, material, params) {
+  collider.setFriction(material ? params.SURFACES[material].friction : 1);
+  collider.setRestitution(0);
   collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Average);
   collider.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Average);
 }
 
-export function applyBallMaterial(RAPIER, colliderDesc) {
+export function applyBallMaterial(RAPIER, colliderDesc, friction) {
   return colliderDesc
-    .setFriction(1)
-    .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply)
+    .setFriction(friction)
+    .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
     .setRestitution(0)
-    .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
+    .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Average);
 }

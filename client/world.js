@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { buildCourse } from '@shared/course/buildCourse.js';
 import { createLights, fitSunToBounds } from './scene.js';
 import { createCourseView } from './courseView.js';
+import { createHoleMarks } from './holeMarks.js';
 import { createFlag } from './flag.js';
 import { createEnvironment } from './environment.js';
 import { createSkyEnvironment } from './envMap.js';
@@ -33,6 +34,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
   // Recorrido, bandera e isla
   const course = buildCourse(holeData);
   root.add(createCourseView(course, theme));
+  root.add(createHoleMarks(holeData.marcas)); // marcas de medida (laboratorio)
   const holeNumber = Number.parseInt(holeData.id.replace(/\D/g, ''), 10) || 1; // 'hole01' → 1
   const flag = course.hole ? createFlag({ position: course.hole.position, number: holeNumber, theme }) : null;
   if (flag) root.add(flag.object);

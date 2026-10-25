@@ -3,8 +3,9 @@
 // mensajes 'debug:*', que solo acepta en desarrollo (en modo partida los ignora).
 
 import GUI from 'lil-gui';
-import { PHYSICS_PARAM_NAMES, defaultParams } from '@shared/physics/params.js';
+import { PHYSICS_PARAM_NAMES, SURFACE_FIELDS, defaultParams } from '@shared/physics/params.js';
 import { C2S } from '@shared/protocol.js';
+import { BALL_RADIUS } from '@shared/constants.js';
 import { shotParams } from './putter.js';
 import { settings } from './settings.js';
 
@@ -13,16 +14,7 @@ const PHYSICS_RANGES = {
   PHYSICS_STEP: [1 / 240, 1 / 30, 0.0001],
   GRAVITY: [0, 30, 0.1],
   BALL_DENSITY: [0.1, 10, 0.1],
-  FLOOR_FRICTION: [0, 2, 0.01],
-  FLOOR_RESTITUTION: [0, 1, 0.01],
-  WALL_FRICTION: [0, 2, 0.01],
-  WALL_RESTITUTION: [0, 1, 0.01],
-  WALL_HARD_HIT_SPEED: [0, 20, 0.5],
-  WALL_HARD_HIT_LOSS: [0, 0.3, 0.005],
-  WALL_HARD_HIT_MAX_LOSS: [0, 0.9, 0.01],
-  MAX_GROUND_BOUNCE_UP: [0, 3, 0.05],
-  CUP_RESTITUTION: [0, 1, 0.01],
-  ROLLING_RESISTANCE: [0, 5, 0.05],
+  BOUNCE_THRESHOLD: [0, 3, 0.05],
   LINEAR_DAMPING: [0, 3, 0.01],
   ANGULAR_DAMPING: [0, 3, 0.01],
   STOP_SPEED: [0, 0.5, 0.01],
@@ -32,6 +24,14 @@ const PHYSICS_RANGES = {
   MAX_BALL_SPEED: [1, 50, 0.5],
   GROUND_RAY_MARGIN: [0, 0.2, 0.005],
 };
+
+// Rango de cada campo de un material (tabla SURFACES)
+const SURFACE_RANGES = {
+  friction: [0, 1.5, 0.01],
+  restitution: [0, 1, 0.01],
+  rolling: [0, 10, 0.05],
+};
+const SURFACE_LABELS = { friction: 'Rozamiento', restitution: 'Rebote', rolling: 'Rodadura (m/s²)' };
 
 const SHOT_RANGES = {
   PULL_MAX: [50, 1000, 10],
@@ -57,9 +57,10 @@ const SETTINGS_RANGES = {
 
 // network: la conexión (para enviar los cambios y leer las estadísticas)
 // onReplayHole: "Reiniciar hoyo" (vuelve a empezar tu hoyo)
+// onLoadHole(id): pedir al servidor que todos pasen a jugar ese hoyo ('lab', 'hole01'…)
 // onQualityChange(nombre): se ha elegido otra calidad gráfica
 // onToggle(visible): el panel se ha abierto o cerrado (empieza cerrado)
-export function createDebugPanel({ network, onReplayHole, onQualityChange, onToggle }) {
+export function createDebugPanel({ network, onReplayHole, onLoadHole, onQualityChange, onToggle }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
   gui.add({ replay: onReplayHole }, 'replay').name('Reiniciar hoyo');
@@ -115,7 +116,25 @@ export function createDebugPanel({ network, onReplayHole, onQualityChange, onTog
       .add(physicsParams, name, min, max, step)
       .onFinishChange((value) => network.send(C2S.DEBUG_PHYSICS, { name, value }));
   });
+  // Materiales: una carpeta por superficie con su rozamiento, rebote y rodadura
+  const surfacesFolder = physicsFolder.addFolder('Materiales');
+  for (const [surface, values] of Object.entries(physicsParams.SURFACES)) {
+    const folder = surfacesFolder.addFolder(surface);
+    for (const field of SURFACE_FIELDS) {
+      const [min, max, step] = SURFACE_RANGES[field];
+      physicsControllers.push(
+        folder
+          .add(values, field, min, max, step)
+          .name(SURFACE_LABELS[field])
+          .onFinishChange((value) => network.send(C2S.DEBUG_PHYSICS, { surface, field, value })),
+      );
+    }
+    folder.close();
+  }
+  surfacesFolder.close();
   physicsFolder.close();
+
+  const lab = createLabFolder(gui, { network, onLoadHole });
 
   gui.add({ copy: () => copyConstants(physicsParams) }, 'copy').name('Copiar constantes');
 
@@ -138,6 +157,8 @@ export function createDebugPanel({ network, onReplayHole, onQualityChange, onTog
     for (const controller of rulesControllers) controller.updateDisplay();
     if (devParams) {
       for (const name of PHYSICS_PARAM_NAMES) physicsParams[name] = devParams[name];
+      // Se copian los valores dentro de los objetos que ya usan los controles del panel
+      for (const [surface, values] of Object.entries(devParams.SURFACES)) Object.assign(physicsParams.SURFACES[surface], values);
       for (const controller of physicsControllers) controller.updateDisplay();
     }
   }
@@ -156,7 +177,62 @@ export function createDebugPanel({ network, onReplayHole, onQualityChange, onTog
     net.buffer = String(bufferSize);
   }
 
-  return { update, setServerState, physicsParams };
+  return { update, setServerState, setHole: lab.setHole, setShotStats: lab.setShotStats, physicsParams };
+}
+
+// --- Laboratorio de física (shared/holes/lab.js) ---
+// Cargar el laboratorio, ir a cada zona, dejar caer la bola y ver las medidas del último golpe.
+function createLabFolder(gui, { network, onLoadHole }) {
+  const folder = gui.addFolder('Laboratorio');
+  folder.add({ load: () => onLoadHole('lab') }, 'load').name('Cargar laboratorio');
+  folder.add({ back: () => onLoadHole('hole01') }, 'back').name('Volver a hole01');
+
+  // Controles que solo sirven dentro del laboratorio (se desactivan en los demás hoyos)
+  let labData = null;
+  const choice = { spot: 'pista', surface: 'cesped' };
+  const above = (point, height) => ({ x: point.x, y: point.y + BALL_RADIUS + height, z: point.z });
+  const goTo = () => labData && network.send(C2S.DEBUG_PLACE, above(labData.puntos[choice.spot], 0));
+  const drop = (height) => labData && network.send(C2S.DEBUG_DROP, above(labData.caidas[choice.surface], height));
+  const labOnly = [
+    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma']).name('Zona'),
+    folder.add({ goTo }, 'goTo').name('Ir a la zona'),
+    folder.add(choice, 'surface', ['cesped', 'piedra', 'hielo', 'nieve', 'goma', 'arena']).name('Caer sobre'),
+    folder.add({ drop1: () => drop(1) }, 'drop1').name('Dejar caer desde 1 m'),
+    folder.add({ drop2: () => drop(2) }, 'drop2').name('Dejar caer desde 2 m'),
+  ];
+
+  // Medidas del último golpe (las manda el servidor al terminar; ver shared/physics/shotStats.js)
+  const shot = { distance: '—', straight: '—', maxHeight: '—', airTime: '—', bounces: '—', time: '—', end: '—' };
+  const labels = {
+    distance: 'Recorrido',
+    straight: 'En línea recta',
+    maxHeight: 'Altura máxima',
+    airTime: 'En el aire',
+    bounces: 'Botes',
+    time: 'Hasta pararse',
+    end: 'Final',
+  };
+  const statsFolder = folder.addFolder('Último golpe');
+  for (const [key, label] of Object.entries(labels)) statsFolder.add(shot, key).name(label).listen().disable();
+  folder.close();
+
+  return {
+    setHole(holeData) {
+      labData = holeData.laboratorio ?? null;
+      for (const controller of labOnly) controller.enable(Boolean(labData));
+    },
+    setShotStats(stats) {
+      Object.assign(shot, {
+        distance: `${stats.distance.toFixed(2)} m`,
+        straight: `${stats.straight.toFixed(2)} m`,
+        maxHeight: `${(stats.maxHeight * 100).toFixed(1)} cm`,
+        airTime: `${stats.airTime.toFixed(2)} s`,
+        bounces: String(stats.bounces),
+        time: `${stats.time.toFixed(2)} s`,
+        end: stats.end,
+      });
+    },
+  };
 }
 
 function addAll(folder, object, ranges, onChange) {
@@ -174,10 +250,13 @@ function copyConstants(physicsParams) {
   ]
     .map(([name, value]) => `export const ${name} = ${formatValue(name, value)};`)
     .join('\n');
+  const surfaces = `export const SURFACES = {\n${Object.entries(physicsParams.SURFACES)
+    .map(([surface, values]) => `  ${surface}: { ${SURFACE_FIELDS.map((field) => `${field}: ${formatValue(field, values[field])}`).join(', ')} },`)
+    .join('\n')}\n};`;
   const client = `export const settings = {\n${Object.entries(settings)
     .map(([name, value]) => `  ${name}: ${formatValue(name, value)},`)
     .join('\n')}\n};`;
-  const text = `// --- shared/constants.js ---\n${shared}\n\n// --- client/settings.js ---\n${client}`;
+  const text = `// --- shared/constants.js ---\n${shared}\n\n${surfaces}\n\n// --- client/settings.js ---\n${client}`;
   console.log(`Constantes actuales:\n${text}`);
 
   // El portapapeles solo funciona en "contexto seguro" (https o localhost). Si se abre el

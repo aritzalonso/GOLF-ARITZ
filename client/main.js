@@ -8,7 +8,7 @@ import '@fontsource/fredoka/latin-700.css';
 import './ui/theme.css';
 
 import * as THREE from 'three';
-import { getHole } from '@shared/holes/index.js';
+import { HOLES, getHole } from '@shared/holes/index.js';
 import { C2S } from '@shared/protocol.js';
 import { MAX_SHOT_SPEED } from '@shared/constants.js';
 import { createRenderer } from './scene.js';
@@ -64,6 +64,7 @@ let config = { maxStrokes: 15, resetPenalty: false };
 let me = null; // tu jugador
 let myBall = null; // tu bola interpolada en este fotograma
 let lastTeleports = null; // para notar cuándo tu bola salta (y que la cámara salte con ella)
+let lastShotStats = null; // medidas de tu último golpe (solo llegan en desarrollo)
 const buffer = createSnapshotBuffer();
 
 // Golpe enviado pero aún no visto en pantalla: mientras, no se puede volver a apuntar
@@ -76,6 +77,11 @@ const network = createNetwork({
   onSnapshot: (snapshot) => buffer.push(snapshot),
   onEvent: handleRulesEvent,
   onPlayers: setPlayers,
+  onShotStats: (stats) => {
+    // Solo en desarrollo: medidas de tu último golpe (panel F1 → Laboratorio, y golf.ultimoGolpe)
+    lastShotStats = stats;
+    panel.setShotStats(stats);
+  },
   onDisconnect: () => {
     world?.putter.cancel();
     connection.show('Reconectando…');
@@ -137,6 +143,7 @@ function handleWelcome(welcome) {
   scorecard.hide();
   hud.setHole(world.holeNumber, holeData.par);
   panel.setServerState(welcome);
+  panel.setHole(holeData);
   world.followCamera.snap();
   connection.hide();
 }
@@ -153,6 +160,7 @@ function canAim() {
 const panel = createDebugPanel({
   network,
   onReplayHole: replayMyHole,
+  onLoadHole: (holeId) => loadHoleForEveryone(holeId),
   onQualityChange: changeQuality,
   onToggle: (visible) => fps.setVisible(visible), // los FPS solo se ven con el panel abierto
 });
@@ -168,11 +176,23 @@ function changeQuality(name) {
   }
 }
 
+// Desarrollo: pide al servidor que TODOS pasen a jugar otro hoyo (por ejemplo el laboratorio).
+// El servidor manda una bienvenida nueva y handleWelcome reconstruye el mundo
+function loadHoleForEveryone(holeId) {
+  if (!getHole(holeId)) {
+    console.warn(`No existe el hoyo "${holeId}". Hoyos: ${Object.keys(HOLES).join(', ')}`);
+    return;
+  }
+  network.send(C2S.DEBUG_LOAD_HOLE, { holeId });
+}
+
 // Solo en desarrollo: herramientas en la consola del navegador. Lo que mueve la bola se pide al
 // servidor (que solo lo acepta en desarrollo), por ejemplo: golf.place({ x: 4, y: 0.6, z: -10 })
 if (import.meta.env.DEV) {
   window.golf = {
+    cargarHoyo: loadHoleForEveryone, // golf.cargarHoyo('lab') / golf.cargarHoyo('hole01')
     place: (position) => network.send(C2S.DEBUG_PLACE, position),
+    drop: (position) => network.send(C2S.DEBUG_DROP, position),
     shoot: (direction, speed) => sendShot(direction, speed),
     replay: () => replayMyHole(),
     net: network,
@@ -182,6 +202,9 @@ if (import.meta.env.DEV) {
     scene,
     get world() {
       return world;
+    },
+    get ultimoGolpe() {
+      return lastShotStats;
     },
   };
 }

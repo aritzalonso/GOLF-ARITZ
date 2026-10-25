@@ -87,62 +87,93 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   const physics = createPhysics(RAPIER, course);   // course = buildCourse(datosDelHoyo)
   physics.addBall(id, pos) / removeBall(id) / placeBall(id, pos)   // la bola queda "parada"
   physics.hit(id, { x, z }, velocidad)   // solo si está parada; devuelve true/false
+  physics.dropBall(id, pos)              // la deja en el aire y cae (laboratorio)
+  physics.getShotStats(id)               // medidas del último golpe o caída (shotStats.js)
   const alpha = physics.step(dtReal)     // acumulador de paso fijo; alpha sirve para interpolar
   physics.getState()     // [{ id, position, rotation, previousPosition, previousRotation,
-                         //    velocity, speed, stopped, onGround, surface, groundNormal, holed }]
+                         //    velocity, speed, stopped, onGround, surface, material,
+                         //    contacts, groundNormal, holed, teleports }]
   physics.drainEvents()  // devuelve y vacía la cola: [{ type: 'parada' | 'embocada', id }]
   physics.params / physics.applyParams()   // constantes de física editables en vivo
   ```
 - **Paso fijo** de `PHYSICS_STEP` (1/120 s) con acumulador; como mucho 8 pasos por llamada.
 - **Determinista** en la misma máquina: el mismo golpe da exactamente el mismo resultado
   (`npm run sim` lo comprueba).
-- **Colisionadores**: un trimesh por cada parte `suelo`, `pared` y `copa` de buildCourse
-  (`base` y `decoracion` no tienen física). Suelo y copa llevan `TriMeshFlags.FIX_INTERNAL_EDGES`:
-  sin saltitos entre triángulos y "de una cara" (sin él, la bola chocaba por detrás con el canto
-  de la copa al pasar por encima del agujero y salía volando).
+- **Colisionadores**: un trimesh por cada parte `suelo`, `pared` (una por material) y `copa` de
+  buildCourse (`base` y `decoracion` no tienen física). Suelo y copa llevan
+  `TriMeshFlags.FIX_INTERNAL_EDGES`, que arregla dos **fallos reales de Rapier**: las "aristas
+  fantasma" (sin él, la bola choca con el canto del triángulo vecino al pasar de uno a otro y da
+  tirones; solo funciona dentro de una misma malla, por eso el suelo es UNA malla soldada aunque
+  tenga varios materiales) y los choques por detrás (lo hace "de una cara": sin él, la bola
+  chocaba por detrás con el canto de la copa al pasar por encima del agujero y salía volando).
 - **Sensor del hoyo**: cilindro de Rapier en el fondo de la copa. Al tocarlo → evento
   `'embocada'` y la bola se queda quieta, centrada en el fondo, sin gravedad.
-- **Materiales**: cada superficie tiene su rozamiento y su rebote; la bola tiene rebote 0 con
-  regla `Max` y rozamiento 1 con regla `Multiply`. En Rapier gana la regla de valor más alto
-  (Average < Min < Multiply < Max), así que **siempre manda el valor de la superficie**.
-  Ninguna superficie debe usar `Max` para el rozamiento.
-  - césped: rozamiento medio, casi sin rebote;
-  - pared: rebote alto, poco rozamiento;
-  - copa: rebote bajo;
-  - especiales (más adelante): hielo, arena, acelerador…
+- **Materiales físicos** (prompt 6b, como los "Physical Materials" de Unreal): tabla `SURFACES`
+  en `constants.js` con `friction`, `restitution` y `rolling` (frenado al rodar, m/s²):
+  `cesped`, `madera` (paredes), `piedra`, `hielo`, `nieve`, `goma` (muy rebotona), `arena` (frena
+  mucho) y `copa` (interno). Los hoyos dicen el material de cada pieza (`material`, por defecto
+  `cesped`) y de sus paredes (`materialPared`, por defecto `madera`); `course.materialAt(x, z)`
+  da el del suelo en un punto. El terreno de la isla usa `cesped`.
+  - **Rozamiento**: como el suelo es un único colisionador, lleva rozamiento 1 y la bola lleva el
+    del material que pisa (se cambia en cada paso) con la regla `Min`. En Rapier gana la regla de
+    valor más alto (Average < Min < Multiply < Max) → en el suelo, `min(material, 1)` = el
+    material; en paredes y copa (que llevan el suyo), `min(suelo que pisa, pared)`.
+  - **Rebote: modelo de PhysX** (Unreal, el motor de Golf It!). Rapier rebota en cualquier
+    contacto nuevo, vaya a la velocidad que vaya (no tiene umbral), y eso hacía temblar la bola.
+    Así que en Rapier todo tiene rebote 0 y lo aplica `ball.js` tras cada paso: por cada contacto
+    que Rapier ha resuelto, si la velocidad de choque según la normal pasa de
+    `BOUNCE_THRESHOLD` (0,5 m/s, el de Golf It!), la velocidad de salida es
+    `restitution × velocidad de choque`; por debajo, rebote 0. Da varios botes seguidos al caer
+    y deja de botar sola. Solo cuenta si el solver de Rapier ha frenado de verdad la bola contra
+    esa superficie en ese paso.
+  - **Contactos de Rapier**: se calculan al principio del paso y se guardan un tiempo por
+    adelantado ("predictivos"): tras un bote siguen apareciendo con la bola ya a unos cm del
+    suelo, y `contactImpulse` vale 0 en esta versión. Por eso "lo que toca ahora" (`contacts`, que
+    usan las reglas) sale de una consulta de solapamiento (`intersectionsWithShape`, radio + 3 mm).
 - **Bola**: cuerpo dinámico con CCD y sin dormirse. Un rayo hacia abajo desde el centro detecta
-  el suelo (`onGround`), su normal y su etiqueta (`surface`).
-- **Rodadura**: en el suelo se resta `ROLLING_RESISTANCE × dt` a la velocidad en el plano del
-  suelo (sin pasar de 0) y el giro se reduce en la misma proporción; además hay amortiguación
-  lineal y angular.
+  el suelo (`onGround`), su normal, su etiqueta (`surface`) y su material (`material`).
+- **Rodadura**: en el suelo se resta `rolling × dt` (del material que pisa) a la velocidad en el
+  plano del suelo (sin pasar de 0) y el giro se reduce en la misma proporción; además hay
+  amortiguación lineal y angular.
 - **Parada**: en el suelo, con velocidad < `STOP_SPEED` durante `STOP_TIME` seguidos →
   velocidades a 0, `stopped` y evento `'parada'`. Si algo la mueve, deja de estar parada.
 - **Golpe**: velocidad horizontal limitada a `MAX_SHOT_SPEED` más el giro de rodadura
   correspondiente (ω = v / r), para que ruede desde el principio sin derrapar.
-- **Ajustes arcade**:
-  - al tocar una pared, el giro se recoloca para rodar en la nueva dirección (si no, el giro
-    "al revés" frenaba mucho el rebote, como en el billar);
-  - mientras toca la copa sin haber embocado, la velocidad hacia arriba se limita a
-    `CUP_LIP_MAX_UP_SPEED` (si no, el borde del otro lado del agujero lanza la bola por encima
-    de las paredes);
-  - **choques fuertes contra pared** (prompt 5b): además del rebote `WALL_RESTITUTION` (0,45),
-    si la velocidad "de frente" contra la pared pasa de `WALL_HARD_HIT_SPEED`, la bola pierde un
-    `WALL_HARD_HIT_LOSS` de velocidad por cada m/s de más (máximo `WALL_HARD_HIT_MAX_LOSS`).
-    Un golpe a tope ya no es un pinball;
-  - **sin botes** (prompt 5b): con la bola en el suelo, la velocidad con la que se separa de él
-    (componente según la normal del suelo) se limita a `MAX_GROUND_BOUNCE_UP`. Corta los botes
-    al chocar con el canto de una pared y el despegue al pasar el borde de una rampa; subir una
-    rampa no se ve afectado. Las futuras rampas de salto tendrán que saltarse este límite;
+- **Vuelo libre**: al salir de una rampa o de un borde con velocidad, la bola vuela con la
+  gravedad normal (en el prompt 6b se quitaron `MAX_GROUND_BOUNCE_UP` y `WALL_HARD_HIT_*`).
+- **Ajustes arcade** (solo los que las pruebas demuestran necesarios):
+  - al tocar una pared, el giro se recoloca para rodar en la nueva dirección. Sin él, el giro
+    "al revés" frena mucho el rebote, como en el billar (medido: a 6 m/s, 0,3 s después del
+    choque va a 1,18 m/s sin él y a 2,45 m/s con él);
+  - borde del agujero: mientras la bola pasa a ras de suelo sobre el agujero sin embocar, su
+    velocidad hacia arriba se limita a `CUP_LIP_MAX_UP_SPEED`. No es un fallo de Rapier: la bola
+    se hunde un poco y choca con el canto vivo del otro lado, que la lanza como una rampa
+    (medido sin el límite: 52 cm a 8 m/s, más que una pared; con él, 1,9 cm);
   - la velocidad nunca pasa de `MAX_BALL_SPEED`.
-- `npm run check:bounce` mide los rebotes: velocidad que conserva la bola en choques de frente
-  contra una pared y despegues del suelo en la rampa, las uniones y las paredes.
+- El "empujón del canto inferior de las paredes" se midió en el prompt 6b y no existe: el
+  saltito al chocar de frente es de 1,7 cm a 10 m/s y viene del roce del giro con la pared
+  (física real).
+- **Medidor del golpe** (`shotStats.js`): la física lo actualiza en cada paso desde `hit` o
+  `dropBall`: distancia recorrida y en línea recta, altura máxima sobre la salida, tiempo en el
+  aire, botes (despegues de ≥ 25 ms tras un toque breve) y tiempo hasta pararse. Lo usan el
+  servidor (panel F1) y `check:bounce`, con los mismos números.
+- `npm run check:bounce` mide en el laboratorio: distancia al 25/50/100 %, choques de frente y a
+  45°, el salto, caídas desde 1 y 2 m sobre césped y goma, cruzar el hoyo rápido y los carriles
+  de hielo, arena y goma.
 - **Uniones del suelo**: el suelo de un hoyo se combina en una sola malla con los vértices
   unidos, así la corrección de bordes internos funciona también entre piezas.
 
 ### Recorridos hechos con piezas (`shared/course/`)
 - **Formato de un hoyo** (`shared/holes/holeXX.js`):
   `export default { id, nombre, par, tema, piezas: [{ tipo, x, z, rot, nivel }], obstaculos: [] }`
-  (obstáculos: molinos, aceleradores, cañones…, más adelante).
+  (obstáculos: molinos, aceleradores, cañones…, más adelante). Campos opcionales (prompt 6b):
+  - por pieza: `material` (suelo, por defecto `cesped`), `materialPared` (sus paredes, por
+    defecto `madera`) y `abierto: ['N', …]` (lados del mundo sin pared automática, para saltos y
+    caídas; llevan un faldón visual por dentro del borde). Un material desconocido avisa;
+  - `marcas: [{ x, y, z, texto }]`: marcas de medida en el suelo (las dibuja `holeMarks.js`);
+  - `laboratorio: { puntos, caidas }`: solo el laboratorio (sitios para el panel F1).
+- Los hoyos se registran en `shared/holes/index.js` (`HOLES`, `getHole`). `lab` (laboratorio de
+  física, `shared/holes/lab.js`) está registrado pero no forma parte de ningún recorrido.
 - **Convenciones de la cuadrícula** (`grid.js`):
   - la pieza (x, z, nivel) tiene su centro en `(x * TILE_SIZE, nivel * RAMP_RISE, z * TILE_SIZE)`;
   - Norte = −Z, Este = +X;
@@ -188,7 +219,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     (`mergeGeometries` + `mergeVertices`), sin costuras entre piezas. Las paredes se fusionan
     en otra.
   - El **cliente** usa esas partes para dibujar, con un material distinto por etiqueta.
-    Las franjas del césped las pinta el cliente sobre una copia del suelo.
+    Las franjas del césped las pinta el cliente sobre una copia del suelo, que separa por
+    material (cada triángulo, el de su casilla); hielo, arena, goma, nieve y piedra tienen
+    texturas de canvas (`surfaceTexture` en `textures.js`).
   - La **física** usará sus vértices e índices para crear los colisionadores (trimesh), con el
     material que le toca. Así lo que se ve es exactamente con lo que choca la bola.
 - `npm run check:course` construye un hoyo en Node y muestra partes, triángulos, spawn, hoyo
@@ -237,10 +270,14 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Socket.IO con todos los nombres de mensajes en `shared/protocol.js`:
   - cliente → servidor: `'golpe'` `{ dir: {x, z}, velocidad }`, `'reiniciar'`, `'repetirHoyo'`
     (temporal: reinicia solo a ese jugador), `'ping'` (con respuesta), y solo en desarrollo
-    `'debug:colocar'`, `'debug:fisica'`, `'debug:reglas'`;
+    `'debug:colocar'`, `'debug:soltar'`, `'debug:fisica'` (`{ name, value }` o
+    `{ surface, field, value }`), `'debug:reglas'` y `'debug:cargarHoyo'` (`{ holeId }`: el
+    servidor rehace recorrido, física y reglas, conserva los ajustes y manda otra bienvenida a
+    todos);
   - servidor → cliente: `'bienvenida'` `{ you, holeId, config, players, snapshot, tick,
     devParams }`, `'instantanea'`, `'evento'` (eventos de las reglas con `id` y `tick`, fiables)
-    y `'jugadores'` `[{ id, number, strokes, maxStrokes, status, respawning }]`.
+    y `'jugadores'` `[{ id, number, strokes, maxStrokes, status, respawning }]`; en desarrollo,
+    `'debug:datosGolpe'` (medidas de tu último golpe, al acabar).
 - **Instantáneas** (`server/snapshot.js`), `SNAPSHOT_RATE` (60/s) con `volatile` (si se pierde
   una no pasa nada): `{ t, tick, bolas: [{ id, p (mm), q (cuaternión, 4 decimales), parada,
   embocada, oculta, tp }] }`. `tp` es el contador de **teletransportes** de la física (sube en
@@ -301,7 +338,8 @@ GOLF/
 │   ├── settings.js       # Ajustes del cliente (calidad, cámara, ratón), editables en vivo
 │   ├── quality.js        # Calidad baja/media/alta (se guarda en el navegador)
 │   ├── camera.js         # Cámara orbital (y F4 depuración); más adelante espectador y libre
-│   ├── courseView.js     # Dibuja un hoyo (césped, madera, zócalo, terreno, aro del hoyo)
+│   ├── courseView.js     # Dibuja un hoyo (césped y otros materiales, madera, zócalo, terreno…)
+│   ├── holeMarks.js      # Marcas de medida en el suelo (campo "marcas" del hoyo)
 │   ├── textures.js       # Texturas generadas con canvas (césped, madera, tierra…)
 │   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
 │   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
@@ -328,17 +366,18 @@ GOLF/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
 │   ├── testRules.js      # Pruebas de las reglas (npm run test:rules)
-│   ├── bounceCheck.js    # Mide rebotes y despegues (npm run check:bounce)
+│   ├── bounceCheck.js    # Mide la bola en el laboratorio (npm run check:bounce)
 │   └── testNet.js        # Prueba de red con servidor + dos clientes (npm run test:net)
 └── shared/
     ├── constants.js
     ├── protocol.js       # Nombres de todos los mensajes de red
     ├── physics/
     │   ├── createPhysics.js   # Mundo Rapier, paso fijo y API
-    │   ├── ball.js            # Bola: rodadura, suelo, parada, hoyo, golpe
+    │   ├── ball.js            # Bola: rodadura, suelo, rebote tipo PhysX, parada, hoyo, golpe
     │   ├── courseColliders.js # Colisionadores del recorrido y sensor del hoyo
-    │   ├── materials.js       # Rozamiento/rebote por superficie y reglas de combinación
-    │   └── params.js          # Parámetros editables en vivo
+    │   ├── materials.js       # Material de cada parte y reglas de combinación de Rapier
+    │   ├── shotStats.js       # Medidor del último golpe (distancia, altura, botes…)
+    │   └── params.js          # Parámetros editables en vivo (y copia de SURFACES)
     ├── course/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Funciones de geometría de bajo nivel (bloques, polígonos, copa…)
@@ -350,7 +389,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # Datos de cada hoyo e index.js (registro id → hoyo)
+    └── holes/            # Datos de cada hoyo, lab.js (laboratorio) e index.js (registro)
 ```
 
 ## Flujo de una partida
@@ -437,11 +476,23 @@ Depuración (solo desarrollo):
   calls abajo a la derecha): "Reiniciar hoyo" (tu hoyo, vía servidor), calidad, datos de tu
   bola en vivo, **Red** (ping, desfase del reloj, instantáneas/s, búfer, `INTERP_DELAY`
   editable y simulador de mala red: retraso y pérdida de instantáneas), reglas y física del
-  servidor (se envían con `debug:*`, solo en desarrollo), golpe, cámara y ratón, y "Copiar
-  constantes".
-- En la consola del navegador (solo `npm run dev`): `golf.place({ x: 4, y: 0.6, z: -10 })`
-  (pide al servidor colocar tu bola), `golf.shoot({ x: -1, z: 0 }, 3)`, `golf.replay()`,
-  `golf.net` (conexión y estadísticas) y `golf.world`.
+  servidor (se envían con `debug:*`, solo en desarrollo; la física incluye `BOUNCE_THRESHOLD` y
+  una carpeta por material), golpe, cámara y ratón, **Laboratorio** (ver abajo) y "Copiar
+  constantes" (incluye la tabla `SURFACES`).
+- En la consola del navegador (solo `npm run dev`): `golf.cargarHoyo('lab')` /
+  `golf.cargarHoyo('hole01')` (todos los conectados pasan a ese hoyo),
+  `golf.place({ x: 4, y: 0.6, z: -10 })` (pide al servidor colocar tu bola),
+  `golf.drop({ x, y, z })` (dejarla caer), `golf.shoot({ x: -1, z: 0 }, 3)`, `golf.replay()`,
+  `golf.ultimoGolpe` (medidas del último golpe), `golf.net` y `golf.world`.
+- **Laboratorio de física** (`shared/holes/lab.js`): F1 → Laboratorio → "Cargar laboratorio".
+  - Zonas: pista de césped de 30 m con marcas cada 2 m; carriles de hielo, arena y goma (20 m);
+    zona de paredes 3×3 para choques de frente y a 45°; salto (rampa abierta, hueco de 2 m y
+    aterrizaje medio metro más abajo, que acaba en el hoyo); plataforma alta con 6 materiales.
+  - "Zona" + "Ir a la zona" coloca tu bola allí; "Caer sobre" + "Dejar caer desde 1 m / 2 m" la
+    deja caer sobre ese material de la plataforma.
+  - "Último golpe": recorrido, en línea recta, altura máxima, tiempo en el aire, botes, tiempo
+    hasta pararse y cómo acabó (los manda el servidor con `'debug:datosGolpe'`).
+  - "Volver a hole01" para seguir jugando normal. Al reiniciar el servidor se vuelve a hole01.
 - **F2**: modo alambre.
 - **F3**: partes del recorrido con física (las mismas que usa el servidor) dibujadas en alambre.
 - **F4**: cámara de depuración con OrbitControls (suelta el cursor; no se puede golpear).
@@ -511,7 +562,8 @@ Depuración (solo desarrollo):
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
 - `npm run test:rules`: pruebas automáticas de las reglas del hoyo (OK/FALLO por escenario).
-- `npm run check:bounce`: medir rebotes contra paredes y despegues del suelo.
+- `npm run check:bounce`: tabla de medidas de la bola en el laboratorio (distancias, choques,
+  salto, caídas, cruce del hoyo y materiales).
 
 ### Jugar desde otro dispositivo de la misma Wi-Fi
 1. En mi ordenador: `npm run partida` (o `npm run dev` para desarrollar).
@@ -546,8 +598,8 @@ Depuración (solo desarrollo):
 
 ## Estado actual
 
-- Prompt actual: 6 terminado (multijugador en red local, física y reglas en el servidor).
-  Siguiente: 7.
+- Prompt actual: 6b terminado (bola como la de Golf It!: rebote tipo PhysX, materiales y
+  laboratorio). Siguiente: 7.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -586,12 +638,23 @@ Depuración (solo desarrollo):
     la vez en el mismo hoyo (colores de paleta, "Jugador N"), mundo reconstruible
     (`client/world.js`), panel "Red" con simulador de mala red, `npm run dev` con concurrently y
     proxy de Vite, `npm start` / `npm run partida` y `npm run test:net` (5 comprobaciones).
+  - Prompt 6b: rebote como PhysX con `BOUNCE_THRESHOLD` (0,5 m/s) aplicado por `ball.js`
+    (Rapier con rebote 0); fuera `MAX_GROUND_BOUNCE_UP` y `WALL_HARD_HIT_*`;
+    `CUP_LIP_MAX_UP_SPEED` se queda porque la prueba lo demuestra necesario. Tabla `SURFACES`
+    (césped, madera, piedra, hielo, nieve, goma, arena) con rozamiento, rebote y rodadura;
+    `material`, `materialPared` y `abierto` en las piezas; laboratorio `lab.js` con marcas,
+    carpeta "Laboratorio" en F1, `golf.cargarHoyo`, medidor `shotStats.js` y `check:bounce`
+    nuevo. Resultado: la bola bota (3 botes al caer sobre césped, 10 sobre goma), vuela al saltar
+    y en los choques de frente conserva ~60 % de la velocidad (antes ~40 %).
 - Notas:
   - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS
     casi no avanzan: para capturas, congelar o copiar los elementos animados. No pasa con GPU.
-  - Efecto del prompt 5b en hole01: un golpe muy fuerte que cruza el agujero rebota flojo en la
-    pared del fondo y a menudo vuelve a entrar. Si resulta demasiado fácil, subir
-    `WALL_RESTITUTION` o dejar más espacio detrás del hoyo en el diseño.
+  - Los valores de `SURFACES` son iniciales: se ajustan en F1 → Física → Materiales probando en
+    el laboratorio, y se copian con "Copiar constantes".
+  - Limitación de los materiales: el rozamiento con una pared nunca pasa del rozamiento del
+    suelo que pisa la bola (regla `Min`), porque el suelo es una sola malla.
+  - `golf.cargarHoyo` (y los botones del Laboratorio) cambian el hoyo de TODOS los conectados, y
+    todos vuelven a la salida con 0 golpes.
   - Provisional hasta el prompt 7: "Jugador N" y colores de una paleta; al reconectar eres un
     jugador nuevo (0 golpes, en la salida).
   - Temporal: la tarjeta de fin de hoyo con Enter (`'repetirHoyo'`, se sustituye en el

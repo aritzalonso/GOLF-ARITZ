@@ -31,6 +31,11 @@ export const KILL_MARGIN = 2;
 export const HOLE_SENSOR_RADIUS = CUP_RADIUS * 0.6;
 export const HOLE_SENSOR_HEIGHT = 0.04;
 
+// Material que llevan el suelo y las paredes de una pieza si el hoyo no dice otro
+// (los materiales están en la tabla SURFACES, más abajo)
+export const DEFAULT_FLOOR_MATERIAL = 'cesped';
+export const DEFAULT_WALL_MATERIAL = 'madera';
+
 // ---------------------------------------------------------------------------------------
 // Física. Todos estos valores se pueden ajustar en vivo con el panel (F1) y copiar desde
 // allí con el botón "Copiar constantes".
@@ -45,33 +50,11 @@ export const GRAVITY = 9.81;
 // Densidad de la bola. Solo influye en los choques entre bolas (su masa)
 export const BALL_DENSITY = 1;
 
-// Césped: rozamiento medio y casi sin rebote
-export const FLOOR_FRICTION = 0.5;
-export const FLOOR_RESTITUTION = 0.05;
-
-// Paredes: poco rozamiento y rebote medio (0 = no rebota, 1 = rebota sin perder nada)
-export const WALL_FRICTION = 0.1;
-export const WALL_RESTITUTION = 0.45;
-
-// Choques fuertes contra pared: si la bola llega a la pared a más de WALL_HARD_HIT_SPEED (m/s,
-// contando solo la velocidad "de frente" contra la pared), pierde además un WALL_HARD_HIT_LOSS
-// (fracción) de su velocidad por cada m/s de más, como mucho WALL_HARD_HIT_MAX_LOSS.
-// Así un golpe a tope no se convierte en un pinball, y los toques suaves rebotan igual que antes.
-export const WALL_HARD_HIT_SPEED = 4;
-export const WALL_HARD_HIT_LOSS = 0.05;
-export const WALL_HARD_HIT_MAX_LOSS = 0.4;
-
-// Con la bola en el suelo, velocidad máxima (m/s) con la que puede separarse de él. Evita los
-// botes al chocar con el canto de una pared, en las uniones o al pasar el borde de una rampa.
-// (Las futuras rampas de salto tendrán que saltarse este límite.)
-export const MAX_GROUND_BOUNCE_UP = 0.3;
-
-// Copa: rebote bajo para que la bola se quede dentro (su rozamiento es el del césped)
-export const CUP_RESTITUTION = 0.1;
-
-// Frenado de la bola al rodar por el suelo, en m/s por segundo.
-// Rapier no simula la resistencia a la rodadura, así que la aplicamos nosotros.
-export const ROLLING_RESISTANCE = 1.0;
+// Umbral de rebote (como el "Bounce Threshold Velocity" de Unreal/PhysX, que en Golf It! es de
+// 50 cm/s): la bola solo rebota si choca contra algo a más de esta velocidad (m/s, contando solo
+// la parte de la velocidad que va contra la superficie). Por debajo, no rebota nada: así no
+// tiembla al rodar y acaba quedándose quieta tras unos botes.
+export const BOUNCE_THRESHOLD = 0.5;
 
 // Amortiguación: frena un poco la bola siempre, también en el aire (lineal = avance, angular = giro)
 export const LINEAR_DAMPING = 0.2;
@@ -82,9 +65,11 @@ export const ANGULAR_DAMPING = 0.2;
 export const STOP_SPEED = 0.08;
 export const STOP_TIME = 0.3;
 
-// Ajuste arcade: velocidad máxima hacia arriba (m/s) que puede tener la bola mientras toca el
-// borde de la copa sin haber embocado. Sin él, una bola rápida que cruza el agujero choca con el
-// borde del otro lado como si fuera una rampa y sale volando por encima de las paredes.
+// Ajuste arcade en el borde del agujero: velocidad máxima hacia arriba (m/s) de la bola mientras
+// pasa a ras de suelo sobre el agujero sin embocar. Hace falta (npm run check:bounce, apartado 5):
+// una bola rápida se hunde un poco en el agujero y choca con el canto del otro lado, que es una
+// arista viva y la lanza hacia arriba como una rampa (a 8 m/s, ¡52 cm!, más que una pared).
+// Con el límite pasa de largo con un saltito, como en Golf It!
 export const CUP_LIP_MAX_UP_SPEED = 0.5;
 
 // Velocidad máxima de un golpe, en m/s
@@ -95,6 +80,22 @@ export const MAX_BALL_SPEED = 20;
 
 // Margen extra del rayo que detecta el suelo, por debajo de la bola
 export const GROUND_RAY_MARGIN = 0.05;
+
+// Materiales físicos de cada superficie (como los "Physical Materials" de Unreal):
+// - friction: rozamiento (0 = jabón, 1 = mucho agarre)
+// - restitution: rebote (0 = no rebota, 1 = rebota sin perder nada)
+// - rolling: frenado al rodar por encima, en m/s por segundo (Rapier no lo simula)
+// 'copa' es interno: el vaso del hoyo, con poco rebote para que la bola se quede dentro.
+export const SURFACES = {
+  cesped: { friction: 0.5, restitution: 0.45, rolling: 1.0 },
+  madera: { friction: 0.1, restitution: 0.6, rolling: 1.0 },
+  piedra: { friction: 0.6, restitution: 0.55, rolling: 0.8 },
+  hielo: { friction: 0.02, restitution: 0.2, rolling: 0.12 },
+  nieve: { friction: 0.8, restitution: 0.05, rolling: 3.0 },
+  goma: { friction: 0.9, restitution: 0.85, rolling: 1.2 },
+  arena: { friction: 0.9, restitution: 0.0, rolling: 5.0 },
+  copa: { friction: 0.5, restitution: 0.1, rolling: 1.0 },
+};
 
 // ---------------------------------------------------------------------------------------
 // Golpe (modo alternativo): mantener clic y tirar del ratón hacia atrás.

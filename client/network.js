@@ -14,7 +14,8 @@ import { C2S, S2C } from '@shared/protocol.js';
 const PING_INTERVAL_MS = 2000;
 const CLOCK_SAMPLES = 10;
 
-// handlers: { onWelcome, onSnapshot, onEvent, onPlayers, onDisconnect }
+// handlers: { onWelcome, onSnapshot, onEvent, onPlayers, onDisconnect, onShotStats? }
+// (onShotStats: medidas de tu último golpe; el servidor solo las manda en desarrollo)
 export function createNetwork(handlers) {
   const socket = io({ transports: ['websocket'] });
   const simulator = { delayMs: 0, lossPercent: 0 };
@@ -59,6 +60,7 @@ export function createNetwork(handlers) {
 
   socket.on(S2C.EVENT, (event) => handlers.onEvent(event));
   socket.on(S2C.PLAYERS, (players) => handlers.onPlayers(players));
+  socket.on(S2C.DEBUG_SHOT_STATS, (stats) => handlers.onShotStats?.(stats));
   socket.on('disconnect', () => handlers.onDisconnect());
 
   setInterval(() => {

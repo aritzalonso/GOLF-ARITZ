@@ -1,10 +1,15 @@
-// Lógica de una bola: creación, rodadura, detección de suelo, parada, hoyo y golpe.
+// Lógica de una bola: creación, rodadura, detección de suelo, rebote, parada, hoyo y golpe.
 // "ctx" es el contexto compartido del mundo: { RAPIER, world, params, course, courseColliders, events }.
+//
+// Modelo de rebote como el de PhysX (Unreal, el motor de Golf It!): en Rapier todo tiene rebote 0
+// y, tras cada paso, la bola rebota en cada superficie que toca SOLO si ha chocado contra ella a
+// más de BOUNCE_THRESHOLD. Así da varios botes seguidos al caer, pero no tiembla al rodar.
 
-import { BALL_RADIUS, CUP_DEPTH } from '../constants.js';
+import { BALL_RADIUS, CUP_DEPTH, DEFAULT_FLOOR_MATERIAL } from '../constants.js';
 import { applyBallMaterial } from './materials.js';
 
 const length = (v) => Math.hypot(v.x, v.y, v.z);
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const ZERO = { x: 0, y: 0, z: 0 };
 
 // Grupos de colisión de Rapier: un número de 32 bits. Los 16 bits altos dicen a qué grupos
@@ -28,8 +33,9 @@ export function createBall(ctx, id, position) {
       .setLinearDamping(params.LINEAR_DAMPING)
       .setAngularDamping(params.ANGULAR_DAMPING),
   );
+  const friction = params.SURFACES[DEFAULT_FLOOR_MATERIAL].friction;
   const collider = world.createCollider(
-    applyBallMaterial(RAPIER, RAPIER.ColliderDesc.ball(BALL_RADIUS).setDensity(params.BALL_DENSITY)).setCollisionGroups(
+    applyBallMaterial(RAPIER, RAPIER.ColliderDesc.ball(BALL_RADIUS).setDensity(params.BALL_DENSITY), friction).setCollisionGroups(
       BALL_COLLISION_GROUPS,
     ),
     body,
@@ -42,12 +48,13 @@ export function createBall(ctx, id, position) {
     stopped: true, // nace quieta y lista para golpear
     holed: false,
     onGround: false,
-    surface: null,
+    surface: null, // tag de lo que tiene debajo ('suelo', 'pared', 'copa', 'terreno'…) o null
+    material: DEFAULT_FLOOR_MATERIAL, // material de lo que pisa (en el aire, el último que pisó)
+    friction, // rozamiento que tiene ahora su colisionador
     groundNormal: { x: 0, y: 1, z: 0 },
     slowTime: 0, // segundos seguidos yendo más lenta que STOP_SPEED
     contacts: [], // etiquetas de las superficies que toca ahora mismo
     velocityBefore: ZERO, // velocidad justo antes del último paso (para medir la fuerza de un choque)
-    touchingWall: false, // si en el paso anterior ya tocaba una pared
     previous: null,
     current: null,
   };
@@ -107,7 +114,14 @@ export function beforeStep(ctx, ball) {
     return;
   }
 
-  if (ball.onGround) applyRollingResistance(ball, params.ROLLING_RESISTANCE * params.PHYSICS_STEP);
+  // Rozamiento del material que pisa (el suelo no tiene uno propio: ver materials.js)
+  const surface = params.SURFACES[ball.material];
+  if (ball.friction !== surface.friction) {
+    ball.friction = surface.friction;
+    ball.collider.setFriction(surface.friction);
+  }
+
+  if (ball.onGround) applyRollingResistance(ball, surface.rolling * params.PHYSICS_STEP);
 
   // Límite de seguridad de velocidad
   const velocity = body.linvel();
@@ -127,7 +141,7 @@ function applyRollingResistance(ball, brake) {
   const body = ball.body;
   const v = body.linvel();
   const n = ball.groundNormal;
-  const vn = v.x * n.x + v.y * n.y + v.z * n.z;
+  const vn = dot(v, n);
   const along = { x: v.x - vn * n.x, y: v.y - vn * n.y, z: v.z - vn * n.z }; // parte en el plano
   const speed = length(along);
   if (speed === 0) return;
@@ -145,17 +159,10 @@ export function afterStep(ctx, ball) {
   if (ball.holed) return;
 
   detectGround(ctx, ball);
-  const { tags, wallNormal } = scanContacts(ctx, ball);
-  ball.contacts = [...tags];
-
-  // Choque con pared: los fuertes pierden energía extra (solo al empezar a tocarla)
-  if (wallNormal && !ball.touchingWall) absorbHardWallHit(ball, wallNormal, params);
-  ball.touchingWall = Boolean(wallNormal);
-
-  // En el suelo, la bola casi no puede despegarse (sin botes en paredes, uniones o rampas)
-  if (ball.onGround) limitGroundBounce(ball, params.MAX_GROUND_BOUNCE_UP);
-  if (ball.onGround && wallNormal) alignSpinToVelocity(ball);
-  if (tags.has('copa')) limitLipHop(ball, params.CUP_LIP_MAX_UP_SPEED);
+  for (const contact of solverContacts(ctx, ball)) bounce(ball, contact, params);
+  limitLipHop(ctx, ball);
+  ball.contacts = touchingTags(ctx, ball);
+  if (ball.onGround && ball.contacts.includes('pared')) alignSpinToVelocity(ball);
 
   // ¿Ha llegado al sensor del fondo de la copa?
   const sensor = courseColliders.holeSensor;
@@ -188,6 +195,12 @@ export function afterStep(ctx, ball) {
   }
 }
 
+// Material de una superficie en un punto: las paredes y la copa tienen el suyo; el suelo, el de
+// la casilla (course.materialAt)
+function materialOf(ctx, handle, point) {
+  return ctx.courseColliders.materialByHandle.get(handle) ?? ctx.course.materialAt(point.x, point.z);
+}
+
 // Rayo hacia abajo desde el centro de la bola: ¿está tocando el suelo? ¿qué superficie?
 function detectGround(ctx, ball) {
   const { RAPIER, world, params, courseColliders } = ctx;
@@ -207,64 +220,81 @@ function detectGround(ctx, ball) {
   if (hit) {
     ball.groundNormal = { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z };
     ball.surface = courseColliders.tagByHandle.get(hit.collider.handle) ?? 'otro';
+    ball.material = materialOf(ctx, hit.collider.handle, origin);
   } else {
     ball.groundNormal = { x: 0, y: 1, z: 0 };
-    ball.surface = null;
+    ball.surface = null; // en el aire se queda con el último material que pisó
   }
 }
 
-// Una sola pasada por todo lo que la bola toca ahora mismo. Devuelve:
-// - tags: etiquetas de las superficies que toca ('suelo', 'pared', 'copa', 'terreno'…)
-// - wallNormal: normal del contacto con una pared, o null. Su sentido no importa: solo se usa
-//   para medir la velocidad "de frente" contra la pared.
-function scanContacts(ctx, ball) {
-  const { world, courseColliders } = ctx;
+// Etiquetas de lo que la bola toca AHORA MISMO (con un margen de TOUCH_MARGIN), según su posición
+// tras el paso. No se usan los contactos de Rapier para esto: Rapier los calcula al principio del
+// paso y los guarda un tiempo por adelantado ("contactos predictivos"), así que tras un bote
+// siguen apareciendo aunque la bola ya esté unos centímetros por encima del suelo.
+const TOUCH_MARGIN = 0.003;
+function touchingTags(ctx, ball) {
+  const { RAPIER, world, courseColliders } = ctx;
+  ctx.touchShape ??= new RAPIER.Ball(BALL_RADIUS + TOUCH_MARGIN);
   const tags = new Set();
-  let wallNormal = null;
+  world.intersectionsWithShape(
+    ball.body.translation(),
+    { x: 0, y: 0, z: 0, w: 1 },
+    ctx.touchShape,
+    (collider) => {
+      const tag = courseColliders.tagByHandle.get(collider.handle);
+      if (tag) tags.add(tag);
+      return true; // seguir buscando
+    },
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    GROUND_RAY_GROUPS,
+    undefined,
+    ball.body,
+  );
+  return [...tags];
+}
+
+// Contactos que Rapier ha resuelto en este paso: [{ tag, material, normal }]. La normal apunta
+// desde la superficie hacia la bola. Hay un contacto por cada triángulo.
+function solverContacts(ctx, ball) {
+  const { world, courseColliders } = ctx;
+  const center = ball.body.translation();
+  const contacts = [];
   world.contactPairsWith(ball.collider, (other) => {
     const tag = courseColliders.tagByHandle.get(other.handle);
     if (!tag) return;
-    world.contactPair(ball.collider, other, (manifold) => {
+    world.contactPair(ball.collider, other, (manifold, flipped) => {
       if (manifold.numContacts() === 0) return;
-      tags.add(tag);
-      if (tag === 'pared' && !wallNormal) {
-        const n = manifold.normal();
-        wallNormal = { x: n.x, y: n.y, z: n.z };
-      }
+      // manifold.normal() va del primer colisionador del par al segundo: si la bola es el primero
+      // (flipped = false) apunta hacia la superficie, y hay que darle la vuelta
+      const n = manifold.normal();
+      const sign = flipped ? 1 : -1;
+      const normal = { x: n.x * sign, y: n.y * sign, z: n.z * sign };
+      const point = { x: center.x - normal.x * BALL_RADIUS, z: center.z - normal.z * BALL_RADIUS };
+      contacts.push({ tag, material: materialOf(ctx, other.handle, point), normal });
     });
   });
-  return { tags, wallNormal };
+  return contacts;
 }
 
-// Choques fuertes: además del rebote normal (WALL_RESTITUTION), si la bola llega a la pared
-// más rápido que WALL_HARD_HIT_SPEED pierde un poco más de velocidad, proporcional al exceso
-function absorbHardWallHit(ball, normal, params) {
-  const horizontal = Math.hypot(normal.x, normal.z);
-  if (horizontal === 0) return;
-  const v = ball.velocityBefore;
-  // Velocidad "de frente" contra la pared, sin contar la que lleva paralela a ella
-  const impact = Math.abs(v.x * normal.x + v.z * normal.z) / horizontal;
-  if (impact <= params.WALL_HARD_HIT_SPEED) return;
-
-  const loss = Math.min(params.WALL_HARD_HIT_MAX_LOSS, (impact - params.WALL_HARD_HIT_SPEED) * params.WALL_HARD_HIT_LOSS);
-  const keep = 1 - loss;
-  const linear = ball.body.linvel();
-  const angular = ball.body.angvel();
-  ball.body.setLinvel({ x: linear.x * keep, y: linear.y * keep, z: linear.z * keep }, true);
-  ball.body.setAngvel({ x: angular.x * keep, y: angular.y * keep, z: angular.z * keep }, true);
-}
-
-// Con la bola en el suelo, limita la velocidad con la que se separa de él (la componente en la
-// dirección de la normal del suelo). Subir una rampa no se ve afectado: esa velocidad va
-// paralela al suelo. Sí corta los botes de los choques y el "despegue" al pasar el borde de una
-// rampa, para que la bola siga pegada al recorrido.
-function limitGroundBounce(ball, maxUpSpeed) {
+// Rebote al estilo PhysX contra una superficie:
+// - velocidad de choque = lo que la bola iba "contra" la superficie justo antes del paso;
+// - si pasa de BOUNCE_THRESHOLD, sale despedida con rebote × esa velocidad (rebote del material);
+// - si no, nada: Rapier (con rebote 0) ya ha frenado el choque y la bola sigue apoyada.
+// Solo cuenta si Rapier ha frenado de verdad la bola contra esa superficie en este paso (si no,
+// es un contacto "predictivo" de una superficie que aún no toca, o que ya ha dejado de tocar).
+// Si dos triángulos con la misma normal tocan a la vez, el segundo ya no cambia nada.
+const MIN_SOLVER_PUSH = 0.1; // m/s: menos que esto es solo la gravedad de un paso
+function bounce(ball, { material, normal }, params) {
+  const before = dot(ball.velocityBefore, normal);
+  const impact = -before;
+  if (impact <= params.BOUNCE_THRESHOLD) return;
   const v = ball.body.linvel();
-  const n = ball.groundNormal;
-  const away = v.x * n.x + v.y * n.y + v.z * n.z;
-  if (away <= maxUpSpeed) return;
-  const excess = away - maxUpSpeed;
-  ball.body.setLinvel({ x: v.x - n.x * excess, y: v.y - n.y * excess, z: v.z - n.z * excess }, true);
+  const current = dot(v, normal);
+  if (current - before < MIN_SOLVER_PUSH) return; // Rapier no la ha frenado contra esto
+  const target = params.SURFACES[material].restitution * impact; // velocidad de salida
+  if (current >= target) return;
+  const push = target - current;
+  ball.body.setLinvel({ x: v.x + normal.x * push, y: v.y + normal.y * push, z: v.z + normal.z * push }, true);
 }
 
 // Ajuste arcade para los rebotes: al chocar con una pared la velocidad cambia de sentido,
@@ -284,12 +314,18 @@ function alignSpinToVelocity(ball) {
   );
 }
 
-// Ajuste arcade para el borde de la copa: si una bola rápida cruza el agujero, choca con el
-// borde del otro lado, que la desvía hacia arriba como una rampa. Limitamos esa subida para
-// que pase de largo con un saltito en vez de salir volando.
-function limitLipHop(ball, maxUpSpeed) {
+// Ajuste arcade para el borde del agujero (ver CUP_LIP_MAX_UP_SPEED en constants.js): mientras la
+// bola pasa a ras de suelo por encima del agujero, su velocidad hacia arriba no puede pasar del
+// límite. Así el canto del otro lado no la lanza por los aires; pasa de largo con un saltito.
+function limitLipHop(ctx, ball) {
+  const hole = ctx.course.hole;
+  if (!hole) return;
+  const p = ball.body.translation();
+  const overHole = Math.hypot(p.x - hole.position.x, p.z - hole.position.z) < hole.radius + BALL_RADIUS;
+  const nearFloor = p.y < hole.position.y + BALL_RADIUS * 1.5;
   const v = ball.body.linvel();
-  if (v.y > maxUpSpeed) ball.body.setLinvel({ x: v.x, y: maxUpSpeed, z: v.z }, true);
+  const max = ctx.params.CUP_LIP_MAX_UP_SPEED;
+  if (overHole && nearFloor && v.y > max) ball.body.setLinvel({ x: v.x, y: max, z: v.z }, true);
 }
 
 // Al embocar, la bola se queda quieta, centrada en el fondo de la copa
@@ -302,4 +338,5 @@ function settleInCup(ctx, ball) {
   ball.holed = true;
   ball.stopped = true;
   ball.surface = 'copa';
+  ball.material = 'copa';
 }
