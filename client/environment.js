@@ -6,6 +6,8 @@ import { createSky, createClouds } from './sky.js';
 import { createWater } from './water.js';
 import { createVegetation } from './vegetation.js';
 
+const BIG_HOLE = 30; // m: a partir de aquí, un hoyo es "grande" para la sombra
+
 // scene: la escena (para la niebla); root: el grupo donde se añaden los objetos (el del mundo)
 export function createEnvironment({ scene, root = scene, renderer, sun, sunDirection, course, theme }) {
   // Niebla del color del horizonte: da profundidad y esconde el final del mar
@@ -18,6 +20,11 @@ export function createEnvironment({ scene, root = scene, renderer, sun, sunDirec
   root.add(sky.object, clouds.object, water.object, vegetation.object);
 
   let time = 0;
+  // En un hoyo grande la sombra se reparte por más metros y se ve borrosa: en calidad media y alta
+  // el mapa de sombras sube un escalón (como mucho 4096)
+  const size = course.bounds.getSize(new THREE.Vector3());
+  const bigHole = Math.max(size.x, size.z) > BIG_HOLE;
+  const shadowSizeFor = (preset) => (bigHole && preset.shadowMapSize >= 2048 ? Math.min(preset.shadowMapSize * 2, 4096) : preset.shadowMapSize);
 
   return {
     update(dt, camera) {
@@ -31,8 +38,9 @@ export function createEnvironment({ scene, root = scene, renderer, sun, sunDirec
     applyQuality(preset) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.maxPixelRatio));
       renderer.setSize(window.innerWidth, window.innerHeight);
-      if (sun.shadow.mapSize.x !== preset.shadowMapSize) {
-        sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+      const shadowSize = shadowSizeFor(preset);
+      if (sun.shadow.mapSize.x !== shadowSize) {
+        sun.shadow.mapSize.set(shadowSize, shadowSize);
         // El mapa de sombras se vuelve a crear con el nuevo tamaño en el siguiente fotograma
         sun.shadow.map?.dispose();
         sun.shadow.map = null;

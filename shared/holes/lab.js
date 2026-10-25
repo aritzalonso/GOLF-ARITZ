@@ -13,6 +13,9 @@
 //                final, un ascensor (plataforma móvil) que sube a una zona alta
 //   x = 26..40   un carril por obstáculo que actúa sobre la bola: acelerador, seta, trampolín,
 //                cinta, ventilador, teletransporte (a una isla), cañón (sobre un hueco) y agua
+//   x = 44..64   piezas del prompt 12: rampas de salto suave, media y fuerte (con hueco y
+//                aterrizaje), pasarela, curva peraltada, caída de 1 y de 2 niveles, jorobas,
+//                medio tubo (plano y que sube) y una cadena de tubos que baja 2 niveles
 //
 // Entre cada zona hay al menos una casilla vacía (el terreno de la isla), así no se tocan.
 
@@ -119,6 +122,49 @@ add('agua', ACTIVE.agua, -3);
 add('suelo', ACTIVE.agua, -4);
 add('suelo', ACTIVE.agua, -5);
 
+// --- Piezas del prompt 12: un carril para cada una ---
+const NEW = { 'salto-suave': 44, 'salto-medio': 46, 'salto-fuerte': 48, pasarela: 50, peralte: 52, caida: 56, 'caida-2': 58, joroba: 60, 'medio-tubo': 62, tubo: 64 };
+// Saltos: suelo, rampa de salto, hueco de una casilla y aterrizaje de tres (abierto por el sur)
+for (const [name, inclinacion] of [['salto-suave', 'suave'], ['salto-medio', 'media'], ['salto-fuerte', 'fuerte']]) {
+  const x = NEW[name];
+  add('suelo', x, 0);
+  add('rampa-salto', x, -1, { inclinacion });
+  add('suelo', x, -3, { abierto: ['S'] });
+  lane(x, -4, -6);
+}
+add('suelo', NEW.pasarela, 0);
+add('pasarela', NEW.pasarela, -1);
+add('pasarela', NEW.pasarela, -2);
+add('suelo', NEW.pasarela, -3);
+lane(NEW.peralte, 0, -1);
+add('curva-peraltada', NEW.peralte, -2); // entra por el sur y sale hacia el este
+add('suelo', NEW.peralte + 1, -2);
+add('suelo', NEW.peralte + 2, -2);
+// Caída de un nivel (del 2 al 1) y luego otra; y caída de dos niveles (del 2 al 0)
+add('suelo', NEW.caida, 0, { nivel: 2 });
+add('caida', NEW.caida, -1, { nivel: 2 });
+add('caida', NEW.caida, -2, { nivel: 1 });
+add('suelo', NEW.caida, -3);
+add('suelo', NEW['caida-2'], 0, { nivel: 2 });
+add('caida', NEW['caida-2'], -1, { nivel: 2 });
+add('suelo', NEW['caida-2'], -2);
+add('suelo', NEW['caida-2'], -3);
+add('suelo', NEW.joroba, 0);
+add('joroba', NEW.joroba, -1);
+add('joroba', NEW.joroba, -2, { altura: 0.25 });
+add('suelo', NEW.joroba, -3);
+add('suelo', NEW['medio-tubo'], 0);
+add('medio-tubo', NEW['medio-tubo'], -1);
+add('medio-tubo', NEW['medio-tubo'], -2, { sube: true });
+add('suelo', NEW['medio-tubo'], -3, { nivel: 1 });
+add('suelo', NEW['medio-tubo'], -4, { nivel: 1 });
+// Tubos que bajan hacia el norte: un tubo que "sube" girado 180° baja
+add('suelo', NEW.tubo, 0, { nivel: 2 });
+add('tubo', NEW.tubo, -1, { nivel: 1, rot: 180, sube: true });
+add('tubo', NEW.tubo, -2, { nivel: 0, rot: 180, sube: true });
+add('suelo', NEW.tubo, -3);
+add('suelo', NEW.tubo, -4);
+
 // Puntos del suelo (centro de una casilla, a ras de suelo)
 const cellPoint = (x, z, level = 0) => ({ x: x * TILE_SIZE, y: level * RAMP_RISE, z: z * TILE_SIZE });
 
@@ -145,6 +191,7 @@ export default {
       ascensor: cellPoint(OX, -9),
       alto: cellPoint(OX, -12, 2),
       ...Object.fromEntries(Object.entries(ACTIVE).map(([name, x]) => [name, cellPoint(x, 0)])),
+      ...Object.fromEntries(Object.entries(NEW).map(([name, x]) => [name, cellPoint(x, 0, ['caida', 'caida-2', 'tubo'].includes(name) ? 2 : 0)])),
     },
     // "Dejar caer": el suelo de cada material de la plataforma
     caidas: Object.fromEntries(PLATFORM.map(([material, x, z]) => [material, cellPoint(x, z, PLATFORM_LEVEL)])),

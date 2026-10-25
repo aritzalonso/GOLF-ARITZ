@@ -1,4 +1,7 @@
-// Pruebas de TODOS los hoyos: ¿se puede embocar de verdad? Uso: npm run test:holes
+// Pruebas de TODOS los hoyos: ¿se puede embocar de verdad? Uso:
+//   npm run test:holes                    → todo (tarda unos minutos)
+//   npm run test:holes -- hole01          → solo las pruebas A–G de ese hoyo (o de varios)
+//   npm run test:holes -- --solo-flujo    → solo la prueba D (el flujo real de la partida)
 //
 // Para cada hoyo de cada recorrido (y los sueltos de shared/holes/, como el laboratorio):
 //   A. Putts: desde 8 direcciones alrededor de la copa, a 0,5, 1 y 2 m, con 3 velocidades suaves,
@@ -7,9 +10,21 @@
 //   B. La copa es alcanzable: nada tapa el agujero ni se mete en él (terreno, paredes,
 //      obstáculos) y el sensor está en el fondo.
 //   C. Red de seguridad: una bola parada con el centro dentro del radio de la copa se emboca.
+//   E. Ruta de prueba (rutaPrueba del hoyo, y rutaAtajo si la hay): jugada desde la salida, cada
+//      golpe cuando la bola se para, tiene que embocar en par golpes o menos. Y también esperando
+//      0,3 s y 1 s con la bola parada antes de cada golpe (como en la partida de verdad, donde
+//      nunca se golpea en el mismo instante): una ruta que solo sale a la primera es de chiripa.
+//   F. Ventana de fuerza de cada salto de esas rutas ("62 %–78 % de fuerza"); AVISO si mide
+//      menos del 5 % o más del 40 %.
+//   G. Atajos: 400 golpes al azar desde la salida; AVISO si alguno emboca de un golpe sin ser un
+//      atajo declarado en el hoyo (atajos: [{ nombre, angulo: [a, b], fuerza: [f1, f2] }]).
+//   H. (laboratorio) Uniones limpias: la bola rueda a 3 y 4 m/s por los carriles de la joroba, la
+//      curva peraltada, la pasarela, el medio tubo y el tubo sin dar ni un bote.
 // Y además:
-//   D. El flujo real de la partida (servidor + cliente falso): en cada hoyo del recorrido, uno
-//      detrás de otro, se coloca la bola cerca de la copa y se emboca con un putt de verdad.
+//   D. El flujo real de la partida (servidor + cliente falso), en los hoyos del recorrido uno
+//      detrás de otro: si el hoyo tiene ruta de prueba, se juega entera (cada golpe al ver la bola
+//      parada en las instantáneas) y tiene que embocar en par o menos; si no, se coloca la bola
+//      cerca de la copa y se emboca con un putt de verdad.
 
 import { spawn } from 'node:child_process';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -21,6 +36,7 @@ import { HOLES, getHole } from '../shared/holes/index.js';
 import { COURSES } from '../shared/courses/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { BALL_RADIUS, CUP_RADIUS, CUP_DEPTH } from '../shared/constants.js';
+import { playShots, describeShot, jumpWindow, randomHoleInOnes, directionOf, aimShot, rollingBounces } from './holeRoutes.js';
 
 const DISTANCES = [0.5, 1, 2];
 const SPEED_FACTORS = [1.6, 2, 2.4]; // velocidad = factor × √distancia (m/s): de "llega justo" a "con alegría"
@@ -33,7 +49,12 @@ await RAPIER.init();
 
 // Hoyos a probar: los de los recorridos, en orden, y después los sueltos
 const courseHoles = [...new Set(Object.values(COURSES).flatMap((c) => c.hoyos))];
-const holeIds = [...courseHoles, ...Object.keys(HOLES).filter((id) => !courseHoles.includes(id))];
+const allHoleIds = [...courseHoles, ...Object.keys(HOLES).filter((id) => !courseHoles.includes(id))];
+const args = process.argv.slice(2);
+const onlyFlow = args.includes('--solo-flujo');
+const chosen = args.filter((a) => !a.startsWith('--'));
+const holeIds = chosen.length ? allHoleIds.filter((id) => chosen.includes(id)) : allHoleIds;
+const runFlow = onlyFlow || chosen.length === 0;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(condition, timeout = 8000) {
@@ -246,11 +267,85 @@ function testLipSafetyNet(holeId) {
   return { problems: holed ? [] : ['una bola parada con el centro dentro de la copa no se emboca'], info: holed ? 'embocada' : '' };
 }
 
+// --- E, F y G. Rutas de prueba, ventanas de los saltos y atajos ---
+
+const ROUTES = [
+  ['rutaPrueba', 'ruta de prueba'],
+  ['rutaAtajo', 'ruta del atajo'],
+];
+const ROUTE_WAITS = [0.3, 1]; // s de espera de más antes de cada golpe
+const WINDOW_MIN = 5;
+const WINDOW_MAX = 40;
+
+function testRoutes(holeId) {
+  const data = getHole(holeId);
+  const results = [];
+  for (const [field, label] of ROUTES) {
+    if (!data[field]) continue;
+    const played = playShots(data, data[field]);
+    const lines = played.shots.map((shot, i) => `${i + 1}. ${describeShot(shot)}`);
+    const problems = [];
+    if (played.status !== 'embocado') problems.push(`no emboca (${played.status}) con los ${data[field].length} golpes`);
+    else if (played.strokes > data.par) problems.push(`emboca en ${played.strokes} golpes, más que el par (${data.par})`);
+    for (const wait of ROUTE_WAITS) {
+      const again = playShots(data, data[field], { wait });
+      if (again.status === 'embocado' && again.strokes <= data.par) continue;
+      problems.push(`esperando ${wait} s antes de cada golpe no emboca en par: ${again.shots.map((shot, i) => `${i + 1}. ${describeShot(shot)}`).join(' · ')}`);
+    }
+    results.push({ label, lines, problems, info: played.status === 'embocado' ? `emboca en ${played.strokes} (par ${data.par})` : '' });
+  }
+  return results;
+}
+
+function testJumpWindows(holeId) {
+  const data = getHole(holeId);
+  const lines = [];
+  const warnings = [];
+  for (const [field] of ROUTES) {
+    const shots = data[field] ?? [];
+    shots.forEach((shot, index) => {
+      if (!shot.salto) return;
+      const w = jumpWindow(data, shots, index);
+      const name = shot.salto.nombre;
+      if (w.from === null) {
+        lines.push(`${name}: con la fuerza de la ruta (${w.center} %) no funciona`);
+        warnings.push(`${name}: la fuerza de la ruta (${w.center} %) no deja la bola en su zona`);
+        return;
+      }
+      lines.push(`${name}: ${w.from} %–${w.to} % de fuerza (${w.width} %; la ruta usa ${w.center} %)`);
+      if (w.width < WINDOW_MIN) warnings.push(`${name}: ventana demasiado estrecha (${w.width} % < ${WINDOW_MIN} %)`);
+      if (w.width > WINDOW_MAX) warnings.push(`${name}: ventana demasiado ancha (${w.width} % > ${WINDOW_MAX} %)`);
+    });
+  }
+  return { lines, warnings };
+}
+
+// --- H. Uniones limpias (laboratorio) ---
+
+const SMOOTH_LANES = ['joroba', 'peralte', 'pasarela', 'medio-tubo', 'tubo'];
+const SMOOTH_SPEEDS = [3, 4];
+
+function testSmoothJoins(holeId) {
+  const data = getHole(holeId);
+  const problems = [];
+  for (const lane of SMOOTH_LANES) {
+    const p = data.laboratorio.puntos[lane];
+    if (!p) continue;
+    for (const speed of SMOOTH_SPEEDS) {
+      // Desde 0,6 m antes del centro de la primera casilla del carril, hacia el norte
+      const bounces = rollingBounces(data, { x: p.x, y: p.y, z: p.z + 0.6 }, { x: 0, z: -1 }, speed);
+      if (bounces > 0) problems.push(`${lane} a ${speed} m/s: ${bounces} bote(s)`);
+    }
+  }
+  return { problems, info: problems.length ? '' : `${SMOOTH_LANES.join(', ')}: sin botes a ${SMOOTH_SPEEDS.join(' y ')} m/s` };
+}
+
 // --- D. Flujo real de la partida ---
 
 async function testRealFlow(goodShots) {
   const port = 3180;
-  const server = spawn(process.execPath, ['server/index.js', '--port', String(port), '--silencioso', '--escala-tiempo', '0.2'], {
+  // Escala 0,5: un hoyo de 3 min dura 90 s (tiempo de sobra para jugar la ruta entera)
+  const server = spawn(process.execPath, ['server/index.js', '--port', String(port), '--silencioso', '--escala-tiempo', '0.5'], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -261,7 +356,7 @@ async function testRealFlow(goodShots) {
   try {
     if (!(await waitFor(() => output.includes('Servidor listo'), 20000))) throw new Error(`el servidor no arranca:\n${output}`);
     const socket = io(`http://localhost:${port}`, { transports: ['websocket'], forceNew: true, reconnection: false });
-    const client = { game: null, events: [], players: [] };
+    const client = { game: null, events: [], players: [], ball: null, you: null };
     socket.on(S2C.GAME, (game) => (client.game = game));
     socket.on(S2C.WELCOME, (welcome) => {
       client.players = welcome.players;
@@ -269,7 +364,10 @@ async function testRealFlow(goodShots) {
     });
     socket.on(S2C.PLAYERS, (players) => (client.players = players));
     socket.on(S2C.EVENT, (event) => client.events.push(event));
+    socket.on(S2C.SNAPSHOT, (snapshot) => (client.ball = snapshot.bolas.find((b) => b.id === client.you)));
     const reply = await new Promise((resolve) => socket.emit(C2S.JOIN, { nombre: 'Prueba', color: 'rojo', llave: 'llave-test-holes' }, resolve));
+    client.you = reply.you;
+    const me = () => client.players.find((p) => p.id === reply.you);
     socket.emit(C2S.START);
     const holes = COURSES[client.game?.recorrido]?.hoyos ?? Object.values(COURSES)[0].hoyos;
     for (let index = 0; index < holes.length; index++) {
@@ -278,6 +376,34 @@ async function testRealFlow(goodShots) {
         break;
       }
       const holeId = client.game.holeId;
+      const data = getHole(holeId);
+      if (data.rutaPrueba) {
+        // Ruta de prueba entera: cada golpe cuando la bola está parada (y no reapareciendo)
+        client.events.length = 0;
+        for (const golpe of data.rutaPrueba) {
+          const ready = await waitFor(() => me()?.status !== 'jugando' || (client.ball?.parada && !client.ball.oculta && !me()?.respawning), 40000);
+          if (!ready || me()?.status !== 'jugando') break;
+          const before = me().strokes;
+          const [bx, by, bz] = client.ball.p;
+          const aimed = aimShot(golpe, { x: bx, y: by, z: bz }, buildCourse(data));
+          socket.emit(C2S.SHOT, { dir: directionOf(aimed.angulo), velocidad: aimed.velocidad });
+          await waitFor(() => (me()?.strokes ?? 0) > before, 3000);
+          await waitFor(() => !client.ball?.parada, 1500); // que empiece a moverse
+        }
+        const holed = await waitFor(() => me()?.status === 'embocado', 40000);
+        const strokes = me()?.strokes;
+        if (!holed) {
+          const seen = client.events.filter((e) => e.id === reply.you && e.type !== 'golpe').map((e) => e.type + (e.reason ? `:${e.reason}` : '')).join(', ');
+          problems.push(`hoyo ${index + 1} (${holeId}): la ruta de prueba no emboca en la partida (${me()?.status}, ${strokes} golpes; eventos: ${seen || 'ninguno'})`);
+        } else if (strokes > data.par) problems.push(`hoyo ${index + 1} (${holeId}): la ruta emboca en ${strokes}, más que el par ${data.par}`);
+        else done.push(`${holeId} (ruta en ${strokes})`);
+        if (!(await waitFor(() => client.game?.estado === 'resultados', 8000))) {
+          problems.push(`hoyo ${index + 1}: no se pasa a resultados`);
+          break;
+        }
+        socket.emit(C2S.NEXT);
+        continue;
+      }
       const shot = goodShots.get(holeId);
       if (!shot) {
         problems.push(`${holeId}: no hay ningún putt que entre en la prueba A`);
@@ -312,6 +438,11 @@ async function testRealFlow(goodShots) {
 
 let failures = 0;
 let total = 0;
+let warnings = 0;
+const warn = (text) => {
+  warnings++;
+  console.log(`  AVISO  ${text}`);
+};
 const report = (name, result) => {
   total++;
   const ok = result.problems.length === 0;
@@ -323,7 +454,7 @@ const report = (name, result) => {
 console.log(`\nPutts: ${DIRECTIONS} direcciones (empezando por el norte, en sentido horario) × ${DISTANCES.join(' / ')} m × velocidades ${SPEED_FACTORS.map((f) => `${f}·√d`).join(', ')} m/s`);
 console.log('E = embocada, . = no entra, F = fuera, – = salida no válida (fuera del suelo o camino tapado)');
 const goodShots = new Map();
-for (const holeId of holeIds) {
+for (const holeId of onlyFlow ? [] : holeIds) {
   const data = getHole(holeId);
   console.log(`\n${holeId} · ${data.nombre} (par ${data.par})`);
   const putts = testPutts(holeId);
@@ -332,9 +463,28 @@ for (const holeId of holeIds) {
   report('A. Putts alrededor de la copa', putts);
   report('B. La copa es alcanzable', testCupReachable(holeId));
   report('C. Red de seguridad (parada en el borde)', testLipSafetyNet(holeId));
+  const routes = testRoutes(holeId);
+  if (routes.length === 0) console.log('  ·      E. Sin ruta de prueba');
+  for (const route of routes) {
+    for (const line of route.lines) console.log(`         ${line}`);
+    report(`E. La ${route.label} emboca en par o menos`, route);
+  }
+  if (data.laboratorio) report('H. Uniones limpias (sin botes al rodar por las piezas nuevas)', testSmoothJoins(holeId));
+  const windows = testJumpWindows(holeId);
+  for (const line of windows.lines) console.log(`  ·      F. ${line}`);
+  for (const warning of windows.warnings) warn(warning);
+  const shortcuts = randomHoleInOnes(data);
+  if (shortcuts.length === 0) console.log('  ·      G. Atajos: ningún golpe al azar desde la salida emboca de un golpe (400 probados)');
+  for (const found of shortcuts.slice(0, 5)) warn(`G. Hoyo en uno no declarado como atajo: ${found.angulo}° con ${found.fuerza} % de fuerza`);
 }
-console.log('\nFlujo real de la partida');
-report('D. Embocar en cada hoyo del recorrido, uno detrás de otro', await testRealFlow(goodShots));
+if (runFlow) {
+  // Los hoyos sin ruta de prueba necesitan un putt que entre (de la prueba A)
+  for (const holeId of courseHoles) {
+    if (!goodShots.has(holeId) && !getHole(holeId).rutaPrueba) goodShots.set(holeId, testPutts(holeId).goodShot);
+  }
+  console.log('\nFlujo real de la partida');
+  report('D. Embocar en cada hoyo del recorrido, uno detrás de otro', await testRealFlow(goodShots));
+}
 
-console.log(`\n${total - failures} de ${total} pruebas OK\n`);
+console.log(`\n${total - failures} de ${total} pruebas OK${warnings ? ` · ${warnings} aviso(s)` : ''}\n`);
 process.exit(failures ? 1 : 0);

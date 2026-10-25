@@ -382,11 +382,20 @@ function touchingTags(ctx, ball) {
 // desde la superficie hacia la bola. Hay un contacto por cada triángulo.
 // pushed: Rapier ha frenado de verdad la bola contra esa superficie en este paso (si no, es un
 // contacto "predictivo" de algo que aún no toca o que ya ha dejado de tocar)
+// Aristas internas: en las mallas soldadas (suelo, copa, tubo), Rapier da también contactos con
+// los triángulos VECINOS al que pisa la bola, con la normal inclinada hacia su arista. Rapier ya
+// los corrige para su cálculo (FIX_INTERNAL_EDGES), pero manifold.normal() los da sin corregir, y
+// el rebote de aquí los tomaba por choques y lanzaba la bola hacia arriba y de lado (se veía al
+// cruzar triángulos estrechos, prompt 12). Por eso, si la bola toca la CARA de un triángulo de
+// una malla, los contactos de arista de esa misma malla se descartan. En un borde de verdad (el
+// labio de una rampa) no hay contacto de cara, así que ese contacto sí se queda.
+const FACE_CONTACT = 0.995; // coseno: la normal del contacto es la de la cara del triángulo
 function solverContacts(ctx, ball) {
   const { world, courseColliders } = ctx;
   const center = ball.body.translation();
   const velocity = ball.body.linvel(); // antes de aplicar ningún rebote
   const contacts = [];
+  const meshesWithFaceContact = new Set();
   world.contactPairsWith(ball.collider, (other) => {
     const tag = courseColliders.tagByHandle.get(other.handle);
     if (!tag) return;
@@ -399,10 +408,18 @@ function solverContacts(ctx, ball) {
       const normal = { x: n.x * sign, y: n.y * sign, z: n.z * sign };
       const point = { x: center.x - normal.x * BALL_RADIUS, z: center.z - normal.z * BALL_RADIUS };
       const pushed = dot(velocity, normal) - dot(ball.velocityBefore, normal) >= MIN_SOLVER_PUSH;
-      contacts.push({ handle: other.handle, tag, material: materialOf(ctx, other.handle, point), normal, pushed });
+      // ¿Contacto con la cara del triángulo (o con su arista)? Solo en las mallas soldadas
+      const faces = courseColliders.faceNormalsByHandle.get(other.handle);
+      let face = null;
+      if (faces) {
+        const k = (flipped ? manifold.subshape1() : manifold.subshape2()) * 3;
+        face = normal.x * faces[k] + normal.y * faces[k + 1] + normal.z * faces[k + 2] >= FACE_CONTACT;
+        if (face) meshesWithFaceContact.add(other.handle);
+      }
+      contacts.push({ handle: other.handle, tag, material: materialOf(ctx, other.handle, point), normal, pushed, face });
     });
   });
-  return contacts;
+  return contacts.filter((c) => c.face !== false || !meshesWithFaceContact.has(c.handle));
 }
 
 // Rebote al estilo PhysX contra una superficie:

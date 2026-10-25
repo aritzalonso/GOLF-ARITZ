@@ -199,3 +199,134 @@ export function cleanForMerge(geometry, keepNormals = true) {
   clean.clearGroups();
   return clean;
 }
+
+// --- Para las piezas del prompt 12 ---
+
+// Prisma de 4 esquinas cualesquiera en planta (un cuadrilátero convexo, en orden), con suelo y
+// techo que pueden ser un número o una función (x, z) => y. Como block(), pero sin tener que ser
+// un rectángulo alineado: sirve para paredes curvas hechas a trozos.
+// skipSides: índices de las caras laterales que no hacen falta (la cara i va de la esquina i a la
+// i + 1): entre dos trozos seguidos de una pared, la cara que comparten queda tapada.
+export function quadPrism(corners, { bottom, top, withTop = true, withBottom = true, skipSides = [] }) {
+  const heightAt = (h, p) => (typeof h === 'function' ? h(p.x, p.z) : h);
+  const lower = corners.map((p) => new THREE.Vector3(p.x, heightAt(bottom, p), p.z));
+  const upper = corners.map((p) => new THREE.Vector3(p.x, heightAt(top, p), p.z));
+  const out = [];
+  if (withTop) pushQuad(out, upper[0], upper[1], upper[2], upper[3], UP);
+  if (withBottom) pushQuad(out, lower[0], lower[1], lower[2], lower[3], DOWN);
+  const centerX = corners.reduce((sum, p) => sum + p.x, 0) / 4;
+  const centerZ = corners.reduce((sum, p) => sum + p.z, 0) / 4;
+  for (let i = 0; i < 4; i++) {
+    if (skipSides.includes(i)) continue;
+    const j = (i + 1) % 4;
+    const outward = new THREE.Vector3((corners[i].x + corners[j].x) / 2 - centerX, 0, (corners[i].z + corners[j].z) / 2 - centerZ);
+    pushQuad(out, lower[i], lower[j], upper[j], upper[i], outward);
+  }
+  return geometryFromPositions(out);
+}
+
+// Panel vertical en el plano z = z0: contorno y agujeros en puntos { x, y }. facingZ (+1 o −1)
+// dice hacia dónde mira su cara visible (+1 = sur, −1 = norte)
+export function verticalPanel(contour, holes, z0, facingZ) {
+  const toXZ = (p) => ({ x: p.x, z: p.y });
+  // polygon() trabaja en planta: (x, z) → luego se levanta con un giro de −90° en X, que lleva
+  // (x, 0, z) a (x, z, 0). La cara que miraba hacia arriba pasa a mirar hacia −z
+  const panel = polygon(contour.map(toXZ), holes.map((h) => h.map(toXZ)), 0, facingZ < 0 ? UP : DOWN);
+  panel.rotateX(-Math.PI / 2);
+  panel.translate(0, 0, z0);
+  return panel;
+}
+
+// Uniones en T: el suelo de todas las piezas se suelda en una sola malla, pero si un vértice de
+// una pieza cae EN MITAD del borde de un triángulo de otra (una pasarela más estrecha que el suelo
+// de al lado, una curva con el borde partido en trozos…), ese borde no se comparte y la física ve
+// una arista suelta (saltitos de "arista fantasma"). Esto parte cada triángulo que tenga vértices
+// ajenos en mitad de sus bordes: así todos los bordes quedan compartidos.
+// geometry: con índice (después de mergeVertices). Devuelve una geometría nueva con índice.
+export function splitTJunctions(geometry, tolerance = 1e-4) {
+  const position = geometry.attributes.position;
+  const index = geometry.index.array;
+  const positions = Array.from(position.array);
+  const vertexCount = position.count;
+  const point = (i) => ({ x: positions[i * 3], y: positions[i * 3 + 1], z: positions[i * 3 + 2] });
+
+  // Rejilla espacial de vértices para buscar rápido los que caen cerca de un borde
+  const CELL = 0.25;
+  const grid = new Map();
+  const cellOf = (v) => `${Math.floor(v / CELL)}`;
+  for (let i = 0; i < vertexCount; i++) {
+    const p = point(i);
+    const key = `${cellOf(p.x)},${cellOf(p.y)},${cellOf(p.z)}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key).push(i);
+  }
+  // Vértices que están en mitad del segmento a-b, ordenados de a hacia b
+  function verticesInside(a, b) {
+    const pa = point(a);
+    const pb = point(b);
+    const d = { x: pb.x - pa.x, y: pb.y - pa.y, z: pb.z - pa.z };
+    const lengthSq = d.x * d.x + d.y * d.y + d.z * d.z;
+    if (lengthSq < tolerance * tolerance) return [];
+    const found = [];
+    const range = (u, v) => [Math.floor(Math.min(u, v) / CELL) - 1, Math.floor(Math.max(u, v) / CELL) + 1];
+    const [x0, x1] = range(pa.x, pb.x);
+    const [y0, y1] = range(pa.y, pb.y);
+    const [z0, z1] = range(pa.z, pb.z);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cy = y0; cy <= y1; cy++) {
+        for (let cz = z0; cz <= z1; cz++) {
+          for (const i of grid.get(`${cx},${cy},${cz}`) ?? []) {
+            if (i === a || i === b) continue;
+            const p = point(i);
+            const t = ((p.x - pa.x) * d.x + (p.y - pa.y) * d.y + (p.z - pa.z) * d.z) / lengthSq;
+            if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+            const dx = pa.x + d.x * t - p.x;
+            const dy = pa.y + d.y * t - p.y;
+            const dz = pa.z + d.z * t - p.z;
+            if (dx * dx + dy * dy + dz * dz < tolerance * tolerance) found.push({ i, t });
+          }
+        }
+      }
+    }
+    return found.sort((u, v) => u.t - v.t).map((f) => f.i);
+  }
+
+  const out = [];
+  for (let k = 0; k < index.length; k += 3) {
+    const corners = [index[k], index[k + 1], index[k + 2]];
+    const ring = [];
+    const splitEdges = [];
+    for (let e = 0; e < 3; e++) {
+      const a = corners[e];
+      const b = corners[(e + 1) % 3];
+      const inside = verticesInside(a, b);
+      ring.push(a, ...inside);
+      if (inside.length) splitEdges.push({ e, inside });
+    }
+    if (splitEdges.length === 0) {
+      out.push(...corners);
+      continue;
+    }
+    if (splitEdges.length === 1) {
+      // Solo un borde partido (lo normal): abanico desde la esquina de enfrente, sin vértices
+      // nuevos. Un vértice nuevo en mitad del suelo hacía tropezar a la bola (prompt 12)
+      const { e, inside } = splitEdges[0];
+      const a = corners[e];
+      const b = corners[(e + 1) % 3];
+      const opposite = corners[(e + 2) % 3];
+      const chain = [a, ...inside, b];
+      for (let r = 0; r < chain.length - 1; r++) out.push(opposite, chain[r], chain[r + 1]);
+      continue;
+    }
+    // Varios bordes partidos: abanico desde el centro del triángulo (un vértice nuevo)
+    const c = corners.map(point);
+    positions.push((c[0].x + c[1].x + c[2].x) / 3, (c[0].y + c[1].y + c[2].y) / 3, (c[0].z + c[1].z + c[2].z) / 3);
+    const center = positions.length / 3 - 1;
+    for (let r = 0; r < ring.length; r++) out.push(center, ring[r], ring[(r + 1) % ring.length]);
+  }
+
+  const result = new THREE.BufferGeometry();
+  result.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  result.setIndex(out);
+  return result;
+}

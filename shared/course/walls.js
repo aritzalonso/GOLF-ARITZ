@@ -9,6 +9,8 @@
 //
 // Lados abiertos (piece.open, por ejemplo el final de una rampa de salto): no llevan pared, solo
 // un faldón visual pegado por dentro al borde para que el zócalo no se vea hueco.
+// Lados de caída (borde { drop: true }, pieza 'caida'): conectan con un vecino MÁS BAJO, sin pared
+// y sin aviso, por los dos lados; el de arriba lleva el mismo faldón que un lado abierto.
 
 import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS, WATER_DROP } from '../constants.js';
 import { block, cylinderBetween, sphereAt } from './geometry.js';
@@ -90,12 +92,25 @@ function findWalls(grid, pieces, warn) {
 
       const { dx, dz } = SIDE_DIRS[side];
       const neighbor = grid.get(cellKey(piece.x + dx, piece.z + dz));
+      const y = (piece.level + edge.height) * RAMP_RISE;
       if (neighbor) {
         const back = pieceSide(neighbor, oppositeSide(side));
-        if (back && neighbor.level + back.height === piece.level + edge.height) continue; // conectan
+        const here = piece.level + edge.height;
+        const there = back ? neighbor.level + back.height : null;
+        if (back && there === here) continue; // conectan
+        // Caída: esta pieza baja a la de al lado (faldón), o la de al lado baja a esta (nada)
+        if (back && edge.drop && there < here) {
+          openEdges.push({ piece, side, y });
+          continue;
+        }
+        if (back && back.drop && there > here) continue;
       }
-      const y = (piece.level + edge.height) * RAMP_RISE;
       if (piece.open.has(SIDE_NAMES[side])) {
+        openEdges.push({ piece, side, y });
+        continue;
+      }
+      if (edge.drop) {
+        warn(`${describePiece(piece)}: su lado de caída ${SIDE_NAMES[side]} no tiene debajo una pieza más baja; se deja abierto`);
         openEdges.push({ piece, side, y });
         continue;
       }

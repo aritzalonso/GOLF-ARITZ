@@ -5,7 +5,8 @@
 //
 // - cargando: el hoyo se prepara (session.start) y cada cliente avisa 'listo' cuando lo ha
 //   construido. Se espera a todos los conectados (como mucho READY_WAIT) y luego viene la
-//   presentación (INTRO: tarjeta y vuelo de cámara en el cliente).
+//   presentación (tarjeta y vuelo de cámara en el cliente; dura introDurationMs del hoyo: más en
+//   los hoyos largos, ver shared/holes/intro.js).
 // - jugando: hasta que todos los conectados acaban (embocado / máximo) o se agota el tiempo; a
 //   quien sigue jugando se le apuntan los golpes máximos + 2 (estado 'tiempo').
 // - resultados: el marcador unos segundos (el anfitrión puede pasar ya al siguiente).
@@ -20,9 +21,9 @@
 import { performance } from 'node:perf_hooks';
 import { getCourse } from '../shared/courses/index.js';
 import { getHole } from '../shared/holes/index.js';
+import { introDurationMs } from '../shared/holes/intro.js';
 
 const READY_WAIT_MS = 10000; // espera máxima a que todos construyan el hoyo
-const INTRO_MS = 3000; // presentación del hoyo (vuelo de cámara)
 const RESULTS_MS = 6000; // marcador entre hoyos
 const EMPTY_MS = 5000; // sin nadie conectado tanto tiempo → la partida vuelve a la sala
 const TICK_MS = 50;
@@ -86,7 +87,7 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
   }
 
   function beginIntro() {
-    introEnd = now() + ms(INTRO_MS);
+    introEnd = now() + ms(introDurationMs(getHole(course.hoyos[index])));
     broadcast();
   }
 

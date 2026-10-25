@@ -138,6 +138,12 @@ export function createDebugCamera(camera, domElement) {
     deactivate() {
       controls.enabled = false;
     },
+    // Coloca la cámara en position mirando a target (puntos { x, y, z }), para hacer capturas
+    place(position, target) {
+      camera.position.set(position.x, position.y, position.z);
+      controls.target.set(target.x, target.y, target.z);
+      controls.update();
+    },
     update() {
       if (controls.enabled) controls.update();
     },

@@ -5,8 +5,12 @@
 //     { height: 0 | 1 } → el borde conecta, a esa altura relativa (en niveles).
 //                         El constructor pone pared automática si no hay vecino que conecte.
 //     null              → no conecta: la propia pieza dibuja su pared por ese lado.
+//   sides también puede ser una función (datos de la pieza) => [N, E, S, O], por ejemplo para las
+//   piezas que suben un nivel solo si llevan sube: true.
 // - build(ctx): crea la geometría en coordenadas locales (centro en el origen, suelo a y = 0)
-//   y la devuelve agrupada por tag. ctx.bottom es la altura local del fondo del zócalo.
+//   y la devuelve agrupada por tag. ctx.bottom es la altura local del fondo del zócalo;
+//   ctx.params, los datos de la pieza tal cual (inclinacion, ancho…); ctx.neighbor(ladoLocal), la
+//   pieza vecina por ese lado (o null).
 //   Opcionalmente devuelve spawn (punto de inicio) y hole (centro del agujero).
 
 import * as THREE from 'three';
@@ -24,7 +28,6 @@ import {
 } from '../constants.js';
 import {
   UP,
-  DOWN,
   pushQuad,
   geometryFromPositions,
   block,
@@ -37,25 +40,14 @@ import {
   sphereAt,
 } from './geometry.js';
 import { CAP_RADIUS } from './walls.js';
+import { HALF, FLAT, HIGH, SQUARE, bottomPlate } from './pieceKit.js';
+// Piezas del prompt 12, en sus propios archivos
+import { JUMP_PIECES } from './jumpPieces.js';
+import { BANKED_PIECES } from './bankedPieces.js';
+import { TUBE_PIECES } from './tubePieces.js';
 
-const HALF = TILE_SIZE / 2;
 const CUP_SEGMENTS = 32; // lados del agujero y de la copa
 const ARC_SEGMENTS = 24; // trozos del arco de la curva
-
-const FLAT = { height: 0 };
-const HIGH = { height: 1 };
-
-const SQUARE = [
-  { x: -HALF, z: -HALF },
-  { x: HALF, z: -HALF },
-  { x: HALF, z: HALF },
-  { x: -HALF, z: HALF },
-];
-
-// Placa que cierra el zócalo por debajo
-function bottomPlate(contour, ctx) {
-  return polygon(contour, [], ctx.bottom, DOWN);
-}
 
 const suelo = {
   sides: [FLAT, FLAT, FLAT, FLAT],
@@ -209,4 +201,4 @@ const agua = {
   },
 };
 
-export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva, agua };
+export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva, agua, ...JUMP_PIECES, ...BANKED_PIECES, ...TUBE_PIECES };

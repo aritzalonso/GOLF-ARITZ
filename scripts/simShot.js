@@ -1,4 +1,4 @@
-// Simula un golpe en hole01 en Node (sin navegador) y comprueba que la física es determinista.
+// Simula un golpe en el hoyo de pruebas (shared/holes/prueba.js) en Node (sin navegador) y comprueba que la física es determinista.
 // Uso: npm run sim                       → golpe por defecto (0°, 6 m/s)
 //      npm run sim -- 90 4               → ángulo 90° (este) y 4 m/s
 //      npm run sim -- 0 6 --traza        → además muestra la posición cada medio segundo
@@ -7,7 +7,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';
-import hole01 from '../shared/holes/hole01.js';
+import hole01 from '../shared/holes/prueba.js';
 
 const args = process.argv.slice(2);
 const showTrace = args.includes('--traza');

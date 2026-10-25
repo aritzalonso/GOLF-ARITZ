@@ -95,6 +95,8 @@ export const SURFACES = {
   goma: { friction: 0.9, restitution: 0.85, rolling: 1.2 },
   arena: { friction: 0.9, restitution: 0.0, rolling: 5.0 },
   copa: { friction: 0.5, restitution: 0.1, rolling: 1.0 },
+  // Interno: el plástico liso de los tubos (pieza 'tubo')
+  tubo: { friction: 0.3, restitution: 0.25, rolling: 0.6 },
   // Interno: en el agua la bola no rueda (rebota o se hunde, lo deciden los SKIM_*). Sin
   // rodadura, porque entre rebote y rebote va tan bajita que el rayo la ve "apoyada"
   agua: { friction: 0, restitution: 0, rolling: 0 },

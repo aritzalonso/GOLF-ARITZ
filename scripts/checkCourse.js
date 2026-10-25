@@ -1,5 +1,5 @@
 // Construye un hoyo en Node (sin navegador) y muestra un resumen en la consola.
-// Uso: npm run check:course                      → comprueba hole01
+// Uso: npm run check:course                      → comprueba el hoyo de pruebas (prueba.js)
 //      npm run check:course -- ruta/al/hoyo.js   → comprueba otro archivo de hoyo
 
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { buildCourse } from '../shared/course/buildCourse.js';
 
-const file = process.argv[2] ?? 'shared/holes/hole01.js';
+const file = process.argv[2] ?? 'shared/holes/prueba.js';
 const { default: holeData } = await import(pathToFileURL(path.resolve(file)).href);
 
 const course = buildCourse(holeData);

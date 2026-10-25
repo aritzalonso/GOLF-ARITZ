@@ -23,7 +23,7 @@ import { PHYSICS_STEP } from '../shared/constants.js';
 const PORT = 3199;
 const RECONNECT_MS = 300; // tiempo de reconexión corto para la prueba 5
 const SHOT_DIRECTION = { x: 0, z: -1 }; // hacia el norte
-const SHOT_SPEED = 6;
+const SHOT_SPEED = 6.5; // en el hole01: salta el primer hueco y se para en la explanada (prompt 12)
 const TOLERANCE = 0.0015; // la instantánea redondea a milímetros
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

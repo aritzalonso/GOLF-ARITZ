@@ -16,6 +16,8 @@ export default {
     baseStone: 0xa59c8e,
     cup: 0x262626,
     ring: 0xffffff, // aro blanco alrededor del agujero
+    tube: 0xbfe8ff, // tubos transparentes (prompt 12)
+    tubeRing: 0xff8c42, // aros de los tubos
     flagPole: [0xe63946, 0xffffff], // rayas del mástil
     flagCloth: 0xffd23f,
     flagNumber: 0x3a2412,

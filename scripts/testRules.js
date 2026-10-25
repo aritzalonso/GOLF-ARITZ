@@ -7,7 +7,7 @@ import { createPhysics } from '../shared/physics/createPhysics.js';
 import { createHoleRules } from '../shared/rules/holeRules.js';
 import { scoreTerm } from '../shared/rules/scoreTerms.js';
 import { REAPPEAR_DELAY } from '../shared/constants.js';
-import hole01 from '../shared/holes/hole01.js';
+import hole01 from '../shared/holes/prueba.js';
 
 await RAPIER.init();
 const course = buildCourse(hole01);

@@ -12,7 +12,8 @@ import * as THREE from 'three';
 import { TILE_SIZE, RAMP_RISE, WALL_THICKNESS, CUP_DEPTH } from '../constants.js';
 import { hashString, createNoise2D, fractalNoise, smoothstep } from './random.js';
 
-const CELL = 1.6; // tamaño de las casillas de la malla del terreno (m)
+const CELL = 1.6; // tamaño mínimo de las casillas de la malla del terreno (m)
+const MAX_CELLS = 1500; // en islas grandes las casillas crecen: como mucho ~3.000 triángulos
 const FLAT_DISTANCE = 3; // hasta esta distancia al recorrido, el terreno es llano
 const HILLS_FULL_DISTANCE = 12; // a partir de aquí las colinas tienen toda su altura
 const HILL_HEIGHT = 2.6;
@@ -77,8 +78,9 @@ export function buildTerrain({ holeId, pieces, minLevel }) {
   // Malla: cuadrícula con los vértices algo desordenados (aspecto low-poly)
   const sizeX = radii.x * GRID_EXTENT;
   const sizeZ = radii.z * GRID_EXTENT;
-  const columns = Math.ceil((2 * sizeX) / CELL);
-  const rows = Math.ceil((2 * sizeZ) / CELL);
+  const cell = Math.max(CELL, Math.sqrt((4 * sizeX * sizeZ) / MAX_CELLS));
+  const columns = Math.ceil((2 * sizeX) / cell);
+  const rows = Math.ceil((2 * sizeZ) / cell);
   const positions = [];
   for (let row = 0; row <= rows; row++) {
     for (let column = 0; column <= columns; column++) {
@@ -86,8 +88,8 @@ export function buildTerrain({ holeId, pieces, minLevel }) {
       let z = center.z - sizeZ + (row * 2 * sizeZ) / rows;
       // Los bordes de la malla no se mueven, para que quede rectangular
       if (row > 0 && row < rows && column > 0 && column < columns) {
-        x += (jitterNoise(column * 0.71, row * 0.71) - 0.5) * 2 * JITTER * CELL;
-        z += (jitterNoise(column * 0.71 + 37, row * 0.71 + 11) - 0.5) * 2 * JITTER * CELL;
+        x += (jitterNoise(column * 0.71, row * 0.71) - 0.5) * 2 * JITTER * cell;
+        z += (jitterNoise(column * 0.71 + 37, row * 0.71 + 11) - 0.5) * 2 * JITTER * cell;
       }
       positions.push(x, heightAt(x, z), z);
     }

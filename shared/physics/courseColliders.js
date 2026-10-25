@@ -8,6 +8,9 @@ export function createCourseColliders(RAPIER, world, course, params) {
   const surfaces = []; // [{ collider, tag, material }]
   const tagByHandle = new Map(); // para saber qué superficie toca la bola
   const materialByHandle = new Map(); // y de qué material es (null en el suelo: course.materialAt)
+  // Normales de cara de cada triángulo de las mallas "de una cara" (suelo, copa, tubo): ball.js
+  // las usa para distinguir un contacto con la cara de un triángulo de uno con su arista
+  const faceNormalsByHandle = new Map();
 
   for (const { tag, material: rawMaterial, geometry } of course.parts) {
     if (!PHYSICAL_TAGS.includes(tag)) continue;
@@ -26,8 +29,10 @@ export function createCourseColliders(RAPIER, world, course, params) {
     //   importante: la bola se hunde unos milímetros en el suelo al rodar y, sin él, chocaba por
     //   detrás con el canto superior de la copa al pasar por encima del agujero, como si fuera un
     //   escalón, y salía volando.
-    const oneSided = tag === 'suelo' || tag === 'copa';
+    // El tubo, igual: es una malla soldada y la bola va SIEMPRE por dentro (caras hacia dentro)
+    const oneSided = tag === 'suelo' || tag === 'copa' || tag === 'tubo';
     const collider = createTrimesh(RAPIER, world, vertices, indices, oneSided, tag);
+    if (oneSided) faceNormalsByHandle.set(collider.handle, faceNormals(vertices, indices));
     applySurfaceMaterial(RAPIER, collider, material, params);
     surfaces.push({ collider, tag, material });
     tagByHandle.set(collider.handle, tag);
@@ -46,7 +51,23 @@ export function createCourseColliders(RAPIER, world, course, params) {
     );
   }
 
-  return { surfaces, tagByHandle, materialByHandle, holeSensor };
+  return { surfaces, tagByHandle, materialByHandle, faceNormalsByHandle, holeSensor };
+}
+
+// Normal (unitaria) de cada triángulo, según el orden de sus vértices: [x, y, z, x, y, z…]
+function faceNormals(vertices, indices) {
+  const normals = new Float32Array(indices.length);
+  for (let k = 0; k < indices.length; k += 3) {
+    const [a, b, c] = [indices[k] * 3, indices[k + 1] * 3, indices[k + 2] * 3];
+    const ux = vertices[b] - vertices[a], uy = vertices[b + 1] - vertices[a + 1], uz = vertices[b + 2] - vertices[a + 2];
+    const vx = vertices[c] - vertices[a], vy = vertices[c + 1] - vertices[a + 1], vz = vertices[c + 2] - vertices[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    normals[k] = nx / length;
+    normals[k + 1] = ny / length;
+    normals[k + 2] = nz / length;
+  }
+  return normals;
 }
 
 function createTrimesh(RAPIER, world, vertices, indices, fixInternalEdges, tag) {

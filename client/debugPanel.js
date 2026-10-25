@@ -201,7 +201,7 @@ function createLabFolder(gui, { network, onLoadHole }) {
   const goTo = () => labData && network.send(C2S.DEBUG_PLACE, above(labData.puntos[choice.spot], 0));
   const drop = (height) => labData && network.send(C2S.DEBUG_DROP, above(labData.caidas[choice.surface], height));
   const labOnly = [
-    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma', 'obstaculos', 'ascensor', 'alto', 'acelerador', 'seta', 'trampolin', 'cinta', 'ventilador', 'teletransporte', 'canon', 'agua']).name('Zona'),
+    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma', 'obstaculos', 'ascensor', 'alto', 'acelerador', 'seta', 'trampolin', 'cinta', 'ventilador', 'teletransporte', 'canon', 'agua', 'salto-suave', 'salto-medio', 'salto-fuerte', 'pasarela', 'peralte', 'caida', 'caida-2', 'joroba', 'medio-tubo', 'tubo']).name('Zona'),
     folder.add({ goTo }, 'goTo').name('Ir a la zona'),
     folder.add(choice, 'surface', ['cesped', 'piedra', 'hielo', 'nieve', 'goma', 'arena']).name('Caer sobre'),
     folder.add({ drop1: () => drop(1) }, 'drop1').name('Dejar caer desde 1 m'),

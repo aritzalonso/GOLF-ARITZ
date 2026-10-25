@@ -46,6 +46,20 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
       material: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
       prepare: (g) => paintTerrain(g, course.terrain, theme),
     },
+    // Tubos (prompt 12): plástico transparente por las dos caras, para ver la bola dentro. No
+    // escribe en el búfer de profundidad, así no tapa lo que hay detrás
+    tubo: {
+      material: new THREE.MeshStandardMaterial({
+        color: c.tube,
+        roughness: 0.15,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    },
+    aros: { material: new THREE.MeshStandardMaterial({ color: c.tubeRing, roughness: 0.5 }), castShadow: true },
     // Preparados para piezas futuras
     agua: { material: sunDirection ? createPoolWaterMaterial(theme, sunDirection) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) },
     'zona-fuera': { material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) },

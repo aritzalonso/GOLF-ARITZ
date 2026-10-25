@@ -384,6 +384,11 @@ if (import.meta.env.DEV) {
     saltarHoyo: () => network.send(C2S.DEBUG_SKIP_HOLE), // termina el hoyo ya
     tiempo: (segundos) => network.send(C2S.DEBUG_SET_TIME, { segundos }), // tiempo que le queda al hoyo
     terminarPartida: () => network.send(C2S.DEBUG_END_GAME), // directo a la clasificación final
+    // Cámara de depuración en un sitio fijo, para hacer capturas: golf.vista({ x, y, z }, { x, y, z })
+    vista(position, target) {
+      if (!debugCamera.active) toggleDebugCamera();
+      debugCamera.place(position, target);
+    },
     net: network,
     camera,
     debugCamera,
@@ -494,7 +499,7 @@ function updateGame(delta) {
   world.putter.update(delta);
   const myPosition = world.ballsView.getPosition(me.id);
   if (debugCamera.active) debugCamera.update();
-  else if (introProgress !== null) applyIntroCamera(camera, world.course, introProgress);
+  else if (introProgress !== null) applyIntroCamera(camera, world.course, world.holeData, introProgress);
   else if (estado === 'resultados' || (watching.active && !watching.targetId)) {
     lobbyTime += delta;
     orbitCamera(camera, world.course.bounds, lobbyTime); // vista general del hoyo

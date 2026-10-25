@@ -38,8 +38,8 @@ import {
 import { PIECE_TYPES } from './pieces.js';
 import { buildWalls, buildWaterRims } from './walls.js';
 import { buildTerrain } from './terrain.js';
-import { cleanForMerge } from './geometry.js';
-import { VALID_ROTATIONS, SIDE_NAMES, cellKey, cellCenter, describePiece } from './grid.js';
+import { cleanForMerge, splitTJunctions } from './geometry.js';
+import { VALID_ROTATIONS, SIDE_NAMES, SIDE_DIRS, cellKey, cellCenter, describePiece, localToWorldSide } from './grid.js';
 import { buildObstacles } from '../obstacles/buildObstacles.js';
 
 const MIN_TERRAIN_GAP_BELOW_CUP = 0.05; // más que el rayo de suelo de la bola sobre su radio
@@ -55,6 +55,8 @@ export const TAGS = [
   'marcador',
   'agua',
   'zona-fuera',
+  'tubo', // tubos cerrados (con física; se dibujan semitransparentes)
+  'aros', // aros de los tubos (solo se ven)
 ];
 
 export function buildCourse(holeData) {
@@ -89,7 +91,13 @@ export function buildCourse(holeData) {
       .makeRotationY(THREE.MathUtils.degToRad(-piece.rot))
       .setPosition(origin.x, origin.y, origin.z);
 
-    const result = piece.type.build({ bottom: bottomY - origin.y });
+    // La pieza vecina por un lado LOCAL de esta pieza (o null): el tubo la mira para saber si
+    // necesita "boca"
+    const neighbor = (localSide) => {
+      const { dx, dz } = SIDE_DIRS[localToWorldSide(localSide, piece.rot)];
+      return grid.get(cellKey(piece.x + dx, piece.z + dz)) ?? null;
+    };
+    const result = piece.type.build({ bottom: bottomY - origin.y, params: piece.params, neighbor });
     for (const [tag, geometries] of Object.entries(result.parts)) {
       for (const geometry of geometries) {
         geometry.applyMatrix4(matrix);
@@ -125,7 +133,7 @@ export function buildCourse(holeData) {
       continue;
     }
     if (byTag[tag].length === 0) continue;
-    parts.push({ tag, geometry: tag === 'suelo' ? mergeFloor(byTag[tag]) : merge(byTag[tag]) });
+    parts.push({ tag, geometry: tag === 'suelo' || tag === 'tubo' ? mergeFloor(byTag[tag]) : merge(byTag[tag]) });
   }
 
   // Material del suelo en un punto: el de la pieza que ocupa esa casilla
@@ -188,7 +196,7 @@ function indexPieces(rawPieces, warn) {
   // Un material desconocido (por ejemplo una falta de ortografía) se cambia por el de por defecto
   const checkMaterial = (name, fallback) => {
     if (name === undefined) return fallback;
-    if (SURFACES[name] && name !== 'copa' && name !== 'agua') return name;
+    if (SURFACES[name] && !['copa', 'agua', 'tubo'].includes(name)) return name;
     warn(`material "${name}" desconocido; se usa "${fallback}"`);
     return fallback;
   };
@@ -204,6 +212,7 @@ function indexPieces(rawPieces, warn) {
       material: checkMaterial(raw.material, DEFAULT_FLOOR_MATERIAL),
       wallMaterial: checkMaterial(raw.materialPared, DEFAULT_WALL_MATERIAL),
       open: new Set(), // lados del mundo ('N', 'E', 'S', 'O') que no llevan pared automática
+      params: raw, // los datos tal cual: cada tipo lee los suyos (inclinacion, ancho, sube…)
     };
     for (const side of raw.abierto ?? []) {
       if (SIDE_NAMES.includes(side)) piece.open.add(side);
@@ -213,6 +222,8 @@ function indexPieces(rawPieces, warn) {
       warn(`${describePiece(piece)}: tipo de pieza desconocido, se ignora`);
       continue;
     }
+    // Lados de la pieza: fijos, o calculados con sus parámetros (por ejemplo, si sube un nivel)
+    piece.sides = typeof piece.type.sides === 'function' ? piece.type.sides(raw) : piece.type.sides;
     if (!VALID_ROTATIONS.includes(piece.rot)) {
       warn(`${describePiece(piece)}: rot ${piece.rot} no válida (usa 0, 90, 180 o 270), se ignora`);
       continue;
@@ -228,12 +239,13 @@ function indexPieces(rawPieces, warn) {
   return { grid, pieces };
 }
 
-// El suelo se fusiona solo con posiciones (sin normales) para que mergeVertices pueda unir
-// los vértices repetidos entre piezas, también donde la rampa se junta con un suelo plano.
-// Así la física tendrá una única malla sin costuras.
+// El suelo (y los tubos) se fusionan solo con posiciones (sin normales) para que mergeVertices
+// pueda unir los vértices repetidos entre piezas, también donde la rampa se junta con un suelo
+// plano. Después se reparan las uniones en T (ver splitTJunctions en geometry.js). Así la física
+// tiene una única malla sin costuras.
 function mergeFloor(geometries) {
   const merged = mergeGeometries(geometries.map((g) => cleanForMerge(g, false)));
-  const welded = mergeVertices(merged);
+  const welded = splitTJunctions(mergeVertices(merged));
   welded.computeVertexNormals();
   return welded;
 }

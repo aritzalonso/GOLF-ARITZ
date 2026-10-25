@@ -32,9 +32,11 @@ export function worldToLocalSide(worldSide, rot) {
   return (worldSide - rot / 90 + 4) % 4;
 }
 
-// Cómo es el borde de una pieza por un lado del mundo: { height } si conecta, null si no
+// Cómo es el borde de una pieza por un lado del mundo: { height } si conecta, null si no.
+// { height, drop: true }: borde de caída, conecta con una pieza MÁS BAJA (ver walls.js).
+// piece.sides son los lados de esa pieza ya calculados (pueden depender de sus parámetros)
 export function pieceSide(piece, worldSide) {
-  return piece.type.sides[worldToLocalSide(worldSide, piece.rot)];
+  return piece.sides[worldToLocalSide(worldSide, piece.rot)];
 }
 
 export function cellKey(x, z) {

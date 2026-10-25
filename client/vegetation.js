@@ -29,6 +29,9 @@ const TYPES = {
   grassTuft: { model: grassTuftGeometry, margin: 0.5, scale: [0.7, 1.4], sink: 0, maxSlope: 0.7, shore: 0.35, shadow: false, doubleSided: true },
 };
 
+const REFERENCE_ISLAND_AREA = 720; // m²: la isla del hoyo de pruebas (shared/holes/prueba.js)
+const MAX_AMOUNT = 3;
+
 export function createVegetation(theme, terrain, courseBounds) {
   const random = createRandom(terrain.seed ^ 0x5eed);
   const group = new THREE.Group();
@@ -90,9 +93,13 @@ export function createVegetation(theme, terrain, courseBounds) {
     meshes.push(mesh);
   }
 
+  // Las cantidades del tema son para una isla como la del primer hoyo de pruebas: en islas más
+  // grandes (hoyos largos) se ponen más, para que no quede despoblada (como mucho el triple)
+  const islandArea = Math.PI * terrain.radii.x * terrain.radii.z;
+  const amount = Math.min(Math.max(islandArea / REFERENCE_ISLAND_AREA, 1), MAX_AMOUNT);
   const deco = theme.decoration;
   for (const [name, rule] of Object.entries(TYPES)) {
-    addType(name, rule, deco[name]?.count ?? 0, deco[name]?.colors, randomPoint);
+    addType(name, rule, Math.round((deco[name]?.count ?? 0) * amount), deco[name]?.colors, randomPoint);
   }
 
   // Rocas de remate: pequeñas y medio enterradas al pie del zócalo, para que el recorrido
@@ -106,7 +113,7 @@ export function createVegetation(theme, terrain, courseBounds) {
       if (d > 0.02 && d < 0.45) return { x, z };
     }
   };
-  addType('borderRock', borderRule, deco.borderRock?.count ?? 0, deco.rock?.colors, nearCourse);
+  addType('borderRock', borderRule, Math.round((deco.borderRock?.count ?? 0) * amount), deco.rock?.colors, nearCourse);
 
   return {
     object: group,
