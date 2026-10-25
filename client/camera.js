@@ -5,7 +5,7 @@ import { settings } from './settings.js';
 const DEG = Math.PI / 180;
 
 // Partes del recorrido que la cámara no debe atravesar (también las colinas de la isla)
-const COLLISION_TAGS = ['suelo', 'pared', 'copa', 'base', 'terreno'];
+const COLLISION_TAGS = ['suelo', 'pared', 'copa', 'base', 'terreno', 'soporte-roca', 'soporte-madera'];
 // Material solo para el rayo de la cámara: con DoubleSide el rayo choca con las caras por los
 // dos lados (por ejemplo, con el suelo de un nivel alto visto desde abajo)
 const COLLISION_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });

@@ -22,7 +22,7 @@
 import { defaultParams } from './params.js';
 import { applySurfaceMaterial } from './materials.js';
 import { createCourseColliders } from './courseColliders.js';
-import { createBall, placeBall, hitBall, beforeStep, afterStep, saveTransform, detectGround } from './ball.js';
+import { createBall, placeBall, hitBall, beforeStep, afterStep, saveTransform, detectGround, restBall, wakeBall } from './ball.js';
 import { createObstacleBodies } from './obstacleBodies.js';
 import { createShotStats } from './shotStats.js';
 import { createQueries } from './queries.js';
@@ -45,6 +45,12 @@ export function createPhysics(RAPIER, course) {
     courseColliders.tagByHandle.set(handle, info.tag);
     courseColliders.materialByHandle.set(handle, info.material);
   }
+  // Un paso sin bolas para que Rapier prepare sus consultas (rayos, solapamientos): sin él, hasta
+  // el primer paso de verdad el rayo de suelo no ve nada, y una bola colocada al empezar no sabría
+  // qué pisa (por ejemplo, una cinta). No mueve nada: no hay cuerpos dinámicos
+  obstacles.setTargets(0);
+  world.step();
+
   const balls = new Map();
   const events = [];
   // time: tiempo del hoyo al empezar el paso que se está calculando
@@ -67,6 +73,7 @@ export function createPhysics(RAPIER, course) {
     const ball = createBall(ctx, id, position);
     balls.set(id, ball);
     detectGround(ctx, ball, holeTime()); // ya sabe qué pisa (por ejemplo una plataforma que se mueve)
+    restBall(ctx, ball, holeTime()); // nace en reposo canónico
     countTeleport(id);
   }
 
@@ -168,8 +175,9 @@ export function createPhysics(RAPIER, course) {
     placeBall(id, position) {
       const ball = balls.get(id);
       if (!ball) return;
-      placeBall(ball, position);
+      placeBall(ctx, ball, position);
       detectGround(ctx, ball, holeTime());
+      restBall(ctx, ball, holeTime());
       countTeleport(id);
     },
     hit(id, direction, speed) {
@@ -182,9 +190,9 @@ export function createPhysics(RAPIER, course) {
     dropBall(id, position) {
       const ball = balls.get(id);
       if (!ball || ball.holed) return false;
-      placeBall(ball, position);
+      placeBall(ctx, ball, position);
       detectGround(ctx, ball, holeTime());
-      ball.stopped = false;
+      wakeBall(ctx, ball);
       countTeleport(id);
       shotStats.set(id, createShotStats(position));
       return true;

@@ -60,6 +60,17 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
       }),
     },
     aros: { material: new THREE.MeshStandardMaterial({ color: c.tubeRing, roughness: 0.5 }), castShadow: true },
+    // Soportes (prompt 13): roca pintada por estratos (colores por vértice) y madera de estructura
+    'soporte-roca': {
+      material: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
+      prepare: (g) => paintRock(g, theme),
+      castShadow: true,
+    },
+    'soporte-madera': {
+      material: new THREE.MeshStandardMaterial({ map: woodTexture(theme), color: theme.supports.wood, roughness: 0.85 }),
+      prepare: (g) => boxUV(g, 1),
+      castShadow: true,
+    },
     // Preparados para piezas futuras
     agua: { material: sunDirection ? createPoolWaterMaterial(theme, sunDirection) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) },
     'zona-fuera': { material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) },
@@ -215,6 +226,37 @@ function boundsUV(geometry) {
 
 // Un color por triángulo (aspecto low-poly), según la altura y la pendiente:
 // arena junto al agua, roca en pendientes fuertes y césped con manchas en el resto
+// Roca de los soportes: bandas horizontales (estratos) que ondulan un poco, alguna grieta oscura y,
+// en lo que mira hacia arriba (la cornisa), hierba. Cada triángulo de un color (aspecto low-poly)
+function paintRock(geometry, theme) {
+  const s = theme.supports;
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  g.computeVertexNormals();
+  const position = g.attributes.position;
+  const normal = g.attributes.normal;
+  const colors = new Float32Array(position.count * 3);
+  const wave = createNoise2D(0x51a7a);
+  const cracks = createNoise2D(0xc4ac5);
+  const bands = s.rock.map((hex) => new THREE.Color(hex));
+  const crack = new THREE.Color(s.crack);
+  const ledge = new THREE.Color(s.ledge);
+  const color = new THREE.Color();
+  for (let i = 0; i < position.count; i += 3) {
+    const x = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
+    const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3;
+    const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
+    if (normal.getY(i) > 0.7) color.copy(ledge);
+    else {
+      const band = Math.floor((y + (wave(x * 0.4 + z * 0.4, 0) - 0.5) * 0.25) / 0.22);
+      color.copy(bands[((band % bands.length) + bands.length) % bands.length]);
+      if (cracks(x * 1.3 + z * 0.9, y * 2.5) > 0.82) color.lerp(crack, 0.7);
+    }
+    for (let k = 0; k < 3; k++) colors.set([color.r, color.g, color.b], (i + k) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
 function paintTerrain(geometry, terrain, theme) {
   const t = theme.terrain;
   const g = geometry.toNonIndexed();

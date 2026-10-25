@@ -10,6 +10,7 @@
 
 import { BALL_RADIUS } from '../constants.js';
 import { OBSTACLE_TYPES } from '../obstacles/index.js';
+import { wakeBall } from './ball.js';
 
 const NOT_BALLS = 0xfffdfffd; // que las consultas no vean otras bolas (ver ball.js)
 const round = (v) => Math.round(v * 1000) / 1000;
@@ -67,14 +68,12 @@ function ballApi(ctx, ball, obstacle, t) {
     rolling: ctx.params.SURFACES[ball.material].rolling, // frenado del suelo que pisa
     // resetSpin: quitarle también el giro (para lanzamientos que tienen que salir siempre iguales)
     setVelocity(v, resetSpin = false) {
+      wakeBall(ctx, ball);
       body.setLinvel(v, true);
       if (resetSpin) body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      ball.stopped = false;
-      ball.slowTime = 0;
     },
     unstop() {
-      ball.stopped = false;
-      ball.slowTime = 0;
+      wakeBall(ctx, ball);
     },
     // true si la acción "key" puede actuar ya sobre esta bola; entonces apunta la espera
     cooldown(key, seconds) {
@@ -85,6 +84,7 @@ function ballApi(ctx, ball, obstacle, t) {
     },
     // Mover la bola de golpe a otro sitio (el cliente no la interpola: sube su contador)
     teleport(position, velocity) {
+      wakeBall(ctx, ball);
       body.setTranslation(position, true);
       body.setLinvel(velocity, true);
       body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -96,6 +96,7 @@ function ballApi(ctx, ball, obstacle, t) {
     // Atraparla (cañón): queda oculta y quieta en holdAt hasta releaseAt; entonces sale desde
     // firePosition con fireVelocity
     capture({ holdAt, releaseAt, firePosition, fireVelocity }) {
+      wakeBall(ctx, ball);
       ball.captured = { releaseAt, firePosition, fireVelocity, obstacle };
       body.setTranslation(holdAt, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);

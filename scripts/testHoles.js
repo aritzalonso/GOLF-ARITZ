@@ -11,9 +11,12 @@
 //      obstáculos) y el sensor está en el fondo.
 //   C. Red de seguridad: una bola parada con el centro dentro del radio de la copa se emboca.
 //   E. Ruta de prueba (rutaPrueba del hoyo, y rutaAtajo si la hay): jugada desde la salida, cada
-//      golpe cuando la bola se para, tiene que embocar en par golpes o menos. Y también esperando
-//      0,3 s y 1 s con la bola parada antes de cada golpe (como en la partida de verdad, donde
-//      nunca se golpea en el mismo instante): una ruta que solo sale a la primera es de chiripa.
+//      golpe cuando la bola se para, tiene que embocar en par golpes o menos. En los hoyos con
+//      obstáculos móviles, también esperando 0,3 s y 1 s antes de cada golpe (la fase de los
+//      obstáculos cambia: una ruta que solo sale a la primera es de chiripa). En los demás ya no
+//      hace falta: el reposo es idéntico (prueba I).
+//   I. Reposo idéntico (hoyos sin obstáculos móviles): los golpes de la ruta dados 0,1 s, 1 s y
+//      10 s después de pararse la bola acaban EXACTAMENTE en el mismo sitio (bit a bit).
 //   F. Ventana de fuerza de cada salto de esas rutas ("62 %–78 % de fuerza"); AVISO si mide
 //      menos del 5 % o más del 40 %.
 //   G. Atajos: 400 golpes al azar desde la salida; AVISO si alguno emboca de un golpe sin ser un
@@ -36,7 +39,7 @@ import { HOLES, getHole } from '../shared/holes/index.js';
 import { COURSES } from '../shared/courses/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { BALL_RADIUS, CUP_RADIUS, CUP_DEPTH } from '../shared/constants.js';
-import { playShots, describeShot, jumpWindow, randomHoleInOnes, directionOf, aimShot, rollingBounces } from './holeRoutes.js';
+import { playShots, describeShot, jumpWindow, randomHoleInOnes, directionOf, aimShot, rollingBounces, hasMovingObstacles, inMoment } from './holeRoutes.js';
 
 const DISTANCES = [0.5, 1, 2];
 const SPEED_FACTORS = [1.6, 2, 2.4]; // velocidad = factor × √distancia (m/s): de "llega justo" a "con alegría"
@@ -287,7 +290,7 @@ function testRoutes(holeId) {
     const problems = [];
     if (played.status !== 'embocado') problems.push(`no emboca (${played.status}) con los ${data[field].length} golpes`);
     else if (played.strokes > data.par) problems.push(`emboca en ${played.strokes} golpes, más que el par (${data.par})`);
-    for (const wait of ROUTE_WAITS) {
+    for (const wait of hasMovingObstacles(data) ? ROUTE_WAITS : []) {
       const again = playShots(data, data[field], { wait });
       if (again.status === 'embocado' && again.strokes <= data.par) continue;
       problems.push(`esperando ${wait} s antes de cada golpe no emboca en par: ${again.shots.map((shot, i) => `${i + 1}. ${describeShot(shot)}`).join(' · ')}`);
@@ -318,6 +321,22 @@ function testJumpWindows(holeId) {
     });
   }
   return { lines, warnings };
+}
+
+// --- I. Reposo idéntico ---
+
+const REST_WAITS = [0.1, 1, 10];
+
+function testRestIdentity(holeId) {
+  const data = getHole(holeId);
+  const shots = data.rutaPrueba?.slice(0, 3) ?? [{ angulo: 0, velocidad: 3 }, { angulo: 90, velocidad: 2 }];
+  const runs = REST_WAITS.map((wait) => playShots(data, shots, { wait }).shots.map((s) => s.end));
+  const same = runs.every((run) => JSON.stringify(run) === JSON.stringify(runs[0]));
+  const last = runs[0].at(-1);
+  return {
+    problems: same ? [] : [`los mismos golpes acaban en sitios distintos: ${runs.map((r, i) => `${REST_WAITS[i]} s → ${JSON.stringify(r.at(-1))}`).join(' · ')}`],
+    info: same && last ? `${shots.length} golpes tras ${REST_WAITS.join(' / ')} s: misma posición (${last.x}, ${last.y}, ${last.z})` : '',
+  };
 }
 
 // --- H. Uniones limpias (laboratorio) ---
@@ -364,7 +383,10 @@ async function testRealFlow(goodShots) {
     });
     socket.on(S2C.PLAYERS, (players) => (client.players = players));
     socket.on(S2C.EVENT, (event) => client.events.push(event));
-    socket.on(S2C.SNAPSHOT, (snapshot) => (client.ball = snapshot.bolas.find((b) => b.id === client.you)));
+    socket.on(S2C.SNAPSHOT, (snapshot) => {
+      client.ball = snapshot.bolas.find((b) => b.id === client.you);
+      client.holeTime = snapshot.ht;
+    });
     const reply = await new Promise((resolve) => socket.emit(C2S.JOIN, { nombre: 'Prueba', color: 'rojo', llave: 'llave-test-holes' }, resolve));
     client.you = reply.you;
     const me = () => client.players.find((p) => p.id === reply.you);
@@ -383,6 +405,8 @@ async function testRealFlow(goodShots) {
         for (const golpe of data.rutaPrueba) {
           const ready = await waitFor(() => me()?.status !== 'jugando' || (client.ball?.parada && !client.ball.oculta && !me()?.respawning), 40000);
           if (!ready || me()?.status !== 'jugando') break;
+          // Buen momento (obstáculos): con el tiempo del hoyo de las instantáneas
+          if (golpe.momento) await waitFor(() => inMoment(golpe, client.holeTime ?? 0), 40000);
           const before = me().strokes;
           const [bx, by, bz] = client.ball.p;
           const aimed = aimShot(golpe, { x: bx, y: by, z: bz }, buildCourse(data));
@@ -470,6 +494,7 @@ for (const holeId of onlyFlow ? [] : holeIds) {
     report(`E. La ${route.label} emboca en par o menos`, route);
   }
   if (data.laboratorio) report('H. Uniones limpias (sin botes al rodar por las piezas nuevas)', testSmoothJoins(holeId));
+  if (!hasMovingObstacles(data)) report('I. Reposo idéntico (mismo golpe a los 0,1 s, 1 s y 10 s de pararse)', testRestIdentity(holeId));
   const windows = testJumpWindows(holeId);
   for (const line of windows.lines) console.log(`  ·      F. ${line}`);
   for (const warning of windows.warnings) warn(warning);

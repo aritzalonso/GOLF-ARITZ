@@ -7,7 +7,9 @@
 // jugador (así la ruta no depende de que la bola quede en el milímetro exacto). Con objetivo
 // 'hoyo' y sin velocidad, la del putt: PUTT_FACTOR × √distancia.
 // Cada golpe sale cuando la bola está parada (y no reapareciendo), igual que haría un jugador.
-// Los obstáculos se mueven con el tiempo del hoyo.
+// Los obstáculos se mueven con el tiempo del hoyo. Con momento: { periodo, desde, hasta }, además
+// se espera a que el tiempo del hoyo (módulo periodo) esté entre desde y hasta: el jugador espera
+// a que el molino, la puerta o el ascensor estén como quiere.
 
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
@@ -30,6 +32,17 @@ export const directionOf = (angle) => {
   return { x: Math.sin(r), z: -Math.cos(r) };
 };
 export const percentOf = (speed) => Math.round((speed / MAX_SHOT_SPEED) * 100);
+
+// ¿Tiene el hoyo obstáculos que se mueven? (entonces el momento del golpe importa)
+export const hasMovingObstacles = (holeData) => courseOf(holeData).obstacles.some((o) => o.bodies.some((b) => b.movil));
+
+// ¿Es buen momento para este golpe? t: tiempo del hoyo
+export function inMoment(golpe, t) {
+  if (!golpe.momento) return true;
+  const { periodo, desde, hasta } = golpe.momento;
+  const phase = ((t % periodo) + periodo) % periodo;
+  return phase >= desde && phase < hasta;
+}
 
 const PUTT_FACTOR = 2; // el que mejor entra en los putts de la prueba A
 
@@ -83,6 +96,10 @@ export function playShots(holeData, shots, { wait = 0 } = {}) {
     }
     if (player().status !== 'jugando') break;
     for (let i = 0; i < wait / dt; i++) {
+      rules.step(dt);
+      rules.drainEvents();
+    }
+    for (let i = 0; i < WAIT_LIMIT / dt && !inMoment(golpe, physics.time); i++) {
       rules.step(dt);
       rules.drainEvents();
     }

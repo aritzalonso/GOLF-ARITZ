@@ -53,7 +53,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Copa del hoyo: radio 0.2 y profundidad 0.3.
 - Paredes: alto 0.3 y grosor 0.15.
 - Desnivel de una rampa (y de un nivel al siguiente): 0.5 por pieza.
-- Zócalo decorativo: baja 0.5 por debajo del suelo más bajo del hoyo.
+- Borde bajo el suelo (`BASE_RIM`): 0.2. Por debajo, soportes de roca o madera hasta el terreno
+  (prompt 13).
 - Fuera de límites (`killY`): 2 por debajo del nivel más bajo del hoyo.
 
 ## Arquitectura
@@ -116,7 +117,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   parada con el centro dentro del radio de la copa (en el borde, sin caer) se emboca. En el borde
   el rayo de suelo cae por el agujero, así que ahí también cuenta como "pisando" para poder pararse.
 - **Consultas** (`queries.js`, `physics.query`): `ray`, `castBall` e `inCylinder`, de solo
-  lectura, para las pruebas (`test:holes`). Rapier no las prepara hasta el primer paso.
+  lectura, para las pruebas (`test:holes`). Rapier no las prepara hasta el primer paso, así que
+  `createPhysics` da un paso de calentamiento al crearse (prompt 13): sin él, una bola colocada
+  antes de empezar no detectaba el suelo.
 - **Materiales físicos** (prompt 6b, como los "Physical Materials" de Unreal): tabla `SURFACES`
   en `constants.js` con `friction`, `restitution` y `rolling` (frenado al rodar, m/s²):
   `cesped`, `madera` (paredes), `piedra`, `hielo`, `nieve`, `goma` (muy rebotona), `arena` (frena
@@ -153,7 +156,17 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   plano del suelo (sin pasar de 0) y el giro se reduce en la misma proporción; además hay
   amortiguación lineal y angular.
 - **Parada**: en el suelo, con velocidad < `STOP_SPEED` durante `STOP_TIME` seguidos →
-  velocidades a 0, `stopped` y evento `'parada'`. Si algo la mueve, deja de estar parada.
+  velocidades a 0, `stopped` y evento `'parada'`.
+- **Reposo canónico** (prompt 13, `restBall` / `wakeBall` en `ball.js`): al pararse, la bola se
+  coloca exactamente apoyada (punto de contacto + normal × radio), con velocidades a 0; se borran
+  `slowTime`, los rebotes en el agua y las esperas de los obstáculos, y el cuerpo pasa a `Fixed`:
+  no se simula (cero deriva) y Rapier olvida las fuerzas de contacto que guardaba. Antes, una
+  bola que llevaba un rato quieta no salía exactamente igual. Sobre una plataforma pasa a
+  cinemática, anclada a su punto local (`anchorOf` / `anchorToWorld`). Así el mismo golpe da
+  EXACTAMENTE lo mismo esperes 0,1 s o 10 s (prueba I de `test:holes`). Vuelve a ser dinámica al
+  golpearla, al colocarla, si un obstáculo móvil la toca (consulta de solapamiento con radio +
+  5 mm, sin contar su plataforma) o si una acción de obstáculo la mueve. Sobre una cinta nunca
+  reposa. `addBall` y `placeBall` la dejan ya en reposo.
 - **Golpe**: velocidad horizontal limitada a `MAX_SHOT_SPEED` más el giro de rodadura
   correspondiente (ω = v / r), para que ruede desde el principio sin derrapar.
 - **Vuelo libre**: al salir de una rampa o de un borde con velocidad, la bola vuela con la
@@ -198,7 +211,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     `{ angulo, velocidad }` (0 = norte, en sentido horario; m/s) o `{ objetivo: { x, z } | 'hoyo',
     velocidad }` (apunta desde donde esté la bola; con 'hoyo' y sin velocidad, la de un putt:
     2·√distancia). `salto: { nombre, zona: { x0, x1, z0, z1, nivel } }` marca un salto y dónde
-    tiene que acabar la bola (casillas), para medir su ventana de fuerza;
+    tiene que acabar la bola (casillas), para medir su ventana de fuerza. `momento: { periodo,
+    desde, hasta }` (prompt 13): se golpea cuando el tiempo del hoyo módulo `periodo` está en ese
+    tramo, como un jugador que espera a la barra, al molino o al ascensor;
   - `atajos: [{ nombre, angulo: [a, b], fuerza: [f1, f2] }]`: hoyos en uno desde la salida que
     son a propósito (la prueba de atajos no avisa de ellos).
 - Los hoyos se registran en `shared/holes/index.js` (`HOLES`, `getHole`). `lab` (laboratorio de
@@ -258,7 +273,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     vuelta a la misma altura absoluta;
   - la pared va **por fuera** del borde (su cara interior coincide con él), así la zona
     jugable de cada pieza mide exactamente TILE_SIZE;
-  - debajo de cada pared hay un faldón (tag `base`) hasta el fondo del zócalo;
+  - debajo de cada pared hay un faldón (tag `base`) del alto del borde fino (`BASE_RIM`);
   - en las esquinas exteriores se ponen **postes** para que no queden huecos;
   - un borde de caída (`drop`) junto a una pieza más baja no lleva pared por ningún lado.
 - **Avisos**: el constructor avisa (con `console.warn` y en `warnings`) si dos piezas se
@@ -267,9 +282,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Constructor compartido** (`buildCourse.js`): solo usa el núcleo de Three.js y addons sin
   navegador, porque el servidor lo usará en Node. Devuelve
   `{ parts: [{ tag, geometry }], spawn, hole: { position, radius }, bounds, terrain, killY, warnings }`.
-  - Tags con física: `suelo`, `pared`, `copa`, `terreno`, `agua`, `tubo` (y `zona-fuera`
-    preparado; `aros` es solo visual).
-    Solo visuales: `sensor-hoyo`, `base` (zócalo), `decoracion` (alfombrilla), `remate` (parte
+  - Tags con física: `suelo`, `pared`, `copa`, `terreno`, `agua`, `tubo`, `soporte-roca`,
+    `soporte-madera` (y `zona-fuera` preparado; `aros` es solo visual).
+    Solo visuales: `sensor-hoyo`, `base` (borde fino bajo el suelo), `decoracion` (alfombrilla), `remate` (parte
     de arriba redondeada de las paredes: cilindros, tubos en las curvas y bolitas en las
     esquinas) y `marcador` (marcadores de salida).
   - `bounds` es solo el recorrido (sin el terreno): sirve para la sombra y la cámara.
@@ -293,6 +308,26 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     texturas de canvas (`surfaceTexture` en `textures.js`).
   - La **física** usará sus vértices e índices para crear los colisionadores (trimesh), con el
     material que le toca. Así lo que se ve es exactamente con lo que choca la bola.
+- **Soportes** (prompt 13, `supports.js` decide y `supportShapes.js` hace la geometría): ya no
+  hay "mesetas" de tierra hasta el fondo. Cada pieza lleva solo un borde fino (`BASE_RIM`, 0,2 m)
+  y debajo, hasta 0,3 m bajo el terreno, un soporte. Se elige con `soportes: 'roca' | 'madera' |
+  'auto'` en el hoyo o en la pieza (manda la pieza; por defecto `auto`). `auto` decide así:
+  `pasarela` y `tubo` → madera; menos de 0,7 m de alto → roca; zonas de ≥ 3 casillas y ≥ 1,2 m
+  → roca (acantilado); zonas de 1–2 casillas o junto a un hueco → madera; el resto, según la
+  semilla del hoyo.
+  - roca: una columna por casilla (anillo de 6 trozos por lado, filas de 24 cm) deformada con
+    ruido de semilla en coordenadas del mundo (sin grietas entre casillas): bultos, estratos y
+    algún saliente. No sobresale en los primeros 25 cm. En los lados con pared sale 0,3 m más
+    allá de ella (cornisa de hierba); hacia una casilla de juego más baja queda metida 0,15 m
+    (que una bola que cae junto al borde no la roce). Bajo la copa, la tapa tiene un agujero;
+  - madera: pilares en las esquinas (compartidos), vigas bajo los bordes, cruces en X en los
+    lados libres de más de 0,7 m y escaleras decorativas (≥ 1,5 m, al azar). La pasarela y el
+    tubo ya no llevan sus postes: los ponen los soportes;
+  - tienen física: si la bola cae sobre ellos se ha salido, `'fuera'` con motivo `'caida'`
+    (están en `OUT_OF_BOUNDS_SURFACES`). La cámara no los atraviesa;
+  - cliente (`courseView.js`): roca con colores por vértice (estratos, grietas oscuras y verde
+    donde mira hacia arriba) y madera con la textura de la baranda; colores en
+    `theme.supports` (`rock`, `crack`, `ledge`, `wood`).
 - `npm run check:course` construye un hoyo en Node y muestra partes, triángulos, spawn, hoyo
   y avisos (`npm run check:course -- ruta/al/hoyo.js` para otro archivo).
 
@@ -542,15 +577,17 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   (< 90 % a 0,5 m) o si alguna bola sale "fuera" estando ya dentro de la copa. B. la copa es
   alcanzable (rayos dentro del agujero tocan la copa, nada se mete en él en 8 s, terreno ≥ 5 cm
   por debajo, sensor en el fondo). C. la red de seguridad del borde. E. la ruta de prueba (y la
-  del atajo) emboca en par o menos, también esperando 0,3 y 1 s antes de cada golpe (una bola
-  que lleva un rato quieta no arranca exactamente igual: Rapier recuerda las fuerzas de contacto;
-  una ruta que solo sale a la primera es de chiripa). F. ventana de fuerza de cada salto
+  del atajo) emboca en par o menos; en los hoyos con obstáculos móviles, también esperando 0,3 y
+  1 s antes de cada golpe (cambia su fase: la ruta tiene que aguantarlo con su `momento`). I.
+  (hoyos sin obstáculos móviles) reposo idéntico: el mismo golpe a los 0,1, 1 y 10 s de pararse
+  acaba en la misma posición bit a bit. F. ventana de fuerza de cada salto
   (fuerza del 1 al 100 % de `MAX_SHOT_SPEED`, tramo seguido que deja la bola en su zona; AVISO si
   < 5 % o > 40 %). G. 400 golpes al azar (con semilla) desde la salida: AVISO si alguno emboca de
   un golpe sin ser un atajo declarado. H. (laboratorio) la bola rueda a 3 y 4 m/s por la joroba,
   la curva peraltada, la pasarela, el medio tubo y el tubo sin botar. D. el flujo real: servidor +
   cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
-  instantáneas); en los demás, emboca con un putt de verdad. Herramientas en
+  instantáneas, y en los golpes con `momento`, esperando al `ht` de las instantáneas); en los
+  demás, emboca con un putt de verdad. Herramientas en
   `scripts/holeRoutes.js` (`playShots`, `jumpWindow`, `randomHoleInOnes`, `rollingBounces`).
 - **Presentación** (prompt 12, `shared/holes/intro.js`): `introPoints(hoyo)` (los puntos de
   `camara`, o bandera → salida) y `introDurationMs(hoyo)` (3 s + (largo − 16 m) / 12 m/s, como
@@ -636,7 +673,7 @@ GOLF/
 │   ├── settings.js       # Ajustes del cliente (calidad, cámara, ratón), editables en vivo
 │   ├── quality.js        # Calidad baja/media/alta (se guarda en el navegador)
 │   ├── camera.js         # Cámara orbital (y F4 depuración); más adelante espectador y libre
-│   ├── courseView.js     # Dibuja un hoyo (césped y otros materiales, madera, zócalo, terreno…)
+│   ├── courseView.js     # Dibuja un hoyo (césped y otros materiales, madera, soportes, terreno…)
 │   ├── holeMarks.js      # Marcas de medida en el suelo (campo "marcas" del hoyo)
 │   ├── obstaclesView.js  # Dibuja los obstáculos y los mueve con pose(t)
 │   ├── obstacleEffects.js# Efectos de los obstáculos (flechas, viento, humo, salpicaduras…)
@@ -708,6 +745,8 @@ GOLF/
     │   ├── bankedPieces.js # curva-peraltada, pasarela
     │   ├── tubePieces.js # medio-tubo, tubo
     │   ├── walls.js      # Paredes automáticas, postes y remates
+    │   ├── supports.js   # Soportes bajo el recorrido: roca o madera, cuál en cada casilla
+    │   ├── supportShapes.js # Geometría de los soportes: columna de roca, pilar, viga, cruz…
     │   ├── terrain.js    # Isla de terreno determinista alrededor del recorrido
     │   ├── random.js     # Números aleatorios y ruido con semilla (deterministas)
     │   └── buildCourse.js# Constructor: datos del hoyo → partes etiquetadas
@@ -870,7 +909,8 @@ Depuración (solo desarrollo):
   con la niebla), nubes low-poly que giran despacio, isla (terreno con colores por altura y
   pendiente), agua con shader y vegetación determinista fuera del recorrido.
 - Recorrido: césped con franjas de cortacésped (UV del mundo, continuo entre piezas), baranda
-  de madera con remate redondeado bicolor, zócalo de tierra y piedras con rocas al pie, aro
+  de madera con remate redondeado bicolor, borde fino de tierra y, debajo, soportes de roca (acantilados con estratos y cornisa de hierba)
+  o de madera (pilares, vigas, cruces y escaleras), aro
   blanco en el hoyo, bandera a rayas con banderín que ondea, alfombrilla y marcadores de salida.
 - **Temas** (`client/themes/`): cada hoyo dice su `tema`; el tema da todos los colores, la luz,
   la niebla, el agua, el terreno y la decoración (tipos y cantidades). Para crear otro tema,
@@ -942,16 +982,16 @@ Depuración (solo desarrollo):
 16. Extras: segundo recorrido, personalización y editor
 
 Hecho fuera de orden: 11a (arreglo urgente: embocar en hole03) y "12" del usuario: piezas nuevas,
-validación de hoyos y hole01 de muestra (el "golpe en modo clásico" sigue pendiente).
+validación de hoyos y hole01 de muestra (el "golpe en modo clásico" sigue pendiente), y "13" del
+usuario: reposo idéntico, soportes y hole02/hole03 nuevos (no es el 13 de esta lista).
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: piezas nuevas, validación de hoyos y hole01 de muestra terminado (pendiente de
-  que apruebe el estilo). Siguiente: rehacer hole02 y hole03 con el estilo nuevo, o el 11
-  (colisión entre bolas).
+- Prompt actual: "13" del usuario (reposo idéntico, soportes de roca y madera, hole02 y hole03
+  nuevos) terminado. Siguiente: el 11 (colisión entre bolas).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1036,11 +1076,26 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     peraltadas, medio tubo, acelerador y setas); el antiguo pasa a `prueba.js`; presentación por
     el camino (`camara`, duración según el largo), isla y vegetación que crecen con el hoyo,
     sombra más fina en hoyos grandes, `golf.vista()`.
+  - "13" del usuario: reposo canónico de la bola (`Fixed` o anclada a la plataforma; prueba I),
+    paso de calentamiento de Rapier, `momento` en las rutas; soportes de roca y madera con física
+    (fuera = 'caida') en vez del zócalo, que queda en un borde fino; aros de los tubos sin
+    repetirse en las uniones; hole02 "El molino del prado" y hole03 "La isla del cañón" rehechos
+    (par 5 los dos, con ruta, atajo y ventanas medidas).
 - Notas:
   - hole01: el salto 1 decide el camino. Corto (~65 %), la bola queda en línea con la pasarela
     (camino seguro); largo (~75 %), queda delante del salto del atajo. Ventanas medidas: salto 1
-    63–82 %, salto 2 65–100 % (desde el 75 % sigue por la curva hasta el tramo de arriba), atajo
-    74–100 % (si se pasa, rebota en la pared del fondo del verde).
+    64–81 %, salto 2 63–100 % (desde el 75 % sigue por la curva hasta el tramo de arriba), atajo
+    73–100 % (si se pasa, rebota en la pared del fondo del verde).
+  - Los tres hoyos son distintos y cada vez más difíciles: hole01 es un bucle alrededor de un
+    barranco; hole02 sube y baja (barra → cruce → salto → péndulo y puerta → ascensor a la cima →
+    canal en U y tres tubos al verde; atajo: pasarela sin barandillas y túnel del molino), con
+    todo sincronizado cada 10 s (puerta abierta = ascensor abajo); hole03 va de isla en isla
+    (salto desde el acantilado → orilla → medio tubo → pasarela de 0,8 m → islote alto → cinta y
+    cañón al verde; atajo: rebote rasante por el agua hasta la isla del verde, en L).
+  - Ventanas de hole02: salto del cruce 71–92 %, atajo del molino 48–60 % (y con el momento: la
+    barra, cada 10/3 s, y las aspas, cada 1,25 s). hole03: salto del acantilado 53–60 %, pasarela
+    al islote 69–78 % (con el 80 % sigue por la cinta y el cañón), atajo por el agua 84–100 %
+    apuntando a 319° ± 2°. Desde la arena el putt necesita más fuerza (la ruta usa 4,2 m/s).
   - Física de los saltos: con la amortiguación de la bola, un tramo largo de césped come mucha
     velocidad (a 7 m/s pierde ~2,6 m/s cada segundo) y subir la rampa otro ~1,6 m/s. Los saltos
     necesitan poca carrera (≤ 4–5 m) o una bajada antes; la arena antes de un salto lo mata.

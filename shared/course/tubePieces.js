@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { TILE_SIZE, RAMP_RISE, WALL_THICKNESS } from '../constants.js';
-import { verticalPanel, block, pushQuad, geometryFromPositions } from './geometry.js';
+import { verticalPanel, pushQuad, geometryFromPositions } from './geometry.js';
 import { HALF, FLAT, HIGH, SQUARE, bottomPlate, steps, sideWalls, gridSurface } from './pieceKit.js';
 
 const smoothstep = (a, b, v) => {
@@ -59,7 +59,7 @@ const medioTubo = {
 // Las caras miran hacia DENTRO: la bola siempre va por dentro (la física lo trata "de una cara").
 // Si por un extremo no sigue otro tubo, se pone una "boca": un muro en todo el borde con un
 // agujero redondo, así solo se puede entrar por el tubo. Se dibuja semitransparente (tag 'tubo'),
-// con aros opacos (tag 'aros') para ver bien la bola dentro, y un poste debajo.
+// con aros opacos (tag 'aros') para ver bien la bola dentro. Los pilares los ponen los soportes.
 export const TUBE_RADIUS = 0.3;
 const TUBE_SIDES = 20; // lados del círculo
 const TUBE_ROWS = 16;
@@ -81,12 +81,11 @@ const tubo = {
     const inward = (p) => new THREE.Vector3(-p.x, centerY(p.z) - p.y, 0);
     const tube = gridSurface(rows, inward);
 
-    // Aros cada medio metro (y en las puntas)
-    const aros = steps(HALF - 0.04, -HALF + 0.04, 4).map((z) =>
+    // Aros cada medio metro, sin poner ninguno en las puntas: así en la unión de dos tubos no salen
+    // dos aros pegados y siguen uno cada medio metro
+    const aros = steps(0.5, -0.5, 2).map((z) =>
       new THREE.TorusGeometry(TUBE_RADIUS + RING_TUBE, RING_TUBE, 6, TUBE_SIDES).translate(0, centerY(z), z),
     );
-    // Poste debajo del centro
-    const post = block({ x0: -0.06, x1: 0.06, z0: -0.06, z1: 0.06, bottom: ctx.bottom, top: baseHeight(rises, 0), withTop: false });
 
     // Bocas: en los extremos sin otro tubo al lado
     const pared = [];
@@ -103,7 +102,6 @@ const tubo = {
         tubo: [tube],
         aros,
         pared,
-        base: [post],
       },
     };
   },

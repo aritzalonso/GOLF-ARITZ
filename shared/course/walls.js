@@ -3,7 +3,7 @@
 // Regla: un borde lleva pared si la pieza conecta por ese lado y NO hay vecino que conecte
 // de vuelta a la misma altura absoluta. La pared va por fuera del borde (su cara interior
 // coincide con él), así la zona jugable de cada pieza mide exactamente TILE_SIZE.
-// Debajo de cada pared va un faldón (tag "base") hasta el fondo del zócalo, y encima un remate
+// Debajo de cada pared va un faldón fino (tag "base", BASE_RIM; más abajo, los soportes), y encima un remate
 // redondeado (tag "remate", solo visual: la física sigue usando la caja de la pared).
 // Cada pared lleva el material de paredes de su pieza (piece.wallMaterial).
 //
@@ -12,14 +12,14 @@
 // Lados de caída (borde { drop: true }, pieza 'caida'): conectan con un vecino MÁS BAJO, sin pared
 // y sin aviso, por los dos lados; el de arriba lleva el mismo faldón que un lado abierto.
 
-import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS, WATER_DROP } from '../constants.js';
+import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS, WATER_DROP, BASE_RIM } from '../constants.js';
 import { block, cylinderBetween, sphereAt } from './geometry.js';
 import { SIDE_NAMES, SIDE_DIRS, oppositeSide, pieceSide, cellKey, describePiece } from './grid.js';
 
 const HALF = TILE_SIZE / 2;
 export const CAP_RADIUS = WALL_THICKNESS / 2;
 
-export function buildWalls(grid, pieces, bottomY, warn) {
+export function buildWalls(grid, pieces, warn) {
   const { walls, openEdges } = findWalls(grid, pieces, warn);
   const pared = []; // [{ material, geometry }]
   const base = [];
@@ -27,7 +27,7 @@ export function buildWalls(grid, pieces, bottomY, warn) {
 
   const addWallBlock = (footprint, y, material) => {
     pared.push({ material, geometry: block({ ...footprint, bottom: y, top: y + WALL_HEIGHT, withBottom: false }) });
-    base.push(block({ ...footprint, bottom: bottomY, top: y, withTop: false }));
+    base.push(block({ ...footprint, bottom: y - BASE_RIM, top: y, withTop: false }));
   };
 
   for (const wall of walls.values()) {
@@ -43,10 +43,10 @@ export function buildWalls(grid, pieces, bottomY, warn) {
   // Lado abierto: faldón fino por DENTRO del borde, que acaba un pelo por debajo del suelo
   for (const edge of openEdges) {
     const footprint = insideStrip(edge);
-    base.push(block({ ...footprint, bottom: bottomY, top: edge.y - 0.002, withTop: false }));
+    base.push(block({ ...footprint, bottom: edge.y - BASE_RIM, top: edge.y - 0.002, withTop: false }));
   }
 
-  return { pared, base, remate };
+  return { pared, base, remate, walls };
 }
 
 // Bordes del agua: donde una pieza de agua linda con un suelo normal, el agua queda WATER_DROP más

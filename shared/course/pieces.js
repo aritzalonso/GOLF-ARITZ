@@ -8,7 +8,7 @@
 //   sides también puede ser una función (datos de la pieza) => [N, E, S, O], por ejemplo para las
 //   piezas que suben un nivel solo si llevan sube: true.
 // - build(ctx): crea la geometría en coordenadas locales (centro en el origen, suelo a y = 0)
-//   y la devuelve agrupada por tag. ctx.bottom es la altura local del fondo del zócalo;
+//   y la devuelve agrupada por tag. ctx.bottom es hasta dónde baja su borde (fino, -BASE_RIM);
 //   ctx.params, los datos de la pieza tal cual (inclinacion, ancho…); ctx.neighbor(ladoLocal), la
 //   pieza vecina por ese lado (o null).
 //   Opcionalmente devuelve spawn (punto de inicio) y hole (centro del agujero).

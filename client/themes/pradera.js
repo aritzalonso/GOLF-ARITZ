@@ -84,6 +84,14 @@ export default {
     rock: 0x8e8b84,
   },
 
+  // Soportes bajo el recorrido (prompt 13): roca en estratos y madera de estructura
+  supports: {
+    rock: [0xc2a98a, 0xa88f72, 0xd1bb9c, 0x957c63, 0xb49c80], // estratos de arenisca
+    crack: 0x6b5644, // grietas
+    ledge: 0x6fbf4a, // hierba de la cornisa
+    wood: 0x9c6b3f, // tinte de la madera (más oscura que la baranda)
+  },
+
   // Decoración: cuántos de cada tipo con la calidad más alta (la calidad elige una fracción)
   decoration: {
     pine: { count: 55, colors: [0x2f7d3b, 0x3a8f45, 0x2a6b36] },

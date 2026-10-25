@@ -4,6 +4,10 @@
 // Modelo de rebote como el de PhysX (Unreal, el motor de Golf It!): en Rapier todo tiene rebote 0
 // y, tras cada paso, la bola rebota en cada superficie que toca SOLO si ha chocado contra ella a
 // más de BOUNCE_THRESHOLD. Así da varios botes seguidos al caer, pero no tiembla al rodar.
+//
+// Reposo canónico (prompt 13): una bola parada deja de simularse (cuerpo Fixed, o cinemático
+// pegado a su plataforma), apoyada en una posición exacta y sin nada acumulado. Así el mismo golpe
+// da SIEMPRE lo mismo, da igual cuánto tiempo lleve quieta (ver restBall).
 
 import { BALL_RADIUS, CUP_DEPTH, DEFAULT_FLOOR_MATERIAL } from '../constants.js';
 import { applyBallMaterial } from './materials.js';
@@ -47,7 +51,9 @@ export function createBall(ctx, id, position) {
     id,
     body,
     collider,
-    stopped: true, // nace quieta y lista para golpear
+    stopped: true, // nace quieta y lista para golpear (createPhysics la deja en reposo)
+    resting: false, // en reposo canónico (cuerpo Fixed o cinemático): ver restBall
+    anchor: null, // en reposo sobre una plataforma móvil: su punto en la plataforma
     holed: false,
     onGround: false,
     surface: null, // tag de lo que tiene debajo ('suelo', 'pared', 'copa', 'terreno'…) o null
@@ -84,7 +90,8 @@ export function saveTransform(ball) {
   ball.current = { position: ball.body.translation(), rotation: ball.body.rotation() };
 }
 
-export function placeBall(ball, position) {
+export function placeBall(ctx, ball, position) {
+  wakeBall(ctx, ball);
   ball.body.setTranslation(position, true);
   ball.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
   ball.body.setLinvel(ZERO, true);
@@ -111,6 +118,7 @@ export function hitBall(ctx, ball, direction, speed) {
   // Sobre una plataforma que se mueve, el golpe se suma a la velocidad de la plataforma
   const base = ball.surfaceVelocity;
 
+  wakeBall(ctx, ball); // vuelve a simularse, con los contactos recién calculados
   ball.body.setLinvel({ x: base.x + velocity.x, y: base.y + velocity.y, z: base.z + velocity.z }, true);
   ball.body.setAngvel(spin, true);
   ball.stopped = false;
@@ -131,11 +139,12 @@ export function beforeStep(ctx, ball) {
     return;
   }
 
-  if (ball.stopped) {
-    // Parada: va exactamente a la velocidad de lo que pisa (0 en el suelo; la de la plataforma si
-    // está encima de una). Así se anula la pequeña deriva que provoca la gravedad en cada paso
-    body.setLinvel(ball.surfaceVelocity, false);
-    body.setAngvel(ZERO, false);
+  if (ball.resting) {
+    // En reposo no se simula. Sobre una plataforma, va pegada a su punto de la plataforma
+    if (ball.anchor) {
+      const next = ctx.obstacles.anchorToWorld(ball.anchor, ctx.time + params.PHYSICS_STEP);
+      if (next) body.setNextKinematicTranslation(next);
+    }
     return;
   }
 
@@ -189,6 +198,10 @@ export function afterStep(ctx, ball) {
   const { world, params, courseColliders, events } = ctx;
   if (ball.holed || ball.sunk) return;
   ball.teleported = false;
+  if (ball.resting) {
+    afterRest(ctx, ball);
+    return;
+  }
   if (updateCapture(ctx, ball)) {
     ball.contacts = []; // dentro del cañón no toca nada
     return;
@@ -231,18 +244,6 @@ export function afterStep(ctx, ball) {
     return;
   }
   const onLip = isOnCupLip(ctx, ball);
-  if (ball.stopped) {
-    if (onLip) {
-      holeOut(ctx, ball); // red de seguridad (ver isOnCupLip)
-      return;
-    }
-    // Algo la ha movido (otra bola, un obstáculo, una pendiente fuerte…)
-    if (speed > params.STOP_SPEED) {
-      ball.stopped = false;
-      ball.slowTime = 0;
-    }
-    return;
-  }
 
   // En el borde del agujero el rayo de suelo cae por el agujero (no hay suelo bajo el centro):
   // también cuenta como "pisando algo" para poder pararse… y embocar
@@ -251,14 +252,101 @@ export function afterStep(ctx, ball) {
     if (ball.slowTime >= params.STOP_TIME && onLip) {
       holeOut(ctx, ball);
     } else if (ball.slowTime >= params.STOP_TIME) {
-      ball.body.setLinvel(s, true); // ni 0 ni a la deriva: a la velocidad de lo que pisa
-      ball.body.setAngvel(ZERO, true);
-      ball.stopped = true;
+      restBall(ctx, ball, ctx.time + params.PHYSICS_STEP);
       events.push({ type: 'parada', id: ball.id });
     }
   } else {
     ball.slowTime = 0;
   }
+}
+
+// --- Reposo canónico (prompt 13) ---
+//
+// Una bola "parada" que siguiera siendo un cuerpo dinámico no estaría del todo quieta: cada paso
+// la gravedad la hunde un pelo en el suelo y Rapier la empuja de vuelta, y Rapier guarda de un
+// paso a otro las fuerzas de esos contactos ("arranque en caliente"). Por eso el mismo golpe no
+// daba exactamente lo mismo a los 0,1 s que a los 10 s de pararse. Ahora, al pararse:
+// - se coloca EXACTAMENTE apoyada en lo que pisa: centro = punto del suelo + normal × radio;
+// - velocidad y giro a 0, y se reinicia lo acumulado (contadores, esperas de los obstáculos);
+// - deja de simularse: cuerpo Fixed. Rapier no calcula contactos entre dos cuerpos fijos, así que
+//   también se borran las fuerzas guardadas. Al golpear vuelve a ser dinámica, y siempre parte
+//   del mismo estado;
+// - sobre una plataforma móvil, cuerpo cinemático pegado a su punto de la plataforma.
+// t: tiempo del hoyo al que corresponde la posición actual de la bola
+export function restBall(ctx, ball, t) {
+  const { RAPIER, obstacles } = ctx;
+  const body = ball.body;
+  if (ball.onConveyor) {
+    wakeBall(ctx, ball); // sobre una cinta nunca está parada: la cinta la arrastra
+    return;
+  }
+  if (ball.onGround && ball.groundPoint) {
+    const c = body.translation();
+    const n = ball.groundNormal;
+    const p = ball.groundPoint;
+    const d = (c.x - p.x) * n.x + (c.y - p.y) * n.y + (c.z - p.z) * n.z; // distancia al plano del suelo
+    const k = BALL_RADIUS - d;
+    body.setTranslation({ x: c.x + n.x * k, y: c.y + n.y * k, z: c.z + n.z * k }, false);
+  }
+  body.setLinvel(ZERO, false);
+  body.setAngvel(ZERO, false);
+  ball.anchor = ball.onGround ? obstacles.anchorOf(ball.groundHandle, body.translation(), t) : null;
+  body.setBodyType(ball.anchor ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Fixed, false);
+  if (!ball.anchor) ball.surfaceVelocity = ZERO;
+  Object.assign(ball, { stopped: true, resting: true, slowTime: 0, skims: 0, velocityBefore: ZERO });
+  ball.cooldowns.clear();
+}
+
+// Vuelve a simularse (golpe, un obstáculo que la empuja o actúa sobre ella, colocarla…)
+export function wakeBall(ctx, ball) {
+  if (ball.resting) {
+    ball.body.setBodyType(ctx.RAPIER.RigidBodyType.Dynamic, true);
+    ball.resting = false;
+    ball.anchor = null;
+  }
+  ball.stopped = false;
+  ball.slowTime = 0;
+}
+
+// Tras cada paso, con la bola en reposo: lo único que la puede despertar
+const WAKE_MARGIN = 0.005; // un obstáculo a menos de esto la despierta
+function afterRest(ctx, ball) {
+  const { RAPIER, world, params, obstacles } = ctx;
+  const t = ctx.time + params.PHYSICS_STEP;
+  if (ball.anchor) {
+    // Va con su plataforma: lo que pisa y lo que toca cambian
+    detectGround(ctx, ball, t);
+    ball.contacts = touchingTags(ctx, ball);
+  }
+  if (isOnCupLip(ctx, ball)) {
+    holeOut(ctx, ball); // red de seguridad (ver isOnCupLip)
+    return;
+  }
+  // ¿La toca una parte móvil de un obstáculo (que no sea su plataforma)? Entonces la empuja
+  ctx.wakeShape ??= new RAPIER.Ball(BALL_RADIUS + WAKE_MARGIN);
+  let touched = false;
+  world.intersectionsWithShape(
+    ball.body.translation(),
+    { x: 0, y: 0, z: 0, w: 1 },
+    ctx.wakeShape,
+    (collider) => {
+      const info = obstacles.byHandle.get(collider.handle);
+      if (!info?.movil || info.sensor) return true;
+      if (ball.anchor && info.obstacle.id === ball.anchor.obstacle && info.name === ball.anchor.body) return true;
+      touched = true;
+      return false; // con uno basta
+    },
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    GROUND_RAY_GROUPS,
+    undefined,
+    ball.body,
+  );
+  if (touched) {
+    wakeBall(ctx, ball);
+    return;
+  }
+  // Zonas de los obstáculos (un ventilador puede ponerla en marcha: lo hace con wakeBall)
+  runObstacleActions(ctx, ball, []);
 }
 
 // Material de una superficie en un punto: las paredes y la copa tienen el suyo; el suelo, el de

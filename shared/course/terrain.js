@@ -28,6 +28,9 @@ const SEA_FLOOR_BELOW = 2.5; // fondo del mar, por debajo del agua
 const GRID_EXTENT = 1.45; // la malla llega hasta 1.45 veces el tamaño de la isla
 const JITTER = 0.3; // desorden de los vértices (fracción de casilla), para que no parezca una rejilla
 
+// Altura del terreno llano junto al recorrido (la usan también los soportes)
+export const terrainFlatY = (minLevel) => minLevel * RAMP_RISE - BELOW_COURSE;
+
 // pieces: [{ x, z }] casillas ocupadas; minLevel: nivel más bajo del hoyo
 export function buildTerrain({ holeId, pieces, minLevel }) {
   const seed = hashString(holeId);
@@ -45,7 +48,7 @@ export function buildTerrain({ holeId, pieces, minLevel }) {
 
   const center = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
   const radii = { x: (maxX - minX) / 2 + ISLAND_MARGIN, z: (maxZ - minZ) / 2 + ISLAND_MARGIN };
-  const flatY = minLevel * RAMP_RISE - BELOW_COURSE;
+  const flatY = terrainFlatY(minLevel);
   const waterLevel = flatY - WATER_BELOW;
 
   // Distancia horizontal desde (x, z) hasta la casilla ocupada más cercana (0 si está encima)

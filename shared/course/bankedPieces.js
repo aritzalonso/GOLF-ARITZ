@@ -73,9 +73,8 @@ const curvaPeraltada = {
 // --- pasarela ---
 // Tablón estrecho SIN paredes: conecta por N y S y, si te sales por los lados, caes (al terreno:
 // fuera de límites). Parámetro: ancho, en fracción de la casilla (por defecto 0,5 = 1 m).
-// Por debajo, el canto del tablón y dos postes hasta el fondo del zócalo (solo se ven).
+// Por debajo, el canto del tablón (solo se ve); los pilares los ponen los soportes (supports.js).
 const PLANK = 0.1; // grosor del tablón
-const POST = 0.12; // lado de los postes
 
 const pasarela = {
   sides: [FLAT, null, FLAT, null],
@@ -88,13 +87,10 @@ const pasarela = {
       { x: -w, z: HALF },
     ];
     const plank = block({ x0: -w, x1: w, z0: -HALF, z1: HALF, bottom: -PLANK, top: 0, withTop: false });
-    const posts = [-0.55, 0.55].map((z) =>
-      block({ x0: -POST / 2, x1: POST / 2, z0: z - POST / 2, z1: z + POST / 2, bottom: ctx.bottom, top: -PLANK, withTop: false }),
-    );
     return {
       parts: {
         suelo: [polygon(deck)],
-        remate: [plank, ...posts],
+        remate: [plank],
       },
     };
   },

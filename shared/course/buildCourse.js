@@ -30,6 +30,7 @@ import {
   CUP_RADIUS,
   CUP_DEPTH,
   BASE_DEPTH,
+  BASE_RIM,
   KILL_MARGIN,
   SURFACES,
   DEFAULT_FLOOR_MATERIAL,
@@ -37,7 +38,8 @@ import {
 } from '../constants.js';
 import { PIECE_TYPES } from './pieces.js';
 import { buildWalls, buildWaterRims } from './walls.js';
-import { buildTerrain } from './terrain.js';
+import { buildTerrain, terrainFlatY } from './terrain.js';
+import { buildSupports } from './supports.js';
 import { cleanForMerge, splitTJunctions } from './geometry.js';
 import { VALID_ROTATIONS, SIDE_NAMES, SIDE_DIRS, cellKey, cellCenter, describePiece, localToWorldSide } from './grid.js';
 import { buildObstacles } from '../obstacles/buildObstacles.js';
@@ -56,6 +58,8 @@ export const TAGS = [
   'agua',
   'zona-fuera',
   'tubo', // tubos cerrados (con física; se dibujan semitransparentes)
+  'soporte-roca', // soportes bajo el recorrido (con física: tocarlos es estar fuera)
+  'soporte-madera',
   'aros', // aros de los tubos (solo se ven)
 ];
 
@@ -97,7 +101,8 @@ export function buildCourse(holeData) {
       const { dx, dz } = SIDE_DIRS[localToWorldSide(localSide, piece.rot)];
       return grid.get(cellKey(piece.x + dx, piece.z + dz)) ?? null;
     };
-    const result = piece.type.build({ bottom: bottomY - origin.y, params: piece.params, neighbor });
+    // ctx.bottom: hasta dónde baja el borde de la pieza (un borde fino; debajo van los soportes)
+    const result = piece.type.build({ bottom: -BASE_RIM, params: piece.params, neighbor });
     for (const [tag, geometries] of Object.entries(result.parts)) {
       for (const geometry of geometries) {
         geometry.applyMatrix4(matrix);
@@ -118,11 +123,15 @@ export function buildCourse(holeData) {
   if (!spawn) warn('no hay ninguna pieza "salida"');
   if (!holePosition) warn('no hay ninguna pieza "hoyo"');
 
-  const walls = buildWalls(grid, pieces, bottomY, warn);
+  const walls = buildWalls(grid, pieces, warn);
   for (const { material, geometry } of walls.pared) addWall(material, geometry);
   byTag.base.push(...walls.base);
   byTag.remate.push(...walls.remate);
   byTag.base.push(...buildWaterRims(grid, pieces));
+  // Soportes de roca o madera bajo cada pieza, hasta el terreno
+  const supports = buildSupports({ holeData, grid, pieces, walls: walls.walls, flatY: terrainFlatY(minLevel), holePosition });
+  byTag['soporte-roca'].push(...supports.roca);
+  byTag['soporte-madera'].push(...supports.madera);
 
   // Fusiona todas las geometrías de cada tag en una sola (las paredes, una por material)
   const merge = (geometries) => mergeGeometries(geometries.map((g) => cleanForMerge(g)));

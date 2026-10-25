@@ -174,7 +174,8 @@ export function createHoleRules(physics, course, holeData, config = {}) {
       // Toca (o tiene justo debajo) una superficie de fuera de límites: terreno, agua…
       const outTag = [...ball.contacts, ball.surface].find((tag) => OUT_OF_BOUNDS_SURFACES.includes(tag));
       if (outTag) {
-        goOut(player, outTag);
+        // Los soportes (roca o madera bajo el recorrido): se ha caído
+        goOut(player, outTag.startsWith('soporte') ? 'caida' : outTag);
         continue;
       }
       player.movingTime = ball.stopped ? 0 : player.movingTime + dt;

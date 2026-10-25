@@ -23,6 +23,9 @@ export const RAMP_RISE = 0.5;
 // Cuánto baja el zócalo decorativo por debajo del suelo más bajo del hoyo.
 // Tiene que ser mayor que CUP_DEPTH para que la copa quede escondida dentro.
 export const BASE_DEPTH = 0.5;
+// Borde fino bajo el suelo de las piezas y las paredes (prompt 13): por debajo van los soportes
+// de roca o de madera (shared/course/supports.js), no un zócalo hasta el fondo
+export const BASE_RIM = 0.2;
 
 // La bola está fuera si cae más de esto por debajo del nivel más bajo del hoyo
 export const KILL_MARGIN = 2;
@@ -159,4 +162,4 @@ export const SERVER_LOOP_RATE = 120;
 // Superficies que sacan la bola de límites en cuanto las toca: el terreno de la isla (fuera del
 // recorrido) y las zonas prohibidas. El agua no está aquí: la física decide si la bola rebota
 // sobre ella o se hunde (y entonces avisa a las reglas con el evento 'hundida').
-export const OUT_OF_BOUNDS_SURFACES = ['zona-fuera', 'terreno'];
+export const OUT_OF_BOUNDS_SURFACES = ['zona-fuera', 'terreno', 'soporte-roca', 'soporte-madera'];
