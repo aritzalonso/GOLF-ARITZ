@@ -7,8 +7,9 @@
 //
 // Descripción de un colisionador (la usa shared/physics/obstacleBodies.js):
 //   { shape: 'caja' | 'cilindro' | 'bola', half: [x, y, z] | radius, halfHeight, round,
-//     position: [x, y, z], rotation: [x, y, z, w], material, tag }
+//     position: [x, y, z], rotation: [x, y, z, w], material, tag, sensor?, action?, conveyor? }
 //   tag: 'pared' (no se pisa: la bola rebota y, si se para encima, está fuera) o 'suelo'.
+//   sensor: zona que no choca (solo detecta); action: acción del tipo que se ejecuta con la bola.
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -37,7 +38,9 @@ function place(geometry, position, rotation) {
 
 // Caja de tamaño size = [ancho (x), alto (y), fondo (z)] centrada en "at".
 // round: radio del redondeo de las aristas (en el dibujo y en la física)
-export function addBox(body, { size, at = [0, 0, 0], rotation = IDENTITY, tag, material = 'madera', surface = 'pared', round = 0, solid = true }) {
+// action: nombre de la acción del tipo que se ejecuta cuando la bola choca con ella (seta…)
+// conveyor: { speed, drag } si es una cinta transportadora (arrastra hacia su norte local)
+export function addBox(body, { size, at = [0, 0, 0], rotation = IDENTITY, tag, material = 'madera', surface = 'pared', round = 0, solid = true, action, conveyor }) {
   const geometry = round > 0 ? new RoundedBoxGeometry(...size, 2, round) : new THREE.BoxGeometry(...size);
   body.parts.push({ tag, geometry: place(geometry, at, rotation) });
   if (solid) {
@@ -49,14 +52,22 @@ export function addBox(body, { size, at = [0, 0, 0], rotation = IDENTITY, tag, m
       rotation,
       material,
       tag: surface,
+      action,
+      conveyor,
     });
   }
 }
 
+// Zona invisible (sensor): no choca, solo detecta que la bola está dentro y ejecuta "action"
+// en cada paso (acelerador, trampolín, viento del ventilador, portal, boca del cañón…)
+export function addZone(body, { size, at = [0, 0, 0], rotation = IDENTITY, action }) {
+  body.colliders.push({ shape: 'caja', half: size.map((s) => s / 2), round: 0, position: at, rotation, material: 'madera', sensor: true, action });
+}
+
 // Cilindro vertical (eje Y) de radio "radius" y alto "height" centrado en "at"
-export function addCylinder(body, { radius, height, at = [0, 0, 0], rotation = IDENTITY, tag, material = 'madera', surface = 'pared', solid = true, segments = 16 }) {
+export function addCylinder(body, { radius, height, at = [0, 0, 0], rotation = IDENTITY, tag, material = 'madera', surface = 'pared', solid = true, segments = 16, action }) {
   body.parts.push({ tag, geometry: place(new THREE.CylinderGeometry(radius, radius, height, segments), at, rotation) });
-  if (solid) body.colliders.push({ shape: 'cilindro', radius, halfHeight: height / 2, position: at, rotation, material, tag: surface });
+  if (solid) body.colliders.push({ shape: 'cilindro', radius, halfHeight: height / 2, position: at, rotation, material, tag: surface, action });
 }
 
 export function addSphere(body, { radius, at = [0, 0, 0], tag, material = 'madera', surface = 'pared', solid = true }) {

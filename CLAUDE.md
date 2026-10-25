@@ -192,6 +192,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     llevan pared inclinada que sigue la pendiente.
   - `curva`: cuarto de círculo de radio TILE_SIZE centrado en la esquina SE local. Conecta
     por S y E y lleva su propia pared curva siguiendo el arco.
+  - `agua` (prompt 8): casilla de agua, `WATER_DROP` (6 cm) más baja que el suelo, que conecta
+    por los 4 lados (paredes automáticas como cualquier pieza). Tag `agua`, material interno
+    `agua` (sin rebote ni rodadura). Donde linda con un suelo, `buildWaterRims` (walls.js) pone
+    un borde visual. Se dibuja con el shader `client/poolWater.js`. Qué pasa al tocarla: ver
+    "Agua" en Obstáculos.
 - **Paredes automáticas** (`walls.js`):
   - un borde lleva pared si la pieza conecta por ese lado y NO hay vecino que conecte de
     vuelta a la misma altura absoluta;
@@ -205,7 +210,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Constructor compartido** (`buildCourse.js`): solo usa el núcleo de Three.js y addons sin
   navegador, porque el servidor lo usará en Node. Devuelve
   `{ parts: [{ tag, geometry }], spawn, hole: { position, radius }, bounds, terrain, killY, warnings }`.
-  - Tags con física: `suelo`, `pared`, `copa`, `terreno` (y `agua`, `zona-fuera` preparados).
+  - Tags con física: `suelo`, `pared`, `copa`, `terreno`, `agua` (y `zona-fuera` preparado).
     Solo visuales: `sensor-hoyo`, `base` (zócalo), `decoracion` (alfombrilla), `remate` (parte
     de arriba redondeada de las paredes: cilindros, tubos en las curvas y bolitas en las
     esquinas) y `marcador` (marcadores de salida).
@@ -254,6 +259,41 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     `periodo`, `cabeza`); en los lados va alto, por encima de las paredes;
   - `puerta`: bloque de pared a pared que SUBE desde debajo del césped hasta 45 cm
     (`tiempoAbierta`, `tiempoCerrada`, `velocidad`): como mucho levanta la bola, nunca la aplasta.
+- **Tipos que ACTÚAN sobre la bola** (prompt 8). Cada uno tiene `actions`; sus colisionadores
+  llevan `action` (y `sensor: true` si son zonas, con `addZone`):
+  - `acelerador`: placa con flechas; su velocidad hacia el norte local pasa a ser al menos
+    `velocidad` (sin frenar a una más rápida ni tocar la lateral), con `enfriamiento` por bola;
+  - `seta`: tallo (choque) con sombrero; sale con `max(entrada × rebote, impulsoMinimo)`,
+    reflejada sobre la normal;
+  - `trampolin`: lanza con `fuerza` a `angulo`, en la dirección de la bola o `'fija'` (norte
+    local), y le quita el giro (el salto es siempre el mismo);
+  - `cinta`: suelo fijo con `conveyor` (velocidad de arrastre); la rodadura lleva la bola a la
+    velocidad de la cinta con `arrastre` y, al contrario que en una plataforma, **nunca** cuenta
+    como parada encima (la arrastra hasta sacarla);
+  - `ventilador`: aspas (`pose(t)`) y zona de viento con aceleración
+    `fuerza × (1 − distancia/alcance)`; `encendido`/`apagado` según t (`fanIsOn`); despierta a una
+    bola parada si puede con la rodadura;
+  - `teletransporte`: portales enlazados por `nombre`/`destino`; sale por el otro con la misma
+    velocidad en los ejes del portal (o `velocidadSalida`), 35 cm por delante, +1 al contador de
+    teletransportes y espera común de 0,6 s;
+  - `canon`: búnker con boca (`boca`, `ancho`) que atrapa la bola (oculta, sin colisionador ni
+    gravedad: `ball.captured`); tras `espera` sale desde la punta con el vector fijo `fuerza` ·
+    (`angulo`, `inclinacion`). R funciona normal (`placeBall` deshace la captura).
+- **Acciones** (`shared/physics/obstacleActions.js`): tras cada paso, para cada bola, se miran
+  las zonas que toca AHORA (consulta de solapamiento) y los choques que Rapier ha resuelto con
+  colisionadores con acción. La acción recibe `{ params, obstacle, t, dt, contact, ball }`; `ball`
+  es un mando: `velocity`, `velocityBefore`, `setVelocity(v, quitarGiro)`, `unstop`,
+  `cooldown(clave, s)`, `teleport`, `capture`, `findObstacle(nombre)` y `emit(accion)`.
+- **Evento `'obstaculo'`**: `{ type, tipo, obstaculo (id), id (bola), accion, position, t }` (t =
+  tiempo del hoyo). Las reglas lo reenvían y el servidor lo manda a todos. El cliente lo escribe
+  en la consola en desarrollo y lanza su efecto (`client/obstacleEffects.js`: flechas y cinta
+  que se desplazan, viento, seta y trampolín que se aplastan, portal que destella, cañón que
+  apunta, retrocede y echa humo, salpicaduras), que empieza cuando el dibujo llega a su t.
+- **Agua** (`shared/physics/water.js`): al tocarla (contacto resuelto), si la velocidad horizontal
+  ≥ `SKIM_SPEED` (3,5 m/s), cae con ≤ `SKIM_MAX_ANGLE` (20°) y lleva < `SKIM_MAX` (3) rebotes,
+  rebota como una piedra (pierde `SKIM_LOSS` 25 % y sale a ≥ `SKIM_MIN_UP` 1,2 m/s hacia
+  arriba); si no, se hunde: evento físico `'hundida'` → las reglas dan `'fuera'` con motivo
+  `'agua'` ("¡Al agua!"). Las dos cosas salpican (evento `'obstaculo'` con tipo `'agua'`).
 - **Física** (`shared/physics/obstacleBodies.js`): partes fijas = cuerpos `fixed`; móviles =
   `kinematicPositionBased`, con `setNextKinematicTranslation/Rotation(pose(t + dt))` antes de cada
   paso (Rapier calcula su velocidad y empujan de verdad). `physics.time = stepCount × PHYSICS_STEP`.
@@ -270,9 +310,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles`: determinismo de `pose(t)` y de una simulación en hole02, la barra
-  empuja, la plataforma lleva la bola "parada", R tras golpear desde la plataforma, la puerta
-  cerrada bloquea y abierta deja pasar, y una plataforma que aplasta no hace atravesar el suelo.
+- `npm run test:obstacles` (15 pruebas): determinismo de `pose(t)` y de una simulación en
+  hole02, la barra empuja, la plataforma lleva la bola "parada", R tras golpear desde la
+  plataforma, la puerta cerrada bloquea y abierta deja pasar, una plataforma que aplasta no hace
+  atravesar el suelo; y acelerador, seta, trampolín, cinta, ventilador, teletransporte, cañón
+  (dos disparos idénticos) y agua (rebote rasante / fuera por `'agua'`).
 
 ### Módulo de reglas compartido (`shared/rules/`)
 - Igual que la física: sin DOM ni Node. Envuelve la física de un hoyo y lleva la cuenta de cada
@@ -294,13 +336,13 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   la red.)
 - Estado del jugador: `'jugando' | 'embocado' | 'maximo'`, más `respawning` mientras reaparece.
 - Eventos: `'golpe'`, `'fuera'` (`reason`), `'reaparecida'` (`cause`: `'fuera'` | `'reinicio'`),
-  `'embocada'` (`strokes`, `par`, `term`) y `'maximo'`.
+  `'embocada'` (`strokes`, `par`, `term`), `'maximo'` y `'obstaculo'` (reenviado de la física).
 - **Fuera de límites** (`'fuera'`), con su motivo:
   - `'caida'`: la bola baja de `killY`;
   - `'pared'`: la bola se para encima de una pared;
-  - `'terreno'` / `'agua'` / `'zona-fuera'`: la bola **toca** (contactos de la física) o tiene
-    justo debajo una superficie de `OUT_OF_BOUNDS_SURFACES`. El terreno de la isla saca la bola
-    al instante; agua y zona prohibida están preparadas (aún no hay piezas con ellas);
+  - `'terreno'` / `'zona-fuera'`: la bola **toca** (contactos de la física) o tiene justo debajo
+    una superficie de `OUT_OF_BOUNDS_SURFACES`. El terreno de la isla saca la bola al instante;
+  - `'agua'`: la bola se ha hundido en una pieza de agua (evento físico `'hundida'`);
   - `'atascada'`: más de `MAX_ROLL_TIME` (30 s) moviéndose sin parar.
 
   La bola desaparece de la física y, tras `REAPPEAR_DELAY` (0,8 s), reaparece parada en
@@ -392,6 +434,8 @@ GOLF/
 │   ├── courseView.js     # Dibuja un hoyo (césped y otros materiales, madera, zócalo, terreno…)
 │   ├── holeMarks.js      # Marcas de medida en el suelo (campo "marcas" del hoyo)
 │   ├── obstaclesView.js  # Dibuja los obstáculos y los mueve con pose(t)
+│   ├── obstacleEffects.js# Efectos de los obstáculos (flechas, viento, humo, salpicaduras…)
+│   ├── poolWater.js      # Shader del agua de las piezas 'agua'
 │   ├── textures.js       # Texturas generadas con canvas (césped, madera, tierra…)
 │   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
 │   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
@@ -430,14 +474,17 @@ GOLF/
     │   ├── courseColliders.js # Colisionadores del recorrido y sensor del hoyo
     │   ├── materials.js       # Material de cada parte y reglas de combinación de Rapier
     │   ├── shotStats.js       # Medidor del último golpe (distancia, altura, botes…)
-    │   ├── obstacleBodies.js  # Cuerpos fijos y cinemáticos de los obstáculos
+    │   ├── obstacleBodies.js  # Cuerpos fijos y cinemáticos de los obstáculos, zonas y cintas
+    │   ├── obstacleActions.js # Acciones de los obstáculos sobre la bola y captura del cañón
+    │   ├── water.js           # Agua: rebote de piedra o se hunde
     │   └── params.js          # Parámetros editables en vivo (y copia de SURFACES)
     ├── obstacles/
     │   ├── index.js           # Registro de tipos de obstáculo
     │   ├── buildObstacles.js  # Datos del hoyo → instancias con poseAt(t)
     │   ├── params.js          # Validación de parámetros con avisos
     │   ├── parts.js           # Piezas visuales + colisionadores, ease()
-    │   └── types/             # molino, barra, plataforma, pendulo, puerta
+    │   └── types/             # molino, barra, plataforma, pendulo, puerta, acelerador,
+    │                          #   seta, trampolin, cinta, ventilador, teletransporte, canon
     ├── course/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Funciones de geometría de bajo nivel (bloques, polígonos, copa…)
@@ -449,7 +496,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01, hole02 (obstáculos), lab.js (laboratorio) e index.js
+    └── holes/            # hole01, hole02, hole03, lab.js (laboratorio) e index.js
 ```
 
 ## Flujo de una partida
@@ -549,8 +596,13 @@ Depuración (solo desarrollo):
     zona de paredes 3×3 para choques de frente y a 45°; salto (rampa abierta, hueco de 2 m y
     aterrizaje medio metro más abajo, que acaba en el hoyo); plataforma alta con 6 materiales;
     **obstáculos** (barra, molino, péndulo y puerta seguidos) y un **ascensor** que sube a una
-    zona alta (zonas `obstaculos`, `ascensor` y `alto`).
-  - "Cargar hole02 (obstáculos)" o `golf.cargarHoyo('hole02')`: el hoyo 2 de verdad.
+    zona alta (zonas `obstaculos`, `ascensor` y `alto`); un **carril por cada obstáculo que
+    actúa** (zonas `acelerador`, `seta`, `trampolin`, `cinta`, `ventilador`, `teletransporte`,
+    `canon` y `agua`).
+  - "Cargar hole02 (obstáculos)" / "Cargar hole03 (cañón y agua)" o `golf.cargarHoyo('hole02')`
+    / `golf.cargarHoyo('hole03')`: los hoyos 2 y 3 de verdad.
+  - En desarrollo, cada vez que un obstáculo actúa sale en la consola del navegador una línea
+    `[obstáculo] tipo · acción · jugador en (x, y, z)`.
   - "Zona" + "Ir a la zona" coloca tu bola allí; "Caer sobre" + "Dejar caer desde 1 m / 2 m" la
     deja caer sobre ese material de la plataforma.
   - "Último golpe": recorrido, en línea recta, altura máxima, tiempo en el aire, botes, tiempo
@@ -668,7 +720,8 @@ marcador.)
 
 ## Estado actual
 
-- Prompt actual: 7 terminado (obstáculos, parte 1). Siguiente: 8 (obstáculos, parte 2).
+- Prompt actual: 8 terminado (obstáculos, parte 2: los que actúan sobre la bola, y agua).
+  Siguiente: 9 (pantalla de entrada, colores y nombres).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -721,6 +774,11 @@ marcador.)
     sumado), último golpe anclado a la plataforma, antiatravesar; zona de obstáculos y ascensor
     en el laboratorio; `hole02` "El molino del prado" (par 4) y `npm run test:obstacles`
     (7 pruebas). Hoja de ruta reordenada.
+  - Prompt 8: obstáculos que actúan (acelerador, seta, trampolín, cinta, ventilador,
+    teletransporte, cañón) con zonas y acciones (`obstacleActions.js`), evento `'obstaculo'` a los
+    clientes con efectos visuales, pieza `agua` (rebote de piedra o "¡Al agua!"), carriles en el
+    laboratorio, `hole03` "La isla del cañón" (par 4: acelerador → trampolín sobre el lago →
+    arena → cinta → cañón a la isla con setas) y `test:obstacles` con 15 pruebas.
 - Notas:
   - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS
     casi no avanzan: para capturas, congelar o copiar los elementos animados. No pasa con GPU.

@@ -196,6 +196,212 @@ test('7. Plataforma que baja sobre una bola: no atraviesa el suelo y R funciona'
   return { problems, info: `altura mínima del centro: ${lowest.toFixed(3)} m` };
 });
 
+// --- Parte 2: obstáculos que actúan sobre la bola (carriles del laboratorio, x = 52…80) ---
+// Cada carril empieza en z = 0 y va hacia el norte (−Z).
+
+// Mundo del laboratorio con una bola en "start"; devuelve { world, events, step(t) }
+function labWorld(start) {
+  const world = createPhysics(RAPIER, labCourse);
+  world.addBall('b', start);
+  const events = [];
+  const stepTo = (t, onStep = () => {}) =>
+    runUntil(world, t, () => {
+      events.push(...world.drainEvents());
+      onStep(world.getBallState('b'));
+    });
+  return { world, events, stepTo };
+}
+const speedOf = (v) => Math.hypot(v.x, v.y, v.z);
+const flatSpeed = (v) => Math.hypot(v.x, v.z);
+
+test('8. Acelerador: una bola lenta sale a ≥ velocidad; una rápida no frena', () => {
+  const problems = [];
+  // Lenta: 2 m/s desde el principio del carril (llega a la placa a ~1,2 m/s)
+  const slow = labWorld({ x: 52, y: BALL_RADIUS, z: 0 });
+  slow.world.hit('b', NORTH, 2);
+  let fastest = 0;
+  slow.stepTo(3, (ball) => (fastest = Math.max(fastest, flatSpeed(ball.velocity))));
+  const boosted = slow.events.some((e) => e.type === 'obstaculo' && e.tipo === 'acelerador');
+  slow.world.dispose();
+  if (!boosted) problems.push('no ha llegado el evento del acelerador');
+  if (fastest < 5.95) problems.push(`la bola lenta solo ha llegado a ${fastest.toFixed(2)} m/s (debería ≥ 6)`);
+
+  // Rápida: 9 m/s. Velocidad al pasar z = −3 con acelerador y en la pista sin acelerador
+  const speedAt = (x) => {
+    const w = labWorld({ x, y: BALL_RADIUS, z: 0 });
+    w.world.hit('b', NORTH, 9);
+    let measured = null;
+    w.stepTo(1, (ball) => {
+      if (measured === null && ball.position.z < -3) measured = flatSpeed(ball.velocity);
+    });
+    w.world.dispose();
+    return measured;
+  };
+  const withPlate = speedAt(52);
+  const without = speedAt(0);
+  if (withPlate < without - 0.01) problems.push(`la rápida ha frenado: ${withPlate.toFixed(2)} m/s con acelerador, ${without.toFixed(2)} sin él`);
+  return { problems, info: `lenta → ${fastest.toFixed(2)} m/s; rápida: ${withPlate.toFixed(2)} m/s (sin acelerador ${without.toFixed(2)})` };
+});
+
+test('9. Seta: la bola rebota con al menos impulsoMinimo', () => {
+  // Seta en z = −6 (radio 0,18). La bola llega despacio (~0,8 m/s)
+  const w = labWorld({ x: 56, y: BALL_RADIUS, z: -5 });
+  w.world.hit('b', NORTH, 1.5);
+  let after = null;
+  w.stepTo(3, (ball) => {
+    if (after === null && ball.velocity.z > 0.05) after = flatSpeed(ball.velocity); // ya va hacia atrás
+  });
+  w.world.dispose();
+  const seta = labCourse.obstacles.find((o) => o.tipo === 'seta');
+  const problems = [];
+  if (after === null) problems.push('la bola no ha rebotado');
+  else if (after < seta.params.impulsoMinimo - 0.05) problems.push(`sale a ${after.toFixed(2)} m/s (mínimo ${seta.params.impulsoMinimo})`);
+  return { problems, info: `sale a ${after?.toFixed(2)} m/s (impulsoMinimo ${seta.params.impulsoMinimo})` };
+});
+
+test('10. Trampolín: la bola alcanza la altura esperada', () => {
+  // Trampolín en z = −4: fijo al norte, 45°, 6 m/s → altura ≈ (6·sin 45°)² / 2g
+  const w = labWorld({ x: 60, y: BALL_RADIUS, z: -2 });
+  w.world.hit('b', NORTH, 2);
+  let top = 0;
+  w.stepTo(3, (ball) => (top = Math.max(top, ball.position.y - BALL_RADIUS)));
+  w.world.dispose();
+  const expected = (6 * Math.sin(Math.PI / 4)) ** 2 / (2 * 9.81);
+  const error = Math.abs(top - expected) / expected;
+  return {
+    problems: error > 0.15 ? [`altura ${top.toFixed(3)} m, esperada ${expected.toFixed(3)} m`] : [],
+    info: `${top.toFixed(3)} m (esperada ${expected.toFixed(3)} m, sin contar el rozamiento del aire)`,
+  };
+});
+
+test('11. Cinta: una bola parada encima acaba fuera y nunca está "parada" sobre ella', () => {
+  // Cinta de z = −3,1 a −6,9, hacia el norte a 2 m/s
+  const w = labWorld({ x: 64, y: BALL_RADIUS + 0.003, z: -4 });
+  let stoppedOnBelt = false;
+  let rodeBelt = false;
+  w.stepTo(4, (ball) => {
+    if (ball.onConveyor) {
+      rodeBelt = true;
+      if (ball.stopped && w.world.time > 0.05) stoppedOnBelt = true;
+    }
+  });
+  const end = w.world.getBallState('b');
+  w.world.dispose();
+  const problems = [];
+  if (!rodeBelt) problems.push('la bola no ha estado sobre la cinta');
+  if (stoppedOnBelt) problems.push('la bola se ha marcado parada encima de la cinta');
+  if (end.position.z > -7) problems.push(`no ha salido de la cinta (z = ${end.position.z.toFixed(2)})`);
+  if (end.onConveyor) problems.push('sigue encima de la cinta');
+  return { problems, info: `acaba en z = ${end.position.z.toFixed(2)}, ${end.stopped ? 'parada' : 'moviéndose'} fuera de la cinta` };
+});
+
+test('12. Ventilador: encendido desvía la bola; apagado, no', () => {
+  // Ventilador en x = 69,2, z = −6, soplando al oeste. Encendido de 0 a 3 s, apagado de 3 a 6 s
+  const sideways = (shootAt) => {
+    const w = labWorld({ x: 68, y: BALL_RADIUS, z: -2 });
+    w.stepTo(shootAt);
+    w.world.hit('b', NORTH, 5);
+    let x = null;
+    w.stepTo(shootAt + 2.5, (ball) => {
+      if (x === null && ball.position.z < -8.5) x = ball.position.x;
+    });
+    w.world.dispose();
+    return x - 68;
+  };
+  const on = sideways(0.1);
+  const off = sideways(3.1);
+  const problems = [];
+  if (!(on < -0.3)) problems.push(`encendido solo la desvía ${on.toFixed(3)} m`);
+  if (Math.abs(off) > 0.05) problems.push(`apagado la desvía ${off.toFixed(3)} m`);
+  return { problems, info: `encendido: ${on.toFixed(2)} m; apagado: ${off.toFixed(3)} m` };
+});
+
+test('13. Teletransporte: sale por el otro portal con su velocidad y el contador sube', () => {
+  // Portal A en z = −4 → portal B en z = −12 (los dos miran al norte)
+  const w = labWorld({ x: 72, y: BALL_RADIUS, z: -1 });
+  w.world.hit('b', NORTH, 3);
+  let before = null;
+  let after = null;
+  let lastTp = w.world.getBallState('b').teleports;
+  let lastVelocity = null;
+  let tpBefore = null;
+  w.stepTo(2, (ball) => {
+    if (after === null && ball.teleports !== lastTp) {
+      before = lastVelocity;
+      tpBefore = lastTp;
+      after = { velocity: { ...ball.velocity }, position: { ...ball.position }, tp: ball.teleports };
+    }
+    lastTp = ball.teleports;
+    lastVelocity = { ...ball.velocity };
+  });
+  w.world.dispose();
+  const problems = [];
+  if (!after) return { problems: ['no se ha teletransportado'] };
+  const exit = { x: 72, y: BALL_RADIUS + 0.005, z: -12 - 0.35 };
+  if (distance(after.position, exit) > 0.05) problems.push(`sale en ${fmt(after.position)}, se esperaba ${fmt(exit)}`);
+  const change = Math.abs(speedOf(after.velocity) - speedOf(before)) / speedOf(before);
+  if (change > 0.05 || after.velocity.z >= 0) problems.push(`velocidad ${fmt(before)} → ${fmt(after.velocity)}`);
+  if (after.tp !== tpBefore + 1) problems.push(`el contador ha pasado de ${tpBefore} a ${after.tp}`);
+  return { problems, info: `${speedOf(before).toFixed(2)} → ${speedOf(after.velocity).toFixed(2)} m/s; contador ${tpBefore} → ${after.tp}` };
+});
+
+test('14. Cañón: dos disparos dan exactamente la misma trayectoria', () => {
+  // Cañón en z = −2 con la boca al sur. Se entra con dos velocidades distintas
+  const trajectory = (speed) => {
+    const w = labWorld({ x: 76, y: BALL_RADIUS, z: 0 });
+    w.world.hit('b', NORTH, speed);
+    const points = [];
+    let hidden = false;
+    let fired = false;
+    w.stepTo(5, (ball) => {
+      if (ball.hidden) hidden = true;
+      if (hidden && !ball.hidden) fired = true;
+      if (fired && points.length < 120) points.push(`${ball.position.x},${ball.position.y},${ball.position.z}`);
+    });
+    w.world.dispose();
+    return { points, hidden };
+  };
+  const a = trajectory(2);
+  const b = trajectory(2.6);
+  const problems = [];
+  if (!a.hidden || !b.hidden) problems.push('la bola no ha quedado oculta dentro del cañón');
+  if (a.points.length < 120) problems.push('el cañón no ha disparado');
+  if (a.points.join('|') !== b.points.join('|')) problems.push('las dos trayectorias son distintas');
+  return { problems, info: `${a.points.length} pasos idénticos tras el disparo` };
+});
+
+test('15. Agua: rápida y rasante → rebota y cruza; lenta → fuera "agua"', () => {
+  // Agua de z = −3 a −7 en el carril x = 80
+  const tryShot = (speed) => {
+    const world = createPhysics(RAPIER, labCourse);
+    const rules = createHoleRules(world, labCourse, lab);
+    rules.addPlayer('p');
+    world.placeBall('p', { x: 80, y: BALL_RADIUS, z: 0 });
+    rules.hit('p', NORTH, speed);
+    const events = [];
+    const dt = world.params.PHYSICS_STEP;
+    while (world.time < 4) {
+      rules.step(dt);
+      events.push(...rules.drainEvents());
+      if (events.some((e) => e.type === 'fuera')) break;
+    }
+    const ball = world.getBallState('p');
+    world.dispose();
+    return { events, z: ball?.position.z ?? null };
+  };
+  const problems = [];
+  const fast = tryShot(10);
+  const skims = fast.events.filter((e) => e.type === 'obstaculo' && e.tipo === 'agua' && e.accion === 'rebote').length;
+  if (skims === 0) problems.push('la rápida no ha rebotado en el agua');
+  if (fast.events.some((e) => e.type === 'fuera')) problems.push('la rápida ha acabado fuera');
+  else if (fast.z > -7) problems.push(`la rápida no ha cruzado (z = ${fast.z.toFixed(2)})`);
+  const slow = tryShot(3);
+  const out = slow.events.find((e) => e.type === 'fuera');
+  if (!out) problems.push('la lenta no ha salido de límites');
+  else if (out.reason !== 'agua') problems.push(`la lenta ha salido por "${out.reason}" en vez de "agua"`);
+  return { problems, info: `rápida: ${skims} rebotes y cruza hasta z = ${fast.z?.toFixed(2)}; lenta: fuera por "${out?.reason}"` };
+});
+
 let failures = 0;
 console.log();
 for (const { name, fn } of tests) {

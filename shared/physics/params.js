@@ -17,6 +17,11 @@ export const PHYSICS_PARAM_NAMES = [
   'MAX_SHOT_SPEED',
   'MAX_BALL_SPEED',
   'GROUND_RAY_MARGIN',
+  'SKIM_SPEED',
+  'SKIM_MAX_ANGLE',
+  'SKIM_LOSS',
+  'SKIM_MIN_UP',
+  'SKIM_MAX',
 ];
 
 // Campos de cada material de SURFACES

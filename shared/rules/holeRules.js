@@ -16,10 +16,11 @@
 // Estados del jugador: 'jugando' | 'embocado' | 'maximo'
 // Eventos:
 //   { type: 'golpe', id, strokes }
-//   { type: 'fuera', id, reason, penalty }   reason: 'caida' | 'pared' | 'atascada' | etiqueta
+//   { type: 'fuera', id, reason, penalty }   reason: 'caida' | 'pared' | 'atascada' | 'agua' | etiqueta
 //   { type: 'reaparecida', id, cause, penalty }   cause: 'fuera' | 'reinicio'
 //   { type: 'embocada', id, strokes, par, term }
 //   { type: 'maximo', id, strokes }
+//   { type: 'obstaculo', tipo, obstaculo, id, accion, position, t }  (un obstáculo ha actuado)
 
 import {
   DEFAULT_MAX_STROKES,
@@ -121,6 +122,11 @@ export function createHoleRules(physics, course, holeData, config = {}) {
 
     // 1. Lo que ha pasado en la física
     for (const event of physics.drainEvents()) {
+      // Un obstáculo ha actuado (o salpicadura en el agua): se reenvía tal cual a los clientes
+      if (event.type === 'obstaculo') {
+        events.push(event);
+        continue;
+      }
       const player = players.get(event.id);
       if (!player || player.status !== 'jugando' || player.respawning) continue;
 
@@ -133,6 +139,8 @@ export function createHoleRules(physics, course, holeData, config = {}) {
           par: holeData.par,
           term: scoreTerm(player.strokes, holeData.par),
         });
+      } else if (event.type === 'hundida') {
+        goOut(player, 'agua'); // se ha hundido en el agua ("¡Al agua!")
       } else if (event.type === 'parada' && physics.getBallState(player.id)?.surface === 'pared') {
         goOut(player, 'pared'); // se ha quedado parada encima de una pared
       }

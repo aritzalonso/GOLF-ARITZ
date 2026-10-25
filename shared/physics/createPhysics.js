@@ -40,6 +40,7 @@ export function createPhysics(RAPIER, course) {
   // material), así la bola rebota, rueda y se para sobre ellos igual que sobre el resto
   const obstacles = createObstacleBodies(RAPIER, world, course.obstacles ?? [], params);
   for (const [handle, info] of obstacles.byHandle) {
+    if (info.sensor) continue; // las zonas no son superficies
     courseColliders.tagByHandle.set(handle, info.tag);
     courseColliders.materialByHandle.set(handle, info.material);
   }
@@ -47,12 +48,16 @@ export function createPhysics(RAPIER, course) {
   const events = [];
   // time: tiempo del hoyo al empezar el paso que se está calculando
   const ctx = { RAPIER, world, params, course, courseColliders, obstacles, events, time: 0 };
+  // Evento de un obstáculo que actúa sobre una bola (o de una salpicadura): llega a los clientes
+  ctx.emitObstacleEvent = (event) =>
+    events.push({ type: 'obstaculo', ...event, t: Math.round((ctx.time + params.PHYSICS_STEP) * 10000) / 10000 });
   const teleports = new Map(); // id → veces que la bola se ha colocado de golpe
   const shotStats = new Map(); // id → medidor del último golpe o caída
   let accumulator = 0;
   let stepCount = 0;
 
   const countTeleport = (id) => teleports.set(id, (teleports.get(id) ?? 0) + 1);
+  ctx.countTeleport = countTeleport; // también lo usan los portales y el cañón
 
   const holeTime = () => stepCount * params.PHYSICS_STEP;
 
@@ -123,6 +128,8 @@ export function createPhysics(RAPIER, course) {
       contacts: ball.contacts,
       groundNormal: ball.groundNormal,
       holed: ball.holed,
+      hidden: Boolean(ball.captured), // dentro de un cañón: no se dibuja
+      onConveyor: ball.onConveyor,
       teleports: teleports.get(ball.id) ?? 0,
     };
   }

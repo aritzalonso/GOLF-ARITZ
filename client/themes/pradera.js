@@ -38,6 +38,16 @@ export default {
     blanco: 0xffffff,
     plataforma: 0xb9824a,
     ventana: 0x6ec6ff,
+    // Parte 2
+    tallo: 0xf3e9d2, // seta
+    sombrero: 0xe63946,
+    lunares: 0xffffff,
+    trampolin: 0xff5d73, // rosa: que no se confunda con el agua
+    ventilador: 0x5fb3ff,
+    aspaVentilador: 0xf2f2f2,
+    portalMarco: 0x8e5bd6,
+    piedra: 0x8f8a82, // búnker del cañón
+    tubo: 0x3a3f47,
   },
 
   sky: {

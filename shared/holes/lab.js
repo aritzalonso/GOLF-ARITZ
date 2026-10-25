@@ -11,6 +11,8 @@
 //   x = 17..19   plataforma alta (nivel 2 = 1 m) con 6 materiales para dejar caer la bola
 //   x = 22       obstáculos: barra, molino, péndulo y puerta (con suelo entre medias) y, al
 //                final, un ascensor (plataforma móvil) que sube a una zona alta
+//   x = 26..40   un carril por obstáculo que actúa sobre la bola: acelerador, seta, trampolín,
+//                cinta, ventilador, teletransporte (a una isla), cañón (sobre un hueco) y agua
 //
 // Entre cada zona hay al menos una casilla vacía (el terreno de la isla), así no se tocan.
 
@@ -83,6 +85,40 @@ obstaculos.push(
   { tipo: 'plataforma', x: OX, z: -10, destino: { x: 0, z: 0, nivel: 2 }, duracion: 3, pausa: 2, barandas: ['E', 'O'] },
 );
 
+// --- Obstáculos que actúan sobre la bola: un carril para cada uno (prompt 8) ---
+// Cada carril empieza en z = 0 y va hacia el norte. Entre carril y carril, una casilla vacía.
+const lane = (x, from, to) => {
+  for (let z = from; z >= to; z--) add('suelo', x, z);
+};
+const ACTIVE = { acelerador: 26, seta: 28, trampolin: 30, cinta: 32, ventilador: 34, teletransporte: 36, canon: 38, agua: 40 };
+lane(ACTIVE.acelerador, 0, -7);
+obstaculos.push({ tipo: 'acelerador', x: ACTIVE.acelerador, z: -1, velocidad: 6 });
+lane(ACTIVE.seta, 0, -5);
+obstaculos.push({ tipo: 'seta', x: ACTIVE.seta, z: -3 });
+lane(ACTIVE.trampolin, 0, -8);
+obstaculos.push({ tipo: 'trampolin', x: ACTIVE.trampolin, z: -2, angulo: 45, fuerza: 6, direccion: 'fija' });
+lane(ACTIVE.cinta, 0, -5);
+obstaculos.push({ tipo: 'cinta', x: ACTIVE.cinta, z: -2.5, largo: 3.8, velocidadCinta: 2 }); // casillas −2 y −3
+lane(ACTIVE.ventilador, 0, -6);
+// El ventilador está junto a la pared este del carril y sopla hacia el oeste, a lo ancho.
+// Se enciende 3 s y se apaga 3 s
+obstaculos.push({ tipo: 'ventilador', x: ACTIVE.ventilador + 0.6, z: -3, rot: 270, fuerza: 8, alcance: 2.6, ancho: 1.6, encendido: 3, apagado: 3 });
+lane(ACTIVE.teletransporte, 0, -2);
+lane(ACTIVE.teletransporte, -6, -8); // isla separada: solo se llega por el portal
+obstaculos.push(
+  { tipo: 'teletransporte', x: ACTIVE.teletransporte, z: -2, nombre: 'lab-A', destino: 'lab-B' },
+  { tipo: 'teletransporte', x: ACTIVE.teletransporte, z: -6, nombre: 'lab-B' },
+);
+lane(ACTIVE.canon, 0, -1);
+lane(ACTIVE.canon, -4, -6); // aterrizaje, al otro lado de un hueco de 2 casillas
+obstaculos.push({ tipo: 'canon', x: ACTIVE.canon, z: -1, inclinacion: 40, fuerza: 7 });
+add('suelo', ACTIVE.agua, 0);
+add('suelo', ACTIVE.agua, -1);
+add('agua', ACTIVE.agua, -2);
+add('agua', ACTIVE.agua, -3);
+add('suelo', ACTIVE.agua, -4);
+add('suelo', ACTIVE.agua, -5);
+
 // Puntos del suelo (centro de una casilla, a ras de suelo)
 const cellPoint = (x, z, level = 0) => ({ x: x * TILE_SIZE, y: level * RAMP_RISE, z: z * TILE_SIZE });
 
@@ -108,6 +144,7 @@ export default {
       obstaculos: cellPoint(OX, 0),
       ascensor: cellPoint(OX, -9),
       alto: cellPoint(OX, -12, 2),
+      ...Object.fromEntries(Object.entries(ACTIVE).map(([name, x]) => [name, cellPoint(x, 0)])),
     },
     // "Dejar caer": el suelo de cada material de la plataforma
     caidas: Object.fromEntries(PLATFORM.map(([material, x, z]) => [material, cellPoint(x, z, PLATFORM_LEVEL)])),

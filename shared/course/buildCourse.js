@@ -35,7 +35,7 @@ import {
   DEFAULT_WALL_MATERIAL,
 } from '../constants.js';
 import { PIECE_TYPES } from './pieces.js';
-import { buildWalls } from './walls.js';
+import { buildWalls, buildWaterRims } from './walls.js';
 import { buildTerrain } from './terrain.js';
 import { cleanForMerge } from './geometry.js';
 import { VALID_ROTATIONS, SIDE_NAMES, cellKey, cellCenter, describePiece } from './grid.js';
@@ -111,6 +111,7 @@ export function buildCourse(holeData) {
   for (const { material, geometry } of walls.pared) addWall(material, geometry);
   byTag.base.push(...walls.base);
   byTag.remate.push(...walls.remate);
+  byTag.base.push(...buildWaterRims(grid, pieces));
 
   // Fusiona todas las geometrías de cada tag en una sola (las paredes, una por material)
   const merge = (geometries) => mergeGeometries(geometries.map((g) => cleanForMerge(g)));
@@ -179,7 +180,7 @@ function indexPieces(rawPieces, warn) {
   // Un material desconocido (por ejemplo una falta de ortografía) se cambia por el de por defecto
   const checkMaterial = (name, fallback) => {
     if (name === undefined) return fallback;
-    if (SURFACES[name] && name !== 'copa') return name;
+    if (SURFACES[name] && name !== 'copa' && name !== 'agua') return name;
     warn(`material "${name}" desconocido; se usa "${fallback}"`);
     return fallback;
   };

@@ -11,6 +11,7 @@ import { createLights, fitSunToBounds } from './scene.js';
 import { createCourseView } from './courseView.js';
 import { createHoleMarks } from './holeMarks.js';
 import { createObstaclesView } from './obstaclesView.js';
+import { createObstacleEffects } from './obstacleEffects.js';
 import { createFlag } from './flag.js';
 import { createEnvironment } from './environment.js';
 import { createSkyEnvironment } from './envMap.js';
@@ -34,10 +35,12 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
 
   // Recorrido, bandera e isla
   const course = buildCourse(holeData);
-  root.add(createCourseView(course, theme));
+  const courseView = createCourseView(course, theme, { sunDirection });
+  root.add(courseView);
   root.add(createHoleMarks(holeData.marcas)); // marcas de medida (laboratorio)
   const obstaclesView = createObstaclesView(course.obstacles, theme);
   root.add(obstaclesView.object);
+  const effects = createObstacleEffects({ root, obstacles: course.obstacles, view: obstaclesView });
   const holeNumber = Number.parseInt(holeData.id.replace(/\D/g, ''), 10) || 1; // 'hole01' → 1
   const flag = course.hole ? createFlag({ position: course.hole.position, number: holeNumber, theme }) : null;
   if (flag) root.add(flag.object);
@@ -75,11 +78,16 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
       elapsed += dt;
       environment.update(dt, camera);
       flag?.update(elapsed);
+      courseView.userData.update(elapsed);
       if (holeTime !== null) {
         obstaclesView.update(holeTime);
+        effects.update(holeTime);
         colliders.update(holeTime);
       }
     },
+
+    // Un obstáculo ha actuado (o salpicadura): efecto visual (empieza cuando el dibujo llega a su t)
+    onObstacleEvent: (event) => effects.onEvent(event),
 
     // Quita todo de la escena y libera la memoria de la tarjeta gráfica
     dispose() {

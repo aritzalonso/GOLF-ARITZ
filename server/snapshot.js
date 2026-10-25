@@ -23,7 +23,7 @@ export function buildSnapshot(physics, rules, now) {
         q: [q4(q.x), q4(q.y), q4(q.z), q4(q.w)],
         parada: ball.stopped,
         embocada: ball.holed,
-        oculta: false,
+        oculta: ball.hidden, // dentro de un cañón
         tp: ball.teleports,
       });
     } else {

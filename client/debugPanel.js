@@ -23,6 +23,11 @@ const PHYSICS_RANGES = {
   MAX_SHOT_SPEED: [1, 30, 0.5],
   MAX_BALL_SPEED: [1, 50, 0.5],
   GROUND_RAY_MARGIN: [0, 0.2, 0.005],
+  SKIM_SPEED: [0, 15, 0.1],
+  SKIM_MAX_ANGLE: [0, 60, 1],
+  SKIM_LOSS: [0, 1, 0.01],
+  SKIM_MIN_UP: [0, 5, 0.05],
+  SKIM_MAX: [0, 10, 1],
 };
 
 // Rango de cada campo de un material (tabla SURFACES)
@@ -187,6 +192,7 @@ function createLabFolder(gui, { network, onLoadHole }) {
   folder.add({ load: () => onLoadHole('lab') }, 'load').name('Cargar laboratorio');
   folder.add({ back: () => onLoadHole('hole01') }, 'back').name('Volver a hole01');
   folder.add({ hole02: () => onLoadHole('hole02') }, 'hole02').name('Cargar hole02 (obstáculos)');
+  folder.add({ hole03: () => onLoadHole('hole03') }, 'hole03').name('Cargar hole03 (cañón y agua)');
 
   // Controles que solo sirven dentro del laboratorio (se desactivan en los demás hoyos)
   let labData = null;
@@ -195,7 +201,7 @@ function createLabFolder(gui, { network, onLoadHole }) {
   const goTo = () => labData && network.send(C2S.DEBUG_PLACE, above(labData.puntos[choice.spot], 0));
   const drop = (height) => labData && network.send(C2S.DEBUG_DROP, above(labData.caidas[choice.surface], height));
   const labOnly = [
-    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma', 'obstaculos', 'ascensor', 'alto']).name('Zona'),
+    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma', 'obstaculos', 'ascensor', 'alto', 'acelerador', 'seta', 'trampolin', 'cinta', 'ventilador', 'teletransporte', 'canon', 'agua']).name('Zona'),
     folder.add({ goTo }, 'goTo').name('Ir a la zona'),
     folder.add(choice, 'surface', ['cesped', 'piedra', 'hielo', 'nieve', 'goma', 'arena']).name('Caer sobre'),
     folder.add({ drop1: () => drop(1) }, 'drop1').name('Dejar caer desde 1 m'),

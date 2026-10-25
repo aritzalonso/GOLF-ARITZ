@@ -3,25 +3,38 @@
 //
 // Cada cuerpo (las aspas de un molino, la casa…) es un grupo con una malla por tag de color
 // (las geometrías del mismo tag se fusionan para gastar pocos draw calls).
+// Los tags con textura animada (flechas, cinta, portal) tienen un material propio en cada
+// obstáculo, para que obstacleEffects.js los anime por separado.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { arrowsTexture, beltTexture } from './textures.js';
 
-const ROUGHNESS = { metal: 0.35, acento: 0.45, peligro: 0.5, rojo: 0.5, ventana: 0.2 };
+const ROUGHNESS = { metal: 0.35, acento: 0.45, peligro: 0.5, rojo: 0.5, ventana: 0.2, trampolin: 0.6, tubo: 0.4 };
+
+// Materiales especiales: se crean de nuevo para cada obstáculo
+const SPECIAL = {
+  flechas: () => new THREE.MeshStandardMaterial({ map: arrowsTexture(), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }),
+  cinta: () => new THREE.MeshStandardMaterial({ map: beltTexture(), roughness: 0.8 }),
+  portal: () =>
+    new THREE.MeshBasicMaterial({ color: 0xc9a2ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }),
+};
 
 export function createObstaclesView(obstacles, theme) {
   const group = new THREE.Group();
   const colors = theme.obstacles;
-  const materials = new Map();
+  const shared = new Map();
   const materialFor = (tag) => {
-    if (!materials.has(tag)) {
+    if (SPECIAL[tag]) return SPECIAL[tag]();
+    if (!shared.has(tag)) {
       const color = colors[tag] ?? 0xff00ff; // magenta: falta el color en el tema
-      materials.set(tag, new THREE.MeshStandardMaterial({ color, roughness: ROUGHNESS[tag] ?? 0.8, metalness: tag === 'metal' ? 0.5 : 0 }));
+      shared.set(tag, new THREE.MeshStandardMaterial({ color, roughness: ROUGHNESS[tag] ?? 0.8, metalness: tag === 'metal' || tag === 'tubo' ? 0.5 : 0 }));
     }
-    return materials.get(tag);
+    return shared.get(tag);
   };
 
-  const views = []; // [{ obstacle, name, object }]
+  // [{ obstacle, name, object, meshes: Map tag → malla }]
+  const views = [];
   for (const obstacle of obstacles) {
     for (const body of obstacle.bodies) {
       const object = new THREE.Group();
@@ -31,16 +44,18 @@ export function createObstaclesView(obstacles, theme) {
         if (!byTag.has(tag)) byTag.set(tag, []);
         byTag.get(tag).push(geometry.index ? geometry.toNonIndexed() : geometry);
       }
+      const meshes = new Map();
       for (const [tag, geometries] of byTag) {
         const merged = mergeGeometries(geometries.map(stripToBasics));
         merged.computeVertexNormals();
         const mesh = new THREE.Mesh(merged, materialFor(tag));
-        mesh.castShadow = true;
+        mesh.castShadow = tag !== 'portal' && tag !== 'flechas';
         mesh.receiveShadow = true;
         object.add(mesh);
+        meshes.set(tag, mesh);
       }
       group.add(object);
-      views.push({ obstacle, name: body.name, object });
+      views.push({ obstacle, name: body.name, object, meshes });
     }
   }
 
@@ -56,13 +71,15 @@ export function createObstaclesView(obstacles, theme) {
   }
 
   update(0);
-  return { object: group, update };
+  return { object: group, update, views };
 }
 
 // Para fusionar, todas las geometrías tienen que tener los mismos atributos: nos quedamos con
-// la posición (las normales se recalculan, planas, al fusionar)
+// la posición y las coordenadas de textura (las normales se recalculan, planas, al fusionar)
 function stripToBasics(geometry) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', geometry.attributes.position);
+  const uv = geometry.attributes.uv ?? new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2);
+  g.setAttribute('uv', uv);
   return g;
 }

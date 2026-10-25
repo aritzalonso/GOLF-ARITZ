@@ -10,7 +10,7 @@
 // Lados abiertos (piece.open, por ejemplo el final de una rampa de salto): no llevan pared, solo
 // un faldón visual pegado por dentro al borde para que el zócalo no se vea hueco.
 
-import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS } from '../constants.js';
+import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS, WATER_DROP } from '../constants.js';
 import { block, cylinderBetween, sphereAt } from './geometry.js';
 import { SIDE_NAMES, SIDE_DIRS, oppositeSide, pieceSide, cellKey, describePiece } from './grid.js';
 
@@ -45,6 +45,26 @@ export function buildWalls(grid, pieces, bottomY, warn) {
   }
 
   return { pared, base, remate };
+}
+
+// Bordes del agua: donde una pieza de agua linda con un suelo normal, el agua queda WATER_DROP más
+// baja y se vería un hueco. Ponemos una franja vertical (tag "base", solo visual) por dentro del
+// borde, desde el suelo de al lado hasta el agua.
+export function buildWaterRims(grid, pieces) {
+  const rims = [];
+  for (const piece of pieces) {
+    if (piece.tipo !== 'agua') continue;
+    for (let side = 0; side < 4; side++) {
+      const { dx, dz } = SIDE_DIRS[side];
+      const neighbor = grid.get(cellKey(piece.x + dx, piece.z + dz));
+      if (!neighbor || neighbor.tipo === 'agua') continue;
+      const back = pieceSide(neighbor, oppositeSide(side));
+      if (!back || neighbor.level + back.height !== piece.level) continue; // no conectan a ras
+      const y = piece.level * RAMP_RISE;
+      rims.push(block({ ...insideStrip({ piece, side }), bottom: y - WATER_DROP - 0.01, top: y - 0.001, withTop: false }));
+    }
+  }
+  return rims;
 }
 
 // Remate redondeado: un cilindro a lo largo del centro de la parte de arriba de la pared

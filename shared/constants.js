@@ -95,7 +95,19 @@ export const SURFACES = {
   goma: { friction: 0.9, restitution: 0.85, rolling: 1.2 },
   arena: { friction: 0.9, restitution: 0.0, rolling: 5.0 },
   copa: { friction: 0.5, restitution: 0.1, rolling: 1.0 },
+  // Interno: en el agua la bola no rueda (rebota o se hunde, lo deciden los SKIM_*). Sin
+  // rodadura, porque entre rebote y rebote va tan bajita que el rayo la ve "apoyada"
+  agua: { friction: 0, restitution: 0, rolling: 0 },
 };
+
+// Agua (pieza 'agua'): su superficie está WATER_DROP metros por debajo del suelo.
+// Al tocarla, la bola rebota como una piedra si va rápida y rasante; si no, se hunde (fuera).
+export const WATER_DROP = 0.06;
+export const SKIM_SPEED = 3.5; // velocidad horizontal mínima (m/s) para rebotar
+export const SKIM_MAX_ANGLE = 20; // ángulo máximo de caída sobre el agua (grados) para rebotar
+export const SKIM_LOSS = 0.25; // fracción de la velocidad horizontal que pierde en cada rebote
+export const SKIM_MIN_UP = 1.2; // velocidad mínima hacia arriba (m/s) al rebotar (saltitos de ~7 cm)
+export const SKIM_MAX = 3; // rebotes como mucho antes de hundirse
 
 // ---------------------------------------------------------------------------------------
 // Golpe (modo alternativo): mantener clic y tirar del ratón hacia atrás.
@@ -143,5 +155,6 @@ export const SNAPSHOT_RATE = 60;
 export const SERVER_LOOP_RATE = 120;
 
 // Superficies que sacan la bola de límites en cuanto las toca: el terreno de la isla (fuera del
-// recorrido) y, para piezas futuras, agua y zonas prohibidas
-export const OUT_OF_BOUNDS_SURFACES = ['agua', 'zona-fuera', 'terreno'];
+// recorrido) y las zonas prohibidas. El agua no está aquí: la física decide si la bola rebota
+// sobre ella o se hunde (y entonces avisa a las reglas con el evento 'hundida').
+export const OUT_OF_BOUNDS_SURFACES = ['zona-fuera', 'terreno'];

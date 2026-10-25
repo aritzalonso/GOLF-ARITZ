@@ -7,13 +7,16 @@
 //   vez de teletransportarse a través de ella.
 // - La bola necesita saber la velocidad de lo que pisa (para la rodadura, la parada y el golpe
 //   sobre una plataforma): pointVelocity la calcula exacta con pose(t) y pose(t + dt).
+// - Algunos colisionadores son zonas (sensores) o llevan una acción (ver obstacleActions.js), y
+//   las cintas llevan "conveyor": la velocidad con la que arrastran lo que tienen encima.
 
 import { applySurfaceMaterial } from './materials.js';
 
 export function createObstacleBodies(RAPIER, world, obstacles, params) {
   const bodies = []; // [{ obstacle, name, movil, rigidBody }]
   const colliders = []; // [{ collider, material }] para aplicar los materiales en vivo
-  const byHandle = new Map(); // handle del colisionador → { obstacle, name, movil, tag, material }
+  // handle del colisionador → { obstacle, name, movil, tag, material, sensor, action, conveyor }
+  const byHandle = new Map();
 
   for (const obstacle of obstacles) {
     const poses = obstacle.poseAt(0);
@@ -29,7 +32,22 @@ export function createObstacleBodies(RAPIER, world, obstacles, params) {
         const collider = world.createCollider(colliderDesc(RAPIER, shape), rigidBody);
         applySurfaceMaterial(RAPIER, collider, shape.material, params);
         colliders.push({ collider, material: shape.material });
-        byHandle.set(collider.handle, { obstacle, name: body.name, movil: body.movil, tag: shape.tag, material: shape.material });
+        byHandle.set(collider.handle, {
+          obstacle,
+          name: body.name,
+          movil: body.movil,
+          tag: shape.sensor ? null : shape.tag, // una zona no es una superficie
+          material: shape.material,
+          sensor: Boolean(shape.sensor),
+          action: shape.action ?? null,
+          // Cinta (siempre fija): velocidad de arrastre hacia su norte local, ya en el mundo
+          conveyor: shape.conveyor
+            ? {
+                velocity: obstacle.directionToWorld(body.name, { x: 0, y: 0, z: -shape.conveyor.speed }, 0),
+                drag: shape.conveyor.drag,
+              }
+            : null,
+        });
       }
     }
   }
@@ -71,7 +89,10 @@ export function createObstacleBodies(RAPIER, world, obstacles, params) {
     for (const { collider, material } of colliders) applySurfaceMaterial(RAPIER, collider, material, params);
   }
 
-  return { byHandle, setTargets, pointVelocity, anchorOf, anchorToWorld, applyParams };
+  // Si el colisionador es una cinta: { velocity, drag }; si no, null
+  const conveyorOf = (handle) => byHandle.get(handle)?.conveyor ?? null;
+
+  return { byHandle, setTargets, pointVelocity, anchorOf, anchorToWorld, conveyorOf, applyParams };
 }
 
 function colliderDesc(RAPIER, shape) {
@@ -85,5 +106,8 @@ function colliderDesc(RAPIER, shape) {
   }
   const [x, y, z] = shape.position;
   const [qx, qy, qz, qw] = shape.rotation;
-  return desc.setTranslation(x, y, z).setRotation({ x: qx, y: qy, z: qz, w: qw });
+  return desc
+    .setTranslation(x, y, z)
+    .setRotation({ x: qx, y: qy, z: qz, w: qw })
+    .setSensor(Boolean(shape.sensor));
 }

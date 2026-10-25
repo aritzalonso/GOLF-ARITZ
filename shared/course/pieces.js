@@ -20,6 +20,7 @@ import {
   WALL_THICKNESS,
   HOLE_SENSOR_RADIUS,
   HOLE_SENSOR_HEIGHT,
+  WATER_DROP,
 } from '../constants.js';
 import {
   UP,
@@ -192,4 +193,20 @@ const curva = {
   },
 };
 
-export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva };
+// Agua: casilla con agua en vez de césped, un poco más baja (WATER_DROP). Conecta por los 4 lados
+// como un suelo (lleva paredes automáticas igual). La física decide qué pasa al tocarla: rebote
+// de piedra si la bola va rápida y rasante, o se hunde (shared/physics/water.js).
+// Los bordes de piedra entre el agua y el suelo de al lado los pone buildCourse (waterRims).
+const agua = {
+  sides: [FLAT, FLAT, FLAT, FLAT],
+  build(ctx) {
+    return {
+      parts: {
+        agua: [polygon(SQUARE, [], -WATER_DROP)],
+        base: [bottomPlate(SQUARE, ctx)],
+      },
+    };
+  },
+};
+
+export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva, agua };

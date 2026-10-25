@@ -4,6 +4,7 @@
 //   { nombre: { default, min?, max?, integer?, options?, sides?, vector? } }
 // - número: se comprueba que sea un número y que esté entre min y max (si no, se avisa y se
 //   usa el límite o el valor por defecto);
+// - string: un texto (por ejemplo el nombre de un portal);
 // - options: el valor tiene que ser uno de la lista;
 // - sides: lista de lados ('N', 'E', 'S', 'O');
 // - vector: objeto con números (por ejemplo { x, z, nivel }); los que falten valen lo del default.
@@ -27,6 +28,9 @@ function checkValue(name, spec, value, warn, label) {
     return used;
   };
 
+  if (spec.string) {
+    return typeof value === 'string' ? value : complain('tiene que ser un texto', fallback);
+  }
   if (spec.options) {
     return spec.options.includes(value) ? value : complain(`vale ${JSON.stringify(value)}, que no es ninguno de ${spec.options.join(' / ')}`, fallback);
   }

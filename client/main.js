@@ -240,6 +240,16 @@ const OUT_REASONS = {
 const strokesText = (n) => `${n} ${n === 1 ? 'golpe' : 'golpes'}`;
 
 function handleRulesEvent(event) {
+  // Un obstáculo ha actuado sobre una bola (o salpicadura en el agua). De momento: efecto visual
+  // y, en desarrollo, una línea en la consola (más adelante, sonidos y partículas)
+  if (event.type === 'obstaculo') {
+    if (import.meta.env.DEV) {
+      const p = event.position;
+      console.log(`[obstáculo] ${event.tipo} · ${event.accion} · ${playerLabel(event.id)} en (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})`);
+    }
+    world?.onObstacleEvent(event);
+    return;
+  }
   if (!world) return;
 
   // Eventos de otros jugadores: solo un aviso lateral pequeño cuando embocan

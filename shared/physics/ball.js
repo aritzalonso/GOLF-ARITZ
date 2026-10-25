@@ -7,6 +7,8 @@
 
 import { BALL_RADIUS, CUP_DEPTH, DEFAULT_FLOOR_MATERIAL } from '../constants.js';
 import { applyBallMaterial } from './materials.js';
+import { handleWater } from './water.js';
+import { runObstacleActions, updateCapture } from './obstacleActions.js';
 
 const length = (v) => Math.hypot(v.x, v.y, v.z);
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -58,6 +60,13 @@ export function createBall(ctx, id, position) {
     // La rodadura y la parada se miden RESPECTO A ESTA SUPERFICIE
     surfaceVelocity: ZERO,
     slowTime: 0, // segundos seguidos yendo más lenta que STOP_SPEED (respecto a lo que pisa)
+    onConveyor: false, // encima de una cinta: nunca cuenta como parada (la cinta la arrastra)
+    conveyorDrag: 0, // con qué fuerza (m/s²) la lleva la cinta a su velocidad
+    cooldowns: new Map(), // esperas de los obstáculos con esta bola (clave → hasta qué tiempo)
+    captured: null, // atrapada en un cañón: { releaseAt, firePosition, fireVelocity, obstacle }
+    teleported: false, // la ha movido un portal en este paso
+    sunk: false, // se ha hundido en el agua (las reglas la quitarán)
+    skims: 0, // rebotes seguidos sobre el agua
     contacts: [], // etiquetas de las superficies que toca ahora mismo
     velocityBefore: ZERO, // velocidad justo antes del último paso (para medir la fuerza de un choque)
     previous: null,
@@ -81,7 +90,8 @@ export function placeBall(ball, position) {
   ball.body.setLinvel(ZERO, true);
   ball.body.setAngvel(ZERO, true);
   ball.body.setGravityScale(1, true);
-  Object.assign(ball, { stopped: true, holed: false, slowTime: 0 });
+  ball.collider.setEnabled(true); // por si estaba dentro de un cañón
+  Object.assign(ball, { stopped: true, holed: false, slowTime: 0, captured: null, sunk: false, skims: 0 });
   // Sin interpolar desde el sitio anterior: aparece directamente en el nuevo
   saveTransform(ball);
   ball.previous = ball.current;
@@ -110,9 +120,16 @@ export function hitBall(ctx, ball, direction, speed) {
 
 // Se llama justo antes de cada paso de Rapier
 export function beforeStep(ctx, ball) {
-  if (ball.holed) return;
+  if (ball.holed || ball.sunk) return;
   const { params } = ctx;
   const body = ball.body;
+
+  if (ball.captured) {
+    // Dentro de un cañón: quieta y escondida hasta que la dispare
+    body.setLinvel(ZERO, false);
+    body.setAngvel(ZERO, false);
+    return;
+  }
 
   if (ball.stopped) {
     // Parada: va exactamente a la velocidad de lo que pisa (0 en el suelo; la de la plataforma si
@@ -129,7 +146,9 @@ export function beforeStep(ctx, ball) {
     ball.collider.setFriction(surface.friction);
   }
 
-  if (ball.onGround) applyRollingResistance(ball, surface.rolling * params.PHYSICS_STEP);
+  // Sobre una cinta, la rodadura la lleva a la velocidad de la cinta con su propio "arrastre"
+  const brake = ball.onConveyor ? ball.conveyorDrag : surface.rolling;
+  if (ball.onGround) applyRollingResistance(ball, brake * params.PHYSICS_STEP);
 
   // Límite de seguridad de velocidad
   const velocity = body.linvel();
@@ -168,12 +187,27 @@ function applyRollingResistance(ball, brake) {
 // Se llama justo después de cada paso de Rapier
 export function afterStep(ctx, ball) {
   const { world, params, courseColliders, events } = ctx;
-  if (ball.holed) return;
+  if (ball.holed || ball.sunk) return;
+  ball.teleported = false;
+  if (updateCapture(ctx, ball)) {
+    ball.contacts = []; // dentro del cañón no toca nada
+    return;
+  }
 
   preventTunneling(ctx, ball);
   detectGround(ctx, ball, ctx.time + params.PHYSICS_STEP); // posición al final del paso
-  for (const contact of solverContacts(ctx, ball)) bounce(ball, contact, params);
+  const contacts = solverContacts(ctx, ball);
+  for (const contact of contacts) bounce(ball, contact, params);
   limitLipHop(ctx, ball);
+  if (handleWater(ctx, ball, contacts)) {
+    ball.contacts = ['agua'];
+    return; // se ha hundido
+  }
+  runObstacleActions(ctx, ball, contacts);
+  if (ball.captured) {
+    ball.contacts = [];
+    return;
+  }
   ball.contacts = touchingTags(ctx, ball);
   if (ball.onGround && ball.contacts.includes('pared')) alignSpinToVelocity(ball);
 
@@ -190,6 +224,13 @@ export function afterStep(ctx, ball) {
   const v = ball.body.linvel();
   const s = ball.surfaceVelocity;
   const speed = Math.hypot(v.x - s.x, v.y - s.y, v.z - s.z);
+  if (ball.onConveyor) {
+    // AL CONTRARIO que en una plataforma: aunque vaya a la velocidad de la cinta, no está parada.
+    // La cinta la arrastra hasta sacarla
+    ball.stopped = false;
+    ball.slowTime = 0;
+    return;
+  }
   if (ball.stopped) {
     // Algo la ha movido (otra bola, un obstáculo, una pendiente fuerte…)
     if (speed > params.STOP_SPEED) {
@@ -243,8 +284,12 @@ export function detectGround(ctx, ball, t) {
     ball.material = materialOf(ctx, handle, origin);
     ball.groundHandle = handle;
     ball.groundPoint = { x: origin.x, y: origin.y - hit.timeOfImpact, z: origin.z };
-    ball.surfaceVelocity = obstacles.pointVelocity(handle, ball.groundPoint, t, params.PHYSICS_STEP) ?? ZERO;
+    const conveyor = obstacles.conveyorOf(handle);
+    ball.onConveyor = Boolean(conveyor);
+    ball.conveyorDrag = conveyor?.drag ?? 0;
+    ball.surfaceVelocity = conveyor?.velocity ?? obstacles.pointVelocity(handle, ball.groundPoint, t, params.PHYSICS_STEP) ?? ZERO;
   } else {
+    ball.onConveyor = false;
     ball.groundNormal = { x: 0, y: 1, z: 0 };
     ball.surface = null; // en el aire se queda con el último material que pisó
     ball.groundHandle = null;
@@ -325,11 +370,14 @@ function touchingTags(ctx, ball) {
   return [...tags];
 }
 
-// Contactos que Rapier ha resuelto en este paso: [{ tag, material, normal }]. La normal apunta
+// Contactos de Rapier en este paso: [{ handle, tag, material, normal, pushed }]. La normal apunta
 // desde la superficie hacia la bola. Hay un contacto por cada triángulo.
+// pushed: Rapier ha frenado de verdad la bola contra esa superficie en este paso (si no, es un
+// contacto "predictivo" de algo que aún no toca o que ya ha dejado de tocar)
 function solverContacts(ctx, ball) {
   const { world, courseColliders } = ctx;
   const center = ball.body.translation();
+  const velocity = ball.body.linvel(); // antes de aplicar ningún rebote
   const contacts = [];
   world.contactPairsWith(ball.collider, (other) => {
     const tag = courseColliders.tagByHandle.get(other.handle);
@@ -342,7 +390,8 @@ function solverContacts(ctx, ball) {
       const sign = flipped ? 1 : -1;
       const normal = { x: n.x * sign, y: n.y * sign, z: n.z * sign };
       const point = { x: center.x - normal.x * BALL_RADIUS, z: center.z - normal.z * BALL_RADIUS };
-      contacts.push({ tag, material: materialOf(ctx, other.handle, point), normal });
+      const pushed = dot(velocity, normal) - dot(ball.velocityBefore, normal) >= MIN_SOLVER_PUSH;
+      contacts.push({ handle: other.handle, tag, material: materialOf(ctx, other.handle, point), normal, pushed });
     });
   });
   return contacts;

@@ -5,11 +5,14 @@ import * as THREE from 'three';
 import { CUP_RADIUS } from '@shared/constants.js';
 import { createNoise2D } from '@shared/course/random.js';
 import { grassTexture, woodTexture, dirtTexture, matTexture, surfaceTexture } from './textures.js';
+import { createPoolWaterMaterial } from './poolWater.js';
 
 const GRASS_TILE = 2; // la textura del césped cubre 2 × 2 m
 const RING_WIDTH = 0.035; // aro blanco alrededor del agujero
 
-export function createCourseView(course, theme) {
+// sunDirection: dirección del sol (para los brillos del agua de las piezas 'agua')
+// Devuelve un grupo; group.userData.update(segundos) anima el agua
+export function createCourseView(course, theme, { sunDirection } = {}) {
   const group = new THREE.Group();
   const c = theme.course;
 
@@ -44,7 +47,7 @@ export function createCourseView(course, theme) {
       prepare: (g) => paintTerrain(g, course.terrain, theme),
     },
     // Preparados para piezas futuras
-    agua: { material: new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) },
+    agua: { material: sunDirection ? createPoolWaterMaterial(theme, sunDirection) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) },
     'zona-fuera': { material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) },
   };
 
@@ -95,6 +98,10 @@ export function createCourseView(course, theme) {
     group.add(ring);
   }
 
+  // El agua se mueve con el tiempo
+  group.userData.update = (time) => {
+    if (looks.agua.material.uniforms) looks.agua.material.uniforms.uTime.value = time;
+  };
   return group;
 }
 

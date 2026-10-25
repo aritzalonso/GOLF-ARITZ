@@ -18,6 +18,7 @@ import { resolveParams } from './params.js';
 // Parámetros que tienen todos los tipos
 const COMMON_PARAMS = {
   desfase: { default: 0, min: -1000, max: 1000 },
+  nombre: { default: '', string: true }, // para que otro obstáculo lo encuentre (portales)
 };
 
 export function buildObstacles(holeData, warn) {
@@ -95,5 +96,30 @@ function createObstacle(raw, index, warn) {
     return { x: p.x, y: p.y, z: p.z };
   }
 
-  return { id: `${raw.tipo}-${index + 1}`, tipo: raw.tipo, params, bodies, poseAt, toLocal, toWorld };
+  // Lo mismo para direcciones (vectores de velocidad): solo se giran, no se desplazan
+  function directionToWorld(bodyName, dir, t) {
+    const d = new THREE.Vector3(dir.x, dir.y, dir.z).transformDirection(bodyMatrices(t).get(bodyName));
+    const size = Math.hypot(dir.x, dir.y, dir.z); // transformDirection normaliza: devolvemos el tamaño
+    if (size === 0) return { x: 0, y: 0, z: 0 };
+    return { x: d.x * size, y: d.y * size, z: d.z * size };
+  }
+  function directionToLocal(bodyName, dir, t) {
+    const inverse = bodyMatrices(t).get(bodyName).clone().invert();
+    const d = new THREE.Vector3(dir.x, dir.y, dir.z).transformDirection(inverse);
+    const size = Math.hypot(dir.x, dir.y, dir.z);
+    if (size === 0) return { x: 0, y: 0, z: 0 };
+    return { x: d.x * size, y: d.y * size, z: d.z * size };
+  }
+
+  return {
+    id: `${raw.tipo}-${index + 1}`,
+    tipo: raw.tipo,
+    params,
+    bodies,
+    poseAt,
+    toLocal,
+    toWorld,
+    directionToWorld,
+    directionToLocal,
+  };
 }

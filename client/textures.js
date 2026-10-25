@@ -167,6 +167,41 @@ export function surfaceTexture(material) {
   return toTexture(canvas);
 }
 
+// Flechas del acelerador: chevrones amarillos sobre fondo transparente, apuntando "arriba" de la
+// textura (hacia el norte de la placa). El cliente la desplaza para que parezcan avanzar.
+export function arrowsTexture() {
+  const size = 128;
+  const { canvas, ctx } = makeCanvas(size, size);
+  ctx.fillStyle = 'rgba(40, 40, 40, 0.55)';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 16;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const y of [size * 0.3, size * 0.8]) {
+    ctx.beginPath();
+    ctx.moveTo(size * 0.18, y + size * 0.16);
+    ctx.lineTo(size * 0.5, y - size * 0.12);
+    ctx.lineTo(size * 0.82, y + size * 0.16);
+    ctx.stroke();
+  }
+  return toTexture(canvas);
+}
+
+// Cinta: goma oscura con listones claros a lo ancho. El cliente la desplaza a la velocidad de la cinta
+export function beltTexture() {
+  const size = 128;
+  const { canvas, ctx } = makeCanvas(size, size);
+  ctx.fillStyle = '#34383d';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#5a6068';
+  for (let y = 0; y < size; y += size / 4) ctx.fillRect(0, y, size, size / 12);
+  ctx.fillStyle = 'rgba(255, 210, 63, 0.9)'; // bordes amarillos
+  ctx.fillRect(0, 0, size / 16, size);
+  ctx.fillRect(size - size / 16, 0, size / 16, size);
+  return toTexture(canvas);
+}
+
 // Zócalo: capas de tierra con piedrecitas. 1 × 1 m.
 export function dirtTexture(theme) {
   const size = 256;
