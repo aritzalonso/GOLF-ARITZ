@@ -87,7 +87,7 @@ export function createDebugPanel({ network, onReplayHole, onLoadHole, onQualityC
   netFolder.add(network.simulator, 'lossPercent', 0, 90, 1).name('Simular pérdida (%)');
   netFolder.close();
 
-  // --- Reglas (en el prompt 8 vendrán de los ajustes de la sala) ---
+  // --- Reglas (en el prompt 10 vendrán de los ajustes de la sala) ---
   const rulesConfig = { maxStrokes: 15, resetPenalty: false };
   const sendRules = () => network.send(C2S.DEBUG_RULES, { ...rulesConfig });
   const rulesFolder = gui.addFolder('Reglas (servidor)');
@@ -186,6 +186,7 @@ function createLabFolder(gui, { network, onLoadHole }) {
   const folder = gui.addFolder('Laboratorio');
   folder.add({ load: () => onLoadHole('lab') }, 'load').name('Cargar laboratorio');
   folder.add({ back: () => onLoadHole('hole01') }, 'back').name('Volver a hole01');
+  folder.add({ hole02: () => onLoadHole('hole02') }, 'hole02').name('Cargar hole02 (obstáculos)');
 
   // Controles que solo sirven dentro del laboratorio (se desactivan en los demás hoyos)
   let labData = null;
@@ -194,7 +195,7 @@ function createLabFolder(gui, { network, onLoadHole }) {
   const goTo = () => labData && network.send(C2S.DEBUG_PLACE, above(labData.puntos[choice.spot], 0));
   const drop = (height) => labData && network.send(C2S.DEBUG_DROP, above(labData.caidas[choice.surface], height));
   const labOnly = [
-    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma']).name('Zona'),
+    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma', 'obstaculos', 'ascensor', 'alto']).name('Zona'),
     folder.add({ goTo }, 'goTo').name('Ir a la zona'),
     folder.add(choice, 'surface', ['cesped', 'piedra', 'hielo', 'nieve', 'goma', 'arena']).name('Caer sobre'),
     folder.add({ drop1: () => drop(1) }, 'drop1').name('Dejar caer desde 1 m'),

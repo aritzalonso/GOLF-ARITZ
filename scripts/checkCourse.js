@@ -20,6 +20,12 @@ for (const { tag, geometry } of course.parts) {
   console.log(`  ${tag.padEnd(12)} ${String(triangleCount(geometry)).padStart(5)} triángulos`);
 }
 
+console.log(`\nObstáculos: ${course.obstacles.length}`);
+for (const obstacle of course.obstacles) {
+  const bodies = obstacle.bodies.map((b) => `${b.name}${b.movil ? ' (móvil)' : ''}: ${b.colliders.length} colisionadores`);
+  console.log(`  ${obstacle.id.padEnd(14)} ${bodies.join(', ')}`);
+}
+
 console.log(`\nSpawn:  ${course.spawn ? fmt(course.spawn) : '—'}`);
 console.log(`Hoyo:   ${course.hole ? `${fmt(course.hole.position)}  radio ${course.hole.radius}` : '—'}`);
 console.log(`Límites: ${fmt(course.bounds.min)} → ${fmt(course.bounds.max)}`);

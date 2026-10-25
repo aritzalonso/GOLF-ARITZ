@@ -18,6 +18,7 @@
 //   hole     { position, radius } centro del agujero (a la altura del suelo) y su radio
 //   bounds   Box3                 caja que envuelve el recorrido (sin el terreno)
 //   terrain  { heightAt, distanceToCourse, waterLevel, center, radii, seed } datos de la isla
+//   obstacles [instancia]          obstáculos (ver shared/obstacles/buildObstacles.js)
 //   killY    número               por debajo de esta altura la bola está fuera
 //   warnings [texto]              avisos de piezas mal colocadas
 
@@ -38,6 +39,7 @@ import { buildWalls } from './walls.js';
 import { buildTerrain } from './terrain.js';
 import { cleanForMerge } from './geometry.js';
 import { VALID_ROTATIONS, SIDE_NAMES, cellKey, cellCenter, describePiece } from './grid.js';
+import { buildObstacles } from '../obstacles/buildObstacles.js';
 
 export const TAGS = [
   'suelo',
@@ -135,6 +137,24 @@ export function buildCourse(holeData) {
     bounds.union(geometry.boundingBox);
   }
 
+  // Obstáculos (molinos, barras…): también cuentan para los límites, tal como están en t = 0
+  const obstacles = buildObstacles(holeData, warn);
+  for (const obstacle of obstacles) {
+    const poses = obstacle.poseAt(0);
+    for (const body of obstacle.bodies) {
+      const { position, rotation } = poses.get(body.name);
+      const matrix = new THREE.Matrix4().compose(
+        new THREE.Vector3(position.x, position.y, position.z),
+        new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w),
+        new THREE.Vector3(1, 1, 1),
+      );
+      for (const { geometry } of body.parts) {
+        geometry.computeBoundingBox();
+        bounds.union(geometry.boundingBox.clone().applyMatrix4(matrix));
+      }
+    }
+  }
+
   // Isla alrededor del recorrido
   const { geometry: terrainGeometry, ...terrain } = buildTerrain({ holeId: holeData.id, pieces, minLevel });
   parts.push({ tag: 'terreno', geometry: terrainGeometry });
@@ -142,6 +162,7 @@ export function buildCourse(holeData) {
   return {
     parts,
     materialAt,
+    obstacles,
     spawn,
     hole: holePosition ? { position: holePosition, radius: CUP_RADIUS } : null,
     bounds,

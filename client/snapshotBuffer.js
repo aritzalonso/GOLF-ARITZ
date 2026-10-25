@@ -22,6 +22,20 @@ export function createSnapshotBuffer() {
     while (snapshots.length > 2 && snapshots[0].t < snapshot.t - KEEP_MS) snapshots.shift();
   }
 
+  // Tiempo del hoyo (s) en el instante renderTime: el de la última instantánea anterior más lo que
+  // ha pasado desde ella. Es lo mismo que "inicio del hoyo + reloj compartido", pero se corrige
+  // con cada instantánea, así nunca se desincroniza aunque el servidor se atasque un momento.
+  // Los obstáculos se dibujan con este tiempo: en el mismo instante que las bolas.
+  function holeTimeAt(renderTime) {
+    if (snapshots.length === 0) return null;
+    let ref = snapshots[0];
+    for (const snapshot of snapshots) {
+      if (snapshot.t <= renderTime) ref = snapshot;
+      else break;
+    }
+    return Math.max(0, ref.ht + (renderTime - ref.t) / 1000);
+  }
+
   // Estado de cada bola en el instante renderTime (ms, en la hora del servidor).
   // Devuelve un Map id → { id, position, quaternion, parada, embocada, oculta, tp }
   function sample(renderTime) {
@@ -69,6 +83,7 @@ export function createSnapshotBuffer() {
   return {
     push,
     sample,
+    holeTimeAt,
     reset() {
       snapshots = [];
     },

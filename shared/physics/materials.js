@@ -13,7 +13,7 @@
 // - Paredes y copa llevan el rozamiento de su material → min(suelo que pisa la bola, pared).
 
 // Tags del recorrido que tienen física ('base', 'decoracion', 'remate' y 'marcador' son solo
-// visuales). 'agua' y 'zona-fuera' aún no los usa ninguna pieza: están preparados para el prompt 13.
+// visuales). 'agua' y 'zona-fuera' aún no los usa ninguna pieza: están preparados para el prompt 8.
 export const PHYSICAL_TAGS = ['suelo', 'pared', 'copa', 'terreno', 'agua', 'zona-fuera'];
 
 // Material de una parte del recorrido. Para el suelo no hay uno fijo (depende de la casilla:

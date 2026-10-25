@@ -1,7 +1,8 @@
 // Instantánea del hoyo: dónde está cada bola en este momento. Se envía a todos unas
 // SNAPSHOT_RATE veces por segundo; los clientes interpolan entre instantáneas.
 //
-// { t: hora del servidor (ms), tick: pasos de física dados,
+// { t: hora del servidor (ms), tick: pasos de física dados, ht: tiempo del hoyo (s, el de los
+//   obstáculos: physics.time),
 //   bolas: [{ id, p: [x, y, z], q: [x, y, z, w], parada, embocada, oculta, tp }] }
 // - p está redondeada a milímetros y q a 4 decimales: los mensajes ocupan menos.
 // - oculta: la bola está reapareciendo (no existe en la física); p es el sitio donde volverá.
@@ -38,5 +39,5 @@ export function buildSnapshot(physics, rules, now) {
       });
     }
   }
-  return { t: Math.round(now * 10) / 10, tick: physics.stepCount, bolas };
+  return { t: Math.round(now * 10) / 10, tick: physics.stepCount, ht: Math.round(physics.time * 10000) / 10000, bolas };
 }

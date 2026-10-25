@@ -17,7 +17,7 @@ const ZERO = { x: 0, y: 0, z: 0 };
 // si cada una está en algún grupo que la otra acepta.
 // - El recorrido usa el valor por defecto (pertenece a todos y choca con todos).
 // - Las bolas pertenecen al grupo 2 (0x0002) y chocan con todo MENOS con el grupo 2: así no
-//   chocan entre ellas (eso llegará en el prompt 10) pero sí con el recorrido.
+//   chocan entre ellas (eso llegará en el prompt 12) pero sí con el recorrido.
 const BALL_GROUP_BITS = 0x0002;
 const BALL_COLLISION_GROUPS = (BALL_GROUP_BITS << 16) | (0xffff & ~BALL_GROUP_BITS);
 // El rayo del suelo tampoco debe "ver" otras bolas (al empezar están todas en la salida)
@@ -52,7 +52,12 @@ export function createBall(ctx, id, position) {
     material: DEFAULT_FLOOR_MATERIAL, // material de lo que pisa (en el aire, el último que pisó)
     friction, // rozamiento que tiene ahora su colisionador
     groundNormal: { x: 0, y: 1, z: 0 },
-    slowTime: 0, // segundos seguidos yendo más lenta que STOP_SPEED
+    groundHandle: null, // colisionador que pisa (null en el aire)
+    groundPoint: null, // punto del suelo justo debajo de la bola
+    // Velocidad de lo que pisa (una plataforma que se mueve, por ejemplo); 0 si está quieto.
+    // La rodadura y la parada se miden RESPECTO A ESTA SUPERFICIE
+    surfaceVelocity: ZERO,
+    slowTime: 0, // segundos seguidos yendo más lenta que STOP_SPEED (respecto a lo que pisa)
     contacts: [], // etiquetas de las superficies que toca ahora mismo
     velocityBefore: ZERO, // velocidad justo antes del último paso (para medir la fuerza de un choque)
     previous: null,
@@ -93,8 +98,10 @@ export function hitBall(ctx, ball, direction, speed) {
   // Giro de rodadura: ω = (arriba × v) / r. Así la bola rueda desde el principio en vez de
   // derrapar hasta que el rozamiento la pone a girar
   const spin = { x: velocity.z / BALL_RADIUS, y: 0, z: -velocity.x / BALL_RADIUS };
+  // Sobre una plataforma que se mueve, el golpe se suma a la velocidad de la plataforma
+  const base = ball.surfaceVelocity;
 
-  ball.body.setLinvel(velocity, true);
+  ball.body.setLinvel({ x: base.x + velocity.x, y: base.y + velocity.y, z: base.z + velocity.z }, true);
   ball.body.setAngvel(spin, true);
   ball.stopped = false;
   ball.slowTime = 0;
@@ -108,8 +115,9 @@ export function beforeStep(ctx, ball) {
   const body = ball.body;
 
   if (ball.stopped) {
-    // Parada: anulamos la pequeña deriva que provoca la gravedad en cada paso
-    body.setLinvel(ZERO, false);
+    // Parada: va exactamente a la velocidad de lo que pisa (0 en el suelo; la de la plataforma si
+    // está encima de una). Así se anula la pequeña deriva que provoca la gravedad en cada paso
+    body.setLinvel(ball.surfaceVelocity, false);
     body.setAngvel(ZERO, false);
     return;
   }
@@ -135,11 +143,15 @@ export function beforeStep(ctx, ball) {
 
 // Rodadura: Rapier no tiene resistencia a la rodadura, así que restamos "brake" (m/s) a la
 // velocidad en el plano del suelo, sin pasarnos de 0 (nunca la hace ir hacia atrás).
+// La velocidad que se frena es la RELATIVA a lo que pisa: sobre una plataforma que se mueve, la
+// bola acaba yendo con la plataforma, no quieta en el aire.
 // El giro se reduce en la misma proporción: si solo frenáramos el avance, el rozamiento con el
 // suelo convertiría parte del giro otra vez en avance y frenaría menos de lo ajustado.
 function applyRollingResistance(ball, brake) {
   const body = ball.body;
-  const v = body.linvel();
+  const s = ball.surfaceVelocity;
+  const absolute = body.linvel();
+  const v = { x: absolute.x - s.x, y: absolute.y - s.y, z: absolute.z - s.z };
   const n = ball.groundNormal;
   const vn = dot(v, n);
   const along = { x: v.x - vn * n.x, y: v.y - vn * n.y, z: v.z - vn * n.z }; // parte en el plano
@@ -148,7 +160,7 @@ function applyRollingResistance(ball, brake) {
 
   const keep = Math.max(0, speed - brake) / speed; // qué fracción de esa velocidad queda
   const lost = 1 - keep;
-  body.setLinvel({ x: v.x - along.x * lost, y: v.y - along.y * lost, z: v.z - along.z * lost }, true);
+  body.setLinvel({ x: absolute.x - along.x * lost, y: absolute.y - along.y * lost, z: absolute.z - along.z * lost }, true);
   const w = body.angvel();
   body.setAngvel({ x: w.x * keep, y: w.y * keep, z: w.z * keep }, true);
 }
@@ -158,7 +170,8 @@ export function afterStep(ctx, ball) {
   const { world, params, courseColliders, events } = ctx;
   if (ball.holed) return;
 
-  detectGround(ctx, ball);
+  preventTunneling(ctx, ball);
+  detectGround(ctx, ball, ctx.time + params.PHYSICS_STEP); // posición al final del paso
   for (const contact of solverContacts(ctx, ball)) bounce(ball, contact, params);
   limitLipHop(ctx, ball);
   ball.contacts = touchingTags(ctx, ball);
@@ -172,7 +185,11 @@ export function afterStep(ctx, ball) {
     return;
   }
 
-  const speed = length(ball.body.linvel());
+  // Velocidad RESPECTO A LO QUE PISA: sobre una plataforma que se mueve, una bola que va con
+  // ella está "parada" (y se puede golpear desde ahí)
+  const v = ball.body.linvel();
+  const s = ball.surfaceVelocity;
+  const speed = Math.hypot(v.x - s.x, v.y - s.y, v.z - s.z);
   if (ball.stopped) {
     // Algo la ha movido (otra bola, un obstáculo, una pendiente fuerte…)
     if (speed > params.STOP_SPEED) {
@@ -185,7 +202,7 @@ export function afterStep(ctx, ball) {
   if (ball.onGround && speed < params.STOP_SPEED) {
     ball.slowTime += params.PHYSICS_STEP;
     if (ball.slowTime >= params.STOP_TIME) {
-      ball.body.setLinvel(ZERO, true);
+      ball.body.setLinvel(s, true); // ni 0 ni a la deriva: a la velocidad de lo que pisa
       ball.body.setAngvel(ZERO, true);
       ball.stopped = true;
       events.push({ type: 'parada', id: ball.id });
@@ -202,8 +219,10 @@ function materialOf(ctx, handle, point) {
 }
 
 // Rayo hacia abajo desde el centro de la bola: ¿está tocando el suelo? ¿qué superficie?
-function detectGround(ctx, ball) {
-  const { RAPIER, world, params, courseColliders } = ctx;
+// t: tiempo del hoyo al que corresponde la posición actual de la bola (para saber a qué
+// velocidad se mueve lo que pisa durante el siguiente paso)
+export function detectGround(ctx, ball, t) {
+  const { RAPIER, world, params, courseColliders, obstacles } = ctx;
   const origin = ball.body.translation();
   const ray = new RAPIER.Ray(origin, { x: 0, y: -1, z: 0 });
   const hit = world.castRayAndGetNormal(
@@ -218,13 +237,66 @@ function detectGround(ctx, ball) {
 
   ball.onGround = Boolean(hit);
   if (hit) {
+    const handle = hit.collider.handle;
     ball.groundNormal = { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z };
-    ball.surface = courseColliders.tagByHandle.get(hit.collider.handle) ?? 'otro';
-    ball.material = materialOf(ctx, hit.collider.handle, origin);
+    ball.surface = courseColliders.tagByHandle.get(handle) ?? 'otro';
+    ball.material = materialOf(ctx, handle, origin);
+    ball.groundHandle = handle;
+    ball.groundPoint = { x: origin.x, y: origin.y - hit.timeOfImpact, z: origin.z };
+    ball.surfaceVelocity = obstacles.pointVelocity(handle, ball.groundPoint, t, params.PHYSICS_STEP) ?? ZERO;
   } else {
     ball.groundNormal = { x: 0, y: 1, z: 0 };
     ball.surface = null; // en el aire se queda con el último material que pisó
+    ball.groundHandle = null;
+    ball.groundPoint = null;
+    ball.surfaceVelocity = ZERO;
   }
+}
+
+// Protección "antiatravesar": la bola tiene CCD, que evita que atraviese algo por ir muy rápida.
+// Pero un obstáculo que se mueve puede EMPUJARLA contra una pared o el suelo (aplastarla), y
+// entonces Rapier puede acabar sacándola por el otro lado. Si en este paso el centro de la bola
+// ha cruzado la cara de una pared (o la del suelo yendo hacia abajo), la devolvemos al lado
+// bueno, pegada a esa cara, y le quitamos la velocidad que la metía dentro.
+function preventTunneling(ctx, ball) {
+  const { RAPIER, world, courseColliders } = ctx;
+  ctx.staticHandles ??= new Set(
+    courseColliders.surfaces.filter((s) => s.tag === 'pared' || s.tag === 'suelo').map((s) => s.collider.handle),
+  );
+  const from = ball.current.position; // donde estaba antes del paso
+  const to = ball.body.translation();
+  const move = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+  const distance = length(move);
+  if (distance < 1e-6) return;
+  const dir = { x: move.x / distance, y: move.y / distance, z: move.z / distance };
+
+  const hit = world.castRayAndGetNormal(
+    new RAPIER.Ray(from, dir),
+    distance,
+    true,
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    GROUND_RAY_GROUPS,
+    undefined,
+    ball.body,
+    (collider) => ctx.staticHandles.has(collider.handle), // solo el recorrido fijo
+  );
+  if (!hit || dot(hit.normal, dir) >= 0) return; // nada, o una cara vista por detrás
+  const tag = courseColliders.tagByHandle.get(hit.collider.handle);
+  if (tag === 'suelo' && dir.y >= 0) return; // atravesar el suelo hacia arriba es inofensivo
+
+  const n = hit.normal;
+  const toi = hit.timeOfImpact;
+  ball.body.setTranslation(
+    {
+      x: from.x + dir.x * toi + n.x * BALL_RADIUS,
+      y: from.y + dir.y * toi + n.y * BALL_RADIUS,
+      z: from.z + dir.z * toi + n.z * BALL_RADIUS,
+    },
+    true,
+  );
+  const v = ball.body.linvel();
+  const into = dot(v, n);
+  if (into < 0) ball.body.setLinvel({ x: v.x - n.x * into, y: v.y - n.y * into, z: v.z - n.z * into }, true);
 }
 
 // Etiquetas de lo que la bola toca AHORA MISMO (con un margen de TOUCH_MARGIN), según su posición

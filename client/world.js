@@ -10,6 +10,7 @@ import { buildCourse } from '@shared/course/buildCourse.js';
 import { createLights, fitSunToBounds } from './scene.js';
 import { createCourseView } from './courseView.js';
 import { createHoleMarks } from './holeMarks.js';
+import { createObstaclesView } from './obstaclesView.js';
 import { createFlag } from './flag.js';
 import { createEnvironment } from './environment.js';
 import { createSkyEnvironment } from './envMap.js';
@@ -35,6 +36,8 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
   const course = buildCourse(holeData);
   root.add(createCourseView(course, theme));
   root.add(createHoleMarks(holeData.marcas)); // marcas de medida (laboratorio)
+  const obstaclesView = createObstaclesView(course.obstacles, theme);
+  root.add(obstaclesView.object);
   const holeNumber = Number.parseInt(holeData.id.replace(/\D/g, ''), 10) || 1; // 'hole01' → 1
   const flag = course.hole ? createFlag({ position: course.hole.position, number: holeNumber, theme }) : null;
   if (flag) root.add(flag.object);
@@ -67,10 +70,15 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
     putter,
     applyQuality: (preset) => environment.applyQuality(preset),
 
-    update(dt) {
+    // holeTime: tiempo del hoyo en el instante que se dibuja (el de las bolas), para los obstáculos
+    update(dt, holeTime) {
       elapsed += dt;
       environment.update(dt, camera);
       flag?.update(elapsed);
+      if (holeTime !== null) {
+        obstaclesView.update(holeTime);
+        colliders.update(holeTime);
+      }
     },
 
     // Quita todo de la escena y libera la memoria de la tarjeta gráfica

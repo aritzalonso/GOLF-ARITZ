@@ -12,6 +12,8 @@
 //   physics.drainEvents()                            // [{ type: 'parada' | 'embocada', id }]
 //   physics.params / physics.applyParams()           // ajustes en vivo
 //   physics.stepCount                                // pasos dados desde que se creó el mundo
+//   physics.time                                     // tiempo del hoyo: stepCount × PHYSICS_STEP
+//   physics.anchorOf(id) / anchorToWorld(ancla)      // punto de un obstáculo móvil bajo la bola
 //
 // Cada bola tiene un contador de "teletransportes" (teleports) que sube cada vez que se coloca de
 // golpe (al crearla, al reaparecer, al reiniciar). Sobrevive a quitar y volver a poner la bola,
@@ -20,7 +22,8 @@
 import { defaultParams } from './params.js';
 import { applySurfaceMaterial } from './materials.js';
 import { createCourseColliders } from './courseColliders.js';
-import { createBall, placeBall, hitBall, beforeStep, afterStep, saveTransform } from './ball.js';
+import { createBall, placeBall, hitBall, beforeStep, afterStep, saveTransform, detectGround } from './ball.js';
+import { createObstacleBodies } from './obstacleBodies.js';
 import { createShotStats } from './shotStats.js';
 
 // Si el navegador se queda parado un rato (pestaña en segundo plano), no intentamos
@@ -33,9 +36,17 @@ export function createPhysics(RAPIER, course) {
   world.timestep = params.PHYSICS_STEP;
 
   const courseColliders = createCourseColliders(RAPIER, world, course, params);
+  // Obstáculos: sus colisionadores se apuntan en los mismos mapas que los del recorrido (tag y
+  // material), así la bola rebota, rueda y se para sobre ellos igual que sobre el resto
+  const obstacles = createObstacleBodies(RAPIER, world, course.obstacles ?? [], params);
+  for (const [handle, info] of obstacles.byHandle) {
+    courseColliders.tagByHandle.set(handle, info.tag);
+    courseColliders.materialByHandle.set(handle, info.material);
+  }
   const balls = new Map();
   const events = [];
-  const ctx = { RAPIER, world, params, course, courseColliders, events };
+  // time: tiempo del hoyo al empezar el paso que se está calculando
+  const ctx = { RAPIER, world, params, course, courseColliders, obstacles, events, time: 0 };
   const teleports = new Map(); // id → veces que la bola se ha colocado de golpe
   const shotStats = new Map(); // id → medidor del último golpe o caída
   let accumulator = 0;
@@ -43,9 +54,13 @@ export function createPhysics(RAPIER, course) {
 
   const countTeleport = (id) => teleports.set(id, (teleports.get(id) ?? 0) + 1);
 
+  const holeTime = () => stepCount * params.PHYSICS_STEP;
+
   function addBall(id, position) {
     removeBall(id);
-    balls.set(id, createBall(ctx, id, position));
+    const ball = createBall(ctx, id, position);
+    balls.set(id, ball);
+    detectGround(ctx, ball, holeTime()); // ya sabe qué pisa (por ejemplo una plataforma que se mueve)
     countTeleport(id);
   }
 
@@ -58,6 +73,8 @@ export function createPhysics(RAPIER, course) {
   }
 
   function singleStep() {
+    ctx.time = holeTime();
+    obstacles.setTargets(ctx.time + params.PHYSICS_STEP); // dónde estarán al final del paso
     for (const ball of balls.values()) beforeStep(ctx, ball);
     world.step();
     for (const ball of balls.values()) {
@@ -127,6 +144,7 @@ export function createPhysics(RAPIER, course) {
     for (const { collider, material } of courseColliders.surfaces) {
       applySurfaceMaterial(RAPIER, collider, material, params);
     }
+    obstacles.applyParams();
     for (const ball of balls.values()) {
       ball.body.setLinearDamping(params.LINEAR_DAMPING);
       ball.body.setAngularDamping(params.ANGULAR_DAMPING);
@@ -143,6 +161,7 @@ export function createPhysics(RAPIER, course) {
       const ball = balls.get(id);
       if (!ball) return;
       placeBall(ball, position);
+      detectGround(ctx, ball, holeTime());
       countTeleport(id);
     },
     hit(id, direction, speed) {
@@ -156,6 +175,7 @@ export function createPhysics(RAPIER, course) {
       const ball = balls.get(id);
       if (!ball || ball.holed) return false;
       placeBall(ball, position);
+      detectGround(ctx, ball, holeTime());
       ball.stopped = false;
       countTeleport(id);
       shotStats.set(id, createShotStats(position));
@@ -166,6 +186,17 @@ export function createPhysics(RAPIER, course) {
     get stepCount() {
       return stepCount;
     },
+    get time() {
+      return holeTime();
+    },
+    // Si la bola está sobre un obstáculo móvil, el punto de ese obstáculo donde está (o null)
+    anchorOf(id) {
+      const ball = balls.get(id);
+      if (!ball?.onGround || ball.groundHandle === null) return null;
+      return obstacles.anchorOf(ball.groundHandle, ball.body.translation(), holeTime());
+    },
+    // Dónde está ahora en el mundo un punto anclado a un obstáculo
+    anchorToWorld: (anchor) => obstacles.anchorToWorld(anchor, holeTime()),
     getState,
     getBallState,
     drainEvents: () => events.splice(0),

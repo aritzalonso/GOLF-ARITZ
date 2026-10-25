@@ -3,7 +3,7 @@
 //
 // Cada bola es una bola de golf: hoyuelos (mapa de normales), barniz con brillo suave que refleja
 // el cielo y un dibujo sutil para que se note que gira. Su color sale de getBallColor(id):
-// de momento uno de una paleta según el número de jugador (en el prompt 7, el elegido).
+// de momento uno de una paleta según el número de jugador (en el prompt 9, el elegido).
 
 import * as THREE from 'three';
 import { BALL_RADIUS } from '@shared/constants.js';

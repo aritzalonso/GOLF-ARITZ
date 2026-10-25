@@ -24,6 +24,22 @@ export default {
     marker: 0xff6b35, // marcadores de salida
   },
 
+  // Obstáculos: un color por tag visual (ver shared/obstacles/types/)
+  obstacles: {
+    muro: 0xf7efe0, // paredes encaladas del molino
+    tejado: 0xd9483b,
+    madera: 0x9c6230,
+    aspa: 0xfff4d6, // tela de las aspas
+    metal: 0x9aa6b2,
+    acento: 0xff6b35, // remates, luces
+    peligro: 0xffc43d, // amarillo de las barras y cabezas
+    peligroOscuro: 0x2b2b2b,
+    rojo: 0xe63946,
+    blanco: 0xffffff,
+    plataforma: 0xb9824a,
+    ventana: 0x6ec6ff,
+  },
+
   sky: {
     zenith: 0x3d8fe3,
     horizon: 0xd3ecfa, // también es el color de la niebla: así no se nota el corte

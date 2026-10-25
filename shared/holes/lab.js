@@ -9,6 +9,8 @@
 //   x = 14       salto: suelo, suelo, rampa (sube y acaba abierta), HUECO, aterrizaje
 //                (abierto por el sur, medio metro más bajo), suelo, hoyo, suelo
 //   x = 17..19   plataforma alta (nivel 2 = 1 m) con 6 materiales para dejar caer la bola
+//   x = 22       obstáculos: barra, molino, péndulo y puerta (con suelo entre medias) y, al
+//                final, un ascensor (plataforma móvil) que sube a una zona alta
 //
 // Entre cada zona hay al menos una casilla vacía (el terreno de la isla), así no se tocan.
 
@@ -65,6 +67,22 @@ const PLATFORM = [
 ];
 for (const [material, x, z] of PLATFORM) add('suelo', x, z, { nivel: PLATFORM_LEVEL, material });
 
+// --- Obstáculos: barra, molino, péndulo, puerta y un ascensor a una zona alta ---
+const OX = 22;
+const obstaculos = [];
+for (let z = 0; z >= -8; z--) add('suelo', OX, z);
+add('suelo', OX, -9, { abierto: ['N'] }); // borde del hueco del ascensor
+// (OX, -10): hueco del ascensor. Si la plataforma no está, la bola cae al terreno: fuera
+add('suelo', OX, -11, { nivel: 2, abierto: ['S'] }); // zona alta, 1 m más arriba
+add('suelo', OX, -12, { nivel: 2 });
+obstaculos.push(
+  { tipo: 'barra', x: OX, z: -2 },
+  { tipo: 'molino', x: OX, z: -4 },
+  { tipo: 'pendulo', x: OX, z: -6 },
+  { tipo: 'puerta', x: OX, z: -8 },
+  { tipo: 'plataforma', x: OX, z: -10, destino: { x: 0, z: 0, nivel: 2 }, duracion: 3, pausa: 2, barandas: ['E', 'O'] },
+);
+
 // Puntos del suelo (centro de una casilla, a ras de suelo)
 const cellPoint = (x, z, level = 0) => ({ x: x * TILE_SIZE, y: level * RAMP_RISE, z: z * TILE_SIZE });
 
@@ -74,7 +92,7 @@ export default {
   par: 3,
   tema: 'pradera',
   piezas,
-  obstaculos: [],
+  obstaculos,
   marcas,
   // Datos solo para el panel "Laboratorio" (F1)
   laboratorio: {
@@ -87,6 +105,9 @@ export default {
       paredes: cellPoint(10, -3),
       salto: cellPoint(14, 0),
       plataforma: cellPoint(17, -1, PLATFORM_LEVEL),
+      obstaculos: cellPoint(OX, 0),
+      ascensor: cellPoint(OX, -9),
+      alto: cellPoint(OX, -12, 2),
     },
     // "Dejar caer": el suelo de cada material de la plataforma
     caidas: Object.fromEntries(PLATFORM.map(([material, x, z]) => [material, cellPoint(x, z, PLATFORM_LEVEL)])),

@@ -45,6 +45,9 @@ export function createHoleRules(physics, course, holeData, config = {}) {
       strokes: 0,
       status: 'jugando',
       lastShotPosition: copy(course.spawn),
+      // Si el último golpe fue desde un obstáculo móvil (una plataforma), el punto de ese
+      // obstáculo: al reiniciar o reaparecer, la bola vuelve ahí, esté donde esté ahora
+      lastShotAnchor: null,
       respawning: false,
       respawnAt: 0,
       movingTime: 0,
@@ -69,8 +72,10 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     if (!ball || !ball.stopped) return false;
 
     const position = copy(ball.position);
+    const anchor = physics.anchorOf(id); // antes de golpear: todavía está apoyada
     if (!physics.hit(id, direction, speed)) return false;
     player.lastShotPosition = position;
+    player.lastShotAnchor = anchor;
     player.strokes++;
     player.movingTime = 0;
     events.push({ type: 'golpe', id, strokes: player.strokes });
@@ -84,12 +89,19 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     if (time - player.lastResetTime < RESET_COOLDOWN) return false;
 
     player.lastResetTime = time;
-    physics.placeBall(id, player.lastShotPosition);
+    physics.placeBall(id, shotPosition(player));
     player.movingTime = 0;
     const penalty = settings.resetPenalty;
     if (penalty) player.strokes++;
     events.push({ type: 'reaparecida', id, cause: 'reinicio', penalty });
     return true;
+  }
+
+  // Sitio del último golpe AHORA: si estaba anclado a un obstáculo móvil, donde esté ese punto
+  // del obstáculo en este momento (un pelo más arriba, para no aparecer metida en él)
+  function shotPosition(player) {
+    const moving = player.lastShotAnchor && physics.anchorToWorld(player.lastShotAnchor);
+    return moving ? { x: moving.x, y: moving.y + 0.003, z: moving.z } : player.lastShotPosition;
   }
 
   // Fuera de límites: la bola desaparece y reaparecerá en el sitio del último golpe
@@ -130,7 +142,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     for (const player of players.values()) {
       if (player.respawning) {
         if (time >= player.respawnAt) {
-          physics.addBall(player.id, player.lastShotPosition); // nace parada
+          physics.addBall(player.id, shotPosition(player)); // nace parada
           player.respawning = false;
           events.push({ type: 'reaparecida', id: player.id, cause: 'fuera', penalty: settings.resetPenalty });
         }
@@ -186,7 +198,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
       maxStrokes: settings.maxStrokes,
       status: p.status,
       respawning: p.respawning,
-      lastShotPosition: copy(p.lastShotPosition),
+      lastShotPosition: copy(shotPosition(p)),
     }));
   }
 

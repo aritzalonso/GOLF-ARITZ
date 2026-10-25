@@ -209,7 +209,7 @@ if (import.meta.env.DEV) {
   };
 }
 
-// --- Fin de hoyo (temporal: en el prompt 9 llegará el marcador de verdad) ---
+// --- Fin de hoyo (temporal: en el prompt 11 llegará el marcador de verdad) ---
 
 const SCORECARD_DELAY_MS = 2500;
 let scorecardTimer = null;
@@ -328,8 +328,11 @@ renderer.setAnimationLoop((timestamp) => {
   if (input.keyPressed('F4')) toggleDebugCamera();
 
   if (world) {
-    // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor
-    const balls = buffer.sample(network.serverNow() - settings.INTERP_DELAY);
+    // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor.
+    // Los obstáculos, en ese mismo instante (con el tiempo del hoyo que corresponde)
+    const renderTime = network.serverNow() - settings.INTERP_DELAY;
+    const balls = buffer.sample(renderTime);
+    const holeTime = buffer.holeTimeAt(renderTime);
     myBall = balls.get(myId) ?? null;
     world.ballsView.update(balls);
 
@@ -361,7 +364,7 @@ renderer.setAnimationLoop((timestamp) => {
       estimatedSpeed += (lastPosition.distanceTo(myPosition) / delta - estimatedSpeed) * Math.min(1, delta * 8);
       lastPosition.copy(myPosition);
     }
-    world.update(delta);
+    world.update(delta, holeTime);
   }
 
   // Interfaz: el menú sale siempre que el cursor está libre (salvo con la cámara F4)

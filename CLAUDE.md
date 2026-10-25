@@ -67,7 +67,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   —vEthernet/WSL, VirtualBox 192.168.56.x…— marcadas como tales) y la dirección completa.
 - `session.js`: el hoyo en juego (hole01). Inicializa Rapier en Node, `buildCourse`, física y
   reglas. Al conectarse alguien → `rules.addPlayer` + `'bienvenida'`; al irse → `removePlayer`.
-  Numera a los jugadores ("Jugador 1, 2…", provisional hasta el prompt 7).
+  Numera a los jugadores ("Jugador 1, 2…", provisional hasta el prompt 9).
 - **Bucle**: `setInterval` de `1000 / SERVER_LOOP_RATE` (120: en Windows los temporizadores
   tienen ~15,6 ms de resolución; pidiendo 60 salían ~49 instantáneas/s) que mide el **tiempo
   real** con `performance.now()` (máx. 0,25 s) y se lo pasa a `rules.step(dt)`; la física lo
@@ -77,7 +77,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   velocidad entre 0 y `MAX_SHOT_SPEED`, y después las reglas (bola parada, jugando…). Lo que no
   es válido se ignora.
 - Las bolas **no chocan entre sí** todavía (grupos de colisión de Rapier en `ball.js`; el rayo del
-  suelo tampoco ve otras bolas). Llegará en el prompt 10.
+  suelo tampoco ve otras bolas). Llegará en el prompt 12.
 
 ### Módulo de física compartido (`shared/physics/`)
 - No depende ni del navegador ni de Node, así que se puede ejecutar en cualquiera de los dos.
@@ -166,7 +166,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 ### Recorridos hechos con piezas (`shared/course/`)
 - **Formato de un hoyo** (`shared/holes/holeXX.js`):
   `export default { id, nombre, par, tema, piezas: [{ tipo, x, z, rot, nivel }], obstaculos: [] }`
-  (obstáculos: molinos, aceleradores, cañones…, más adelante). Campos opcionales (prompt 6b):
+  (obstáculos: ver "Obstáculos" más abajo). Campos opcionales (prompt 6b):
   - por pieza: `material` (suelo, por defecto `cesped`), `materialPared` (sus paredes, por
     defecto `madera`) y `abierto: ['N', …]` (lados del mundo sin pared automática, para saltos y
     caídas; llevan un faldón visual por dentro del borde). Un material desconocido avisa;
@@ -226,6 +226,53 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     material que le toca. Así lo que se ve es exactamente con lo que choca la bola.
 - `npm run check:course` construye un hoyo en Node y muestra partes, triángulos, spawn, hoyo
   y avisos (`npm run check:course -- ruta/al/hoyo.js` para otro archivo).
+
+### Obstáculos (`shared/obstacles/`, prompt 7)
+- Sin DOM ni Node, como la física. En los datos del hoyo:
+  `obstaculos: [{ tipo, x, z, nivel, rot, desfase, ...parámetros }]`. `x`/`z` en casillas (se
+  permiten decimales), `nivel` y `rot` como las piezas (con rot 0 el camino va de S a N),
+  `desfase` en segundos para que dos iguales no vayan a la par.
+- Cada tipo es un archivo de `types/` con `params` (esquema con valores por defecto y rangos),
+  `build(p)` (cuerpos con sus `parts` visuales con tag de color y sus `colliders`) y `pose(p, t)`
+  (posición y rotación de cada cuerpo móvil, PURA: solo depende de t). Registro en `index.js`:
+  añadir un tipo = un archivo + una línea.
+  - `parts.js`: piezas que crean a la vez lo que se ve y su colisionador (`addBox`,
+    `addCylinder`, `addSphere`, `addStripedBox`; `addDecoration` solo se ve) y `ease()`.
+    Colisionadores: cajas redondeadas, cilindros y bolas de Rapier con material de `SURFACES` y
+    tag físico `pared` (no se pisa: rebote, ajuste del giro y "parada encima → fuera") o `suelo`.
+  - `params.js`: valida los parámetros y avisa claro ("'velocidad' 9 es mayor que el máximo
+    (2); se usa 2"). Los avisos van a `course.warnings`.
+  - `buildObstacles.js`: instancias `{ id, tipo, params, bodies, poseAt(t), toLocal, toWorld }`
+    con poses en el mundo. `buildCourse` las deja en `course.obstacles` (y en los límites).
+- Tipos (pensados para que no puedan aplastar la bola contra nada):
+  - `molino`: casa de todo el ancho con un túnel de 0,6 m y aspas delante, separadas 30 cm de
+    la fachada (`velocidad` vueltas/s, `aspas` 2–8, `sentido`);
+  - `barra`: poste y barra a ras de suelo (4–16 cm) que gira (`velocidad`, `largo`, `sentido`);
+  - `plataforma`: losa que va y viene a `destino: { x, z, nivel }` (relativo, en casillas) con
+    easing coseno (`duracion`, `pausa`, `ancho`, `largo`, `barandas`, `material`);
+  - `pendulo`: arco sobre las paredes y varilla con `bola` o `martillo` (`amplitud` en grados,
+    `periodo`, `cabeza`); en los lados va alto, por encima de las paredes;
+  - `puerta`: bloque de pared a pared que SUBE desde debajo del césped hasta 45 cm
+    (`tiempoAbierta`, `tiempoCerrada`, `velocidad`): como mucho levanta la bola, nunca la aplasta.
+- **Física** (`shared/physics/obstacleBodies.js`): partes fijas = cuerpos `fixed`; móviles =
+  `kinematicPositionBased`, con `setNextKinematicTranslation/Rotation(pose(t + dt))` antes de cada
+  paso (Rapier calcula su velocidad y empujan de verdad). `physics.time = stepCount × PHYSICS_STEP`.
+- **Superficie móvil**: la velocidad del punto del obstáculo bajo la bola se calcula exacta con
+  `pose(t)` y `pose(t + dt)` (`ball.surfaceVelocity`). La rodadura y la parada se miden respecto
+  a ella: una bola quieta sobre una plataforma está "parada" (y se puede golpear) aunque se mueva;
+  al pararse se le pone la velocidad de la superficie, y el golpe se suma a ella.
+- **Último sitio de golpe anclado**: si se golpea desde un obstáculo móvil, las reglas guardan
+  el punto LOCAL del obstáculo (`physics.anchorOf`); al reiniciar (R) o reaparecer, la bola
+  vuelve a ese punto del obstáculo donde esté ahora (`physics.anchorToWorld`).
+- **Antiatravesar** (`preventTunneling` en `ball.js`): además del CCD, si en un paso el centro de
+  la bola cruza la cara de una pared (o del suelo hacia abajo), empujada por un obstáculo, se
+  devuelve al lado bueno. R funciona siempre y a los 30 s atascada sale sola.
+- Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
+  `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
+  colisionadores moviéndose.
+- `npm run test:obstacles`: determinismo de `pose(t)` y de una simulación en hole02, la barra
+  empuja, la plataforma lleva la bola "parada", R tras golpear desde la plataforma, la puerta
+  cerrada bloquea y abierta deja pasar, y una plataforma que aplasta no hace atravesar el suelo.
 
 ### Módulo de reglas compartido (`shared/rules/`)
 - Igual que la física: sin DOM ni Node. Envuelve la física de un hoyo y lleva la cuenta de cada
@@ -293,14 +340,18 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   0,6 s, por si el servidor lo rechaza).
 - **Reconexión**: si se corta, "Reconectando…"; al volver llega otra bienvenida y todo se
   reconstruye sin recargar (`client/world.js` monta y desmonta el mundo del hoyo). El servidor
-  trata al que vuelve como jugador nuevo (hasta que haya nombres, prompt 7).
+  trata al que vuelve como jugador nuevo (hasta que haya nombres, prompt 9).
 - `npm run test:net`: servidor en el puerto 3199 + dos clientes; comprueba bienvenida e
   instantáneas, que los dos ven moverse la bola de A, **determinismo servidor = simulación local**
   (repitiendo en local los mismos `tick` de entrada y de golpe), golpe en movimiento ignorado y
   desconexión.
-- **Obstáculos móviles**: su posición es una función del tiempo del hoyo, `posicion(t)`. El
-  servidor los mueve como cuerpos cinemáticos y el cliente los dibuja con la misma función y el
-  reloj compartido. No hace falta enviarlos por red.
+- **Obstáculos móviles** (prompt 7): su posición es una función pura del tiempo del hoyo,
+  `pose(t)`. El servidor los mueve como cuerpos cinemáticos y el cliente los dibuja con la misma
+  función. **No se envían por red**: la bienvenida y cada instantánea llevan `ht` (tiempo del
+  hoyo de ese paso) y el cliente calcula `t = ht + (serverNow() − INTERP_DELAY − t_instantánea)`
+  con la última instantánea anterior (`snapshotBuffer.holeTimeAt`). Es "inicio del hoyo + reloj
+  compartido", corregido con cada instantánea (nunca se desincroniza aunque el servidor se
+  atasque), y en el mismo instante en que se dibujan las bolas.
 - **Golpe propio**: la animación del palo se ve al instante en tu pantalla. El movimiento de la
   bola llega del servidor, y en red local el retraso es imperceptible.
 
@@ -327,8 +378,8 @@ GOLF/
 │   ├── addresses.js      # IPv4 de red local y recuadro de direcciones
 │   ├── session.js        # Hoyo en juego: física + reglas, jugadores, bucle, mensajes
 │   ├── snapshot.js       # Construye las instantáneas
-│   ├── lobby.js          # (prompt 8) Sala: jugadores, anfitrión, ajustes
-│   └── game.js           # (prompt 9) Máquina de estados, temporizador, golpes, marcador
+│   ├── lobby.js          # (prompt 10) Sala: jugadores, anfitrión, ajustes
+│   └── game.js           # (prompt 11) Máquina de estados, temporizador, golpes, marcador
 ├── client/
 │   ├── index.html
 │   ├── main.js           # Punto de entrada: conexión, bienvenida, eventos y bucle principal
@@ -340,6 +391,7 @@ GOLF/
 │   ├── camera.js         # Cámara orbital (y F4 depuración); más adelante espectador y libre
 │   ├── courseView.js     # Dibuja un hoyo (césped y otros materiales, madera, zócalo, terreno…)
 │   ├── holeMarks.js      # Marcas de medida en el suelo (campo "marcas" del hoyo)
+│   ├── obstaclesView.js  # Dibuja los obstáculos y los mueve con pose(t)
 │   ├── textures.js       # Texturas generadas con canvas (césped, madera, tierra…)
 │   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
 │   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
@@ -367,7 +419,8 @@ GOLF/
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
 │   ├── testRules.js      # Pruebas de las reglas (npm run test:rules)
 │   ├── bounceCheck.js    # Mide la bola en el laboratorio (npm run check:bounce)
-│   └── testNet.js        # Prueba de red con servidor + dos clientes (npm run test:net)
+│   ├── testNet.js        # Prueba de red con servidor + dos clientes (npm run test:net)
+│   └── testObstacles.js  # Pruebas de los obstáculos (npm run test:obstacles)
 └── shared/
     ├── constants.js
     ├── protocol.js       # Nombres de todos los mensajes de red
@@ -377,7 +430,14 @@ GOLF/
     │   ├── courseColliders.js # Colisionadores del recorrido y sensor del hoyo
     │   ├── materials.js       # Material de cada parte y reglas de combinación de Rapier
     │   ├── shotStats.js       # Medidor del último golpe (distancia, altura, botes…)
+    │   ├── obstacleBodies.js  # Cuerpos fijos y cinemáticos de los obstáculos
     │   └── params.js          # Parámetros editables en vivo (y copia de SURFACES)
+    ├── obstacles/
+    │   ├── index.js           # Registro de tipos de obstáculo
+    │   ├── buildObstacles.js  # Datos del hoyo → instancias con poseAt(t)
+    │   ├── params.js          # Validación de parámetros con avisos
+    │   ├── parts.js           # Piezas visuales + colisionadores, ease()
+    │   └── types/             # molino, barra, plataforma, pendulo, puerta
     ├── course/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Funciones de geometría de bajo nivel (bloques, polígonos, copa…)
@@ -389,7 +449,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # Datos de cada hoyo, lab.js (laboratorio) e index.js (registro)
+    └── holes/            # hole01, hole02 (obstáculos), lab.js (laboratorio) e index.js
 ```
 
 ## Flujo de una partida
@@ -463,7 +523,7 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - **Rueda**: acercar o alejar la cámara.
 - **R**: reiniciar bola (implementado): vuelve al sitio del último golpe; pasa por
   `resetBall()` en `client/actions.js`, igual que los golpes.
-- **Enter**: en la tarjeta de fin de hoyo, repetir el hoyo (temporal, hasta el prompt 9).
+- **Enter**: en la tarjeta de fin de hoyo, repetir el hoyo (temporal, hasta el prompt 11).
 - **H**: ocultar o mostrar la ayuda de teclas de abajo (se recuerda en el navegador).
 - **Espacio**: saltar, si está activado.
 - **Tab** (mantener): marcador.
@@ -487,14 +547,18 @@ Depuración (solo desarrollo):
 - **Laboratorio de física** (`shared/holes/lab.js`): F1 → Laboratorio → "Cargar laboratorio".
   - Zonas: pista de césped de 30 m con marcas cada 2 m; carriles de hielo, arena y goma (20 m);
     zona de paredes 3×3 para choques de frente y a 45°; salto (rampa abierta, hueco de 2 m y
-    aterrizaje medio metro más abajo, que acaba en el hoyo); plataforma alta con 6 materiales.
+    aterrizaje medio metro más abajo, que acaba en el hoyo); plataforma alta con 6 materiales;
+    **obstáculos** (barra, molino, péndulo y puerta seguidos) y un **ascensor** que sube a una
+    zona alta (zonas `obstaculos`, `ascensor` y `alto`).
+  - "Cargar hole02 (obstáculos)" o `golf.cargarHoyo('hole02')`: el hoyo 2 de verdad.
   - "Zona" + "Ir a la zona" coloca tu bola allí; "Caer sobre" + "Dejar caer desde 1 m / 2 m" la
     deja caer sobre ese material de la plataforma.
   - "Último golpe": recorrido, en línea recta, altura máxima, tiempo en el aire, botes, tiempo
     hasta pararse y cómo acabó (los manda el servidor con `'debug:datosGolpe'`).
   - "Volver a hole01" para seguir jugando normal. Al reiniciar el servidor se vuelve a hole01.
 - **F2**: modo alambre.
-- **F3**: partes del recorrido con física (las mismas que usa el servidor) dibujadas en alambre.
+- **F3**: partes del recorrido con física (las mismas que usa el servidor) dibujadas en alambre,
+  y los colisionadores de los obstáculos moviéndose.
 - **F4**: cámara de depuración con OrbitControls (suelta el cursor; no se puede golpear).
 
 ## Interfaz
@@ -505,7 +569,7 @@ Depuración (solo desarrollo):
   (tecla dibujada) y tonos `.tone-gold/purple/green/white/orange/red/blue`. Iconos SVG en línea
   en `ui/icons.js`. Cada módulo de la interfaz importa su propio CSS.
 - Arriba en el centro: "Hoyo N" y "Par X", con un hueco `.hud-timer` para el **temporizador**
-  (prompt 9).
+  (prompt 11).
 - Abajo a la izquierda: tus golpes / máximo (naranja y rojo cerca del máximo, rebota al subir).
 - Mira fina, barra de fuerza con degradado, porcentaje y marca de máximo, y ayuda de teclas
   (H la oculta).
@@ -558,6 +622,7 @@ Depuración (solo desarrollo):
 - `npm start`: solo arranca el modo partida (sirve `dist/` en el puerto 3000).
 - `npm run build`: empaquetar el cliente.
 - `npm run test:net`: prueba de red (servidor + dos clientes, determinismo servidor = local).
+- `npm run test:obstacles`: pruebas de los obstáculos (OK/FALLO).
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
@@ -584,22 +649,26 @@ Depuración (solo desarrollo):
 3. Física compartida con Rapier y panel de ajustes (incluye parada de bola y detección del hoyo)
 4. Cámara, Pointer Lock y golpe en modo alternativo
 5. Reacción del juego: fuera de límites, reinicio con R y avisos
-6. Servidor, red e interpolación (física al servidor)
-7. Pantalla de entrada, colores y nombres flotantes
-8. Sala de espera y ajustes del anfitrión
-9. Máquina de estados: temporizador, golpes máximos, espectador, marcador y final
-10. Colisión entre bolas
-11. Golpe en modo clásico
-12. Cámara libre, opciones e interfaz pulida
-13. Obstáculos y elementos especiales
-14. Primer recorrido completo de 9 hoyos
-15. Sonido y efectos
-16. Extras: salto, segundo recorrido, personalización y editor
+6. Servidor, red e interpolación (física al servidor) — y 6b: bola como la de Golf It!
+   (rebote tipo PhysX, materiales y laboratorio)
+7. Obstáculos, parte 1: molino, barra, plataforma, péndulo y puerta (y hole02)
+8. Obstáculos, parte 2, y elementos especiales (aceleradores, agua, zonas prohibidas…)
+9. Pantalla de entrada, colores y nombres flotantes
+10. Sala de espera y ajustes del anfitrión
+11. Máquina de estados: temporizador, golpes máximos, espectador, marcador y final
+12. Colisión entre bolas
+13. Golpe en modo clásico
+14. Cámara libre, opciones e interfaz pulida
+15. Primer recorrido completo de 9 hoyos
+16. Sonido y efectos
+17. Extras: salto, segundo recorrido, personalización y editor
+
+(En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
+marcador.)
 
 ## Estado actual
 
-- Prompt actual: 6b terminado (bola como la de Golf It!: rebote tipo PhysX, materiales y
-  laboratorio). Siguiente: 7.
+- Prompt actual: 7 terminado (obstáculos, parte 1). Siguiente: 8 (obstáculos, parte 2).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -646,6 +715,12 @@ Depuración (solo desarrollo):
     carpeta "Laboratorio" en F1, `golf.cargarHoyo`, medidor `shotStats.js` y `check:bounce`
     nuevo. Resultado: la bola bota (3 botes al caer sobre césped, 10 sobre goma), vuela al saltar
     y en los choques de frente conserva ~60 % de la velocidad (antes ~40 %).
+  - Prompt 7: sistema de obstáculos (`shared/obstacles/`) con molino, barra, plataforma,
+    péndulo y puerta; cuerpos cinemáticos con `pose(t)` y tiempo del hoyo `ht` en las
+    instantáneas (no se envían por red); superficie móvil (parada y rodadura relativas, golpe
+    sumado), último golpe anclado a la plataforma, antiatravesar; zona de obstáculos y ascensor
+    en el laboratorio; `hole02` "El molino del prado" (par 4) y `npm run test:obstacles`
+    (7 pruebas). Hoja de ruta reordenada.
 - Notas:
   - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS
     casi no avanzan: para capturas, congelar o copiar los elementos animados. No pasa con GPU.
@@ -655,11 +730,11 @@ Depuración (solo desarrollo):
     suelo que pisa la bola (regla `Min`), porque el suelo es una sola malla.
   - `golf.cargarHoyo` (y los botones del Laboratorio) cambian el hoyo de TODOS los conectados, y
     todos vuelven a la salida con 0 golpes.
-  - Provisional hasta el prompt 7: "Jugador N" y colores de una paleta; al reconectar eres un
+  - Provisional hasta el prompt 9: "Jugador N" y colores de una paleta; al reconectar eres un
     jugador nuevo (0 golpes, en la salida).
   - Temporal: la tarjeta de fin de hoyo con Enter (`'repetirHoyo'`, se sustituye en el
-    prompt 9). La configuración de reglas es la de por defecto del servidor (llegará de la sala
-    en el prompt 8).
+    prompt 11). La configuración de reglas es la de por defecto del servidor (llegará de la sala
+    en el prompt 10).
   - Probando con Chrome sin ventana las instantáneas/s salen bajas (~20) porque el navegador va
     saturado dibujando sin tarjeta gráfica; `npm run test:net` mide ~59/s.
   - Cambio de diseño en el prompt 2: paredes automáticas. Las piezas `recta`, `final` y
