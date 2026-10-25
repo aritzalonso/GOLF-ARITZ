@@ -92,7 +92,7 @@ export function createDebugPanel({ network, onReplayHole, onLoadHole, onQualityC
   netFolder.add(network.simulator, 'lossPercent', 0, 90, 1).name('Simular pérdida (%)');
   netFolder.close();
 
-  // --- Reglas (en el prompt 10 vendrán de los ajustes de la sala) ---
+  // --- Reglas (de desarrollo: las de verdad vienen de los ajustes de la sala) ---
   const rulesConfig = { maxStrokes: 15, resetPenalty: false };
   const sendRules = () => network.send(C2S.DEBUG_RULES, { ...rulesConfig });
   const rulesFolder = gui.addFolder('Reglas (servidor)');

@@ -40,5 +40,8 @@ export function createReadyRing(scene) {
     material.opacity = strength * MAX_OPACITY * (0.55 + pulse * 0.45);
   }
 
-  return { update };
+  // Del color de tu bola
+  const setColor = (hex) => material.color.setHex(hex);
+
+  return { update, setColor };
 }

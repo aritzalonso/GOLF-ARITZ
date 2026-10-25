@@ -143,3 +143,15 @@ export function createDebugCamera(camera, domElement) {
     },
   };
 }
+
+// Sala de espera: la cámara da vueltas despacio alrededor del recorrido (bounds: su caja)
+const orbitCenter = new THREE.Vector3();
+const orbitSize = new THREE.Vector3();
+export function orbitCamera(camera, bounds, time) {
+  bounds.getCenter(orbitCenter);
+  bounds.getSize(orbitSize);
+  const radius = Math.max(orbitSize.x, orbitSize.z) * 0.75 + 6;
+  const angle = time * 0.08; // una vuelta cada ~80 s
+  camera.position.set(orbitCenter.x + Math.cos(angle) * radius, orbitCenter.y + radius * 0.5, orbitCenter.z + Math.sin(angle) * radius);
+  camera.lookAt(orbitCenter);
+}

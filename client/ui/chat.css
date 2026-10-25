@@ -1,0 +1,97 @@
+/* Chat: abajo a la izquierda, encima del contador de golpes */
+.chat {
+  position: fixed;
+  left: clamp(10px, 1.4vw, 24px);
+  bottom: clamp(96px, 13vh, 130px);
+  z-index: 40;
+  width: min(420px, 34vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  font-size: var(--fs-s);
+}
+
+.chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 26vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.chat-line {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.2em 0.6em;
+  border-radius: var(--radius-s);
+  background: rgba(13, 22, 35, 0.62);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  transition: opacity 1s ease-out;
+}
+
+.chat-line__name {
+  font-weight: 700;
+}
+
+.chat-line--system {
+  color: rgba(255, 255, 255, 0.62);
+  font-style: italic;
+}
+
+/* En el juego, con el chat cerrado, solo se ven los mensajes recientes */
+.chat:not(.chat--open):not(.chat--lobby) .chat-line:not(.is-fresh) {
+  opacity: 0;
+}
+
+.chat__form {
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: auto;
+}
+
+.chat--open .chat__form,
+.chat--lobby .chat__form {
+  display: flex;
+}
+
+.chat--open .chat__log,
+.chat--lobby .chat__log {
+  pointer-events: auto;
+}
+
+.chat__input {
+  font: 500 var(--fs-s) var(--font);
+  color: var(--text);
+  background: var(--panel-strong);
+  border: 2px solid var(--panel-border);
+  border-radius: var(--radius-s);
+  padding: 0.4em 0.7em;
+  outline: none;
+}
+
+.chat__input:focus {
+  border-color: var(--gold);
+}
+
+.chat__help {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+/* En la sala: siempre abierto y un poco más alto */
+.chat--lobby {
+  bottom: clamp(10px, 2vh, 24px);
+  width: min(440px, 32vw);
+}
+
+.chat--lobby .chat__log {
+  max-height: 30vh;
+}
+
+.chat--lobby .chat__help {
+  display: none;
+}

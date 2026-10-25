@@ -1,5 +1,8 @@
-// Punto de entrada del cliente. La física y las reglas están en el servidor: aquí solo se
-// envían los golpes y se dibuja lo que cuenta el servidor (instantáneas interpoladas y eventos).
+// Punto de entrada del cliente. La física y las reglas están en el servidor: aquí se dibuja lo que
+// cuenta el servidor y se le envían los golpes, los mensajes de chat y las órdenes del anfitrión.
+//
+// Pantallas: 'conectando' → 'entrada' (nombre y color) → 'sala' ⇄ 'juego'.
+// Cada pantalla es su propio módulo (ui/entry.js, ui/lobby.js…); aquí solo se coordinan.
 
 // Fuente Fredoka (empaquetada con el juego: funciona sin internet) y estilos comunes
 import '@fontsource/fredoka/latin-500.css';
@@ -9,13 +12,14 @@ import './ui/theme.css';
 
 import * as THREE from 'three';
 import { HOLES, getHole } from '@shared/holes/index.js';
+import { getCourse } from '@shared/courses/index.js';
+import { colorById } from '@shared/players.js';
 import { C2S } from '@shared/protocol.js';
 import { MAX_SHOT_SPEED } from '@shared/constants.js';
 import { createRenderer } from './scene.js';
-import { createCamera, createDebugCamera } from './camera.js';
+import { createCamera, createDebugCamera, orbitCamera } from './camera.js';
 import { createInput } from './input.js';
 import { createWorld } from './world.js';
-import { paletteColor } from './ballsView.js';
 import { createNetwork } from './network.js';
 import { createSnapshotBuffer } from './snapshotBuffer.js';
 import { QUALITY_PRESETS, loadQuality, saveQuality } from './quality.js';
@@ -24,12 +28,18 @@ import { settings } from './settings.js';
 import { initActions, sendShot, resetBall, replayHole } from './actions.js';
 import { setupWireframeToggle, setupColliderToggle } from './debug.js';
 import { createDebugPanel } from './debugPanel.js';
+import { loadPreferences, savePreferences, sessionKey, renewSessionKey, hasJoined, setJoined } from './identity.js';
+import { handleGameEvent } from './gameEvents.js';
+import { createNameTags } from './nameTags.js';
 import { createFpsCounter } from './ui/fpsCounter.js';
 import { createHud } from './ui/hud.js';
 import { createMenu } from './ui/menu.js';
 import { createScorecard } from './ui/scorecard.js';
 import { createConnectionNotice } from './ui/connection.js';
-import { showBigNotice, showSideNotice, scoreTone } from './ui/notices.js';
+import { createEntryScreen } from './ui/entry.js';
+import { createLobbyScreen } from './ui/lobby.js';
+import { createChat } from './ui/chat.js';
+import { showSideNotice } from './ui/notices.js';
 import { GAME_NAME } from './gameInfo.js';
 
 document.title = GAME_NAME;
@@ -47,24 +57,42 @@ const debugCamera = createDebugCamera(camera, renderer.domElement);
 const input = createInput(renderer.domElement);
 
 const hud = createHud();
-const menu = createMenu({ onPlay: () => input.requestLock() });
+const menu = createMenu({ onPlay: () => input.requestLock(), onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY) });
 const scorecard = createScorecard();
 const connection = createConnectionNotice();
 const fps = createFpsCounter();
+const nameTags = createNameTags();
 setupWireframeToggle(scene);
 setupColliderToggle();
 connection.show('Conectando con el servidor…');
 
-// --- Estado que llega del servidor ---
+const entry = createEntryScreen({ onSubmit: (choice) => joinRoom(choice), initial: loadPreferences() });
+const lobbyScreen = createLobbyScreen({
+  onChange: (changes) => network.request(C2S.SETTINGS, changes),
+  onStart: () => network.send(C2S.START),
+});
+const chat = createChat({
+  onSend: (texto) => network.request(C2S.CHAT, { texto }),
+  // Al cerrar el chat en el juego se intenta volver a bloquear el cursor (si no, sale el menú)
+  onClose: () => screen === 'juego' && input.requestLock(),
+});
 
-let world = null; // mundo 3D del hoyo actual
-let myId = null;
-let players = new Map(); // id → { number, strokes, maxStrokes, status, respawning }
+// --- Estado ---
+
+let screen = 'conectando';
+let lobby = null; // último estado de la sala que ha llegado del servidor
+let me = null; // tú en la sala: { id, nombre, color }
+let joining = false;
+let firstLobbyAfterConnect = true; // al (re)conectar, el primer estado de la sala decide qué hacer
+
+let world = null; // mundo 3D del hoyo actual (también el fondo de la sala)
+let players = new Map(); // jugadores del hoyo: id → { strokes, maxStrokes, status, respawning }
 let config = { maxStrokes: 15, resetPenalty: false };
-let me = null; // tu jugador
+let mePlaying = null; // tú en el hoyo
 let myBall = null; // tu bola interpolada en este fotograma
 let lastTeleports = null; // para notar cuándo tu bola salta (y que la cámara salte con ella)
 let lastShotStats = null; // medidas de tu último golpe (solo llegan en desarrollo)
+let lobbyTime = 0; // reloj de la sala (cámara que gira, obstáculos animados)
 const buffer = createSnapshotBuffer();
 
 // Golpe enviado pero aún no visto en pantalla: mientras, no se puede volver a apuntar
@@ -72,10 +100,19 @@ let shotPending = false;
 let shotPendingSince = 0;
 const SHOT_PENDING_TIMEOUT = 600; // ms (si el servidor lo rechaza, pasado este tiempo se libera)
 
+// Datos de un jugador de la sala
+const lobbyPlayer = (id) => lobby?.jugadores.find((p) => p.id === id) ?? null;
+const nameOf = (id) => lobbyPlayer(id)?.nombre ?? 'Alguien';
+const colorOf = (id) => colorById(lobbyPlayer(id)?.color)?.hex ?? 0xffffff;
+const amHost = () => Boolean(me && lobby?.anfitrion === me.id);
+
 const network = createNetwork({
+  onConnect: () => (firstLobbyAfterConnect = true),
+  onLobby: handleLobby,
+  onChat: (message) => chat.add(message),
   onWelcome: handleWelcome,
   onSnapshot: (snapshot) => buffer.push(snapshot),
-  onEvent: handleRulesEvent,
+  onEvent: (event) => handleGameEvent(event, { world, myId: me?.id, nameOf, scheduleScorecard }),
   onPlayers: setPlayers,
   onShotStats: (stats) => {
     // Solo en desarrollo: medidas de tu último golpe (panel F1 → Laboratorio, y golf.ultimoGolpe)
@@ -96,41 +133,137 @@ initActions({
   },
 });
 
-const getBallColor = (id) => paletteColor(players.get(id)?.number);
-const playerLabel = (id) => `Jugador ${players.get(id)?.number ?? '?'}`;
+// --- Pantallas ---
+
+function setScreen(name) {
+  screen = name;
+  document.body.classList.toggle('screen-sala', name === 'sala');
+  if (name === 'entrada') entry.show();
+  else entry.hide();
+  if (name === 'sala') lobbyScreen.show();
+  else lobbyScreen.hide();
+  chat.setMode(name === 'sala' ? 'sala' : name === 'juego' ? 'juego' : 'oculto');
+  nameTags.setVisible(name === 'juego');
+  if (name !== 'juego') {
+    world?.putter.cancel();
+    if (input.locked) document.exitPointerLock();
+  }
+}
+
+// Unirse a la sala con nombre y color. auto: al recargar o reconectar (con la misma llave)
+async function joinRoom({ nombre, color }, { auto = false } = {}) {
+  if (joining) return;
+  joining = true;
+  entry.setBusy(true);
+  let reply = await network.request(C2S.JOIN, { nombre, color, llave: sessionKey() });
+  // Nuestra llave la está usando otra pestaña (pasa al duplicar una pestaña): pedimos otra
+  if (!reply.ok && reply.error === 'llave') {
+    renewSessionKey();
+    reply = await network.request(C2S.JOIN, { nombre, color, llave: sessionKey() });
+  }
+  joining = false;
+  entry.setBusy(false);
+  if (!reply.ok) {
+    setJoined(false);
+    me = null;
+    setScreen('entrada');
+    entry.showError(reply.detail ?? 'No se ha podido entrar');
+    return;
+  }
+  me = { id: reply.you, nombre: reply.nombre, color: reply.color };
+  if (!reply.resumed) savePreferences({ nombre, color: reply.color });
+  setJoined(true);
+  if (!auto && reply.nombre !== nombre) showSideNotice(`Ya había un "${nombre}": te llamarás "${reply.nombre}"`, { icon: 'info' });
+  world?.readyRing.setColor(colorOf(me.id));
+  routeByLobby();
+}
+
+function handleLobby(state) {
+  lobby = state;
+  entry.setLobby(state);
+  if (firstLobbyAfterConnect) {
+    firstLobbyAfterConnect = false;
+    connection.hide();
+    const prefs = loadPreferences();
+    // Ya habías entrado (recargar la página, reconexión): se vuelve a entrar solo con la misma llave
+    if ((me || hasJoined()) && prefs.nombre && prefs.color) joinRoom(me ?? prefs, { auto: true });
+    else setScreen('entrada');
+    return;
+  }
+  if (!me) return;
+  // Si ya no estás en la sala (por ejemplo, pasó el tiempo de reconexión), vuelta a la entrada
+  if (!joining && !state.jugadores.some((p) => p.id === me.id)) {
+    me = null;
+    setJoined(false);
+    setScreen('entrada');
+    return;
+  }
+  lobbyScreen.update(state, me.id);
+  routeByLobby();
+}
+
+// Según el estado de la sala: a la sala, o esperar la bienvenida del hoyo (llega enseguida)
+function routeByLobby() {
+  if (!me || !lobby) return;
+  lobbyScreen.update(lobby, me.id);
+  if (lobby.estado === 'sala') {
+    if (screen !== 'sala') enterLobbyScreen();
+    // Si el anfitrión cambia de recorrido, cambia el fondo
+    const firstHole = getHole(getCourse(lobby.ajustes.course)?.hoyos[0]);
+    if (firstHole) ensureWorld(firstHole);
+  } else if (screen === 'entrada') {
+    setScreen('sala'); // hasta que llegue la bienvenida del hoyo
+  }
+}
+
+function enterLobbyScreen() {
+  setScreen('sala');
+  world?.ballsView.clear();
+  buffer.reset();
+  clearTimeout(scorecardTimer);
+  scorecard.hide();
+  lobbyTime = 0;
+}
+
+// Crea el mundo del hoyo (o reutiliza el que hay si es el mismo)
+function ensureWorld(holeData) {
+  if (world && world.holeData.id === holeData.id) return;
+  world?.dispose();
+  world = createWorld({
+    scene,
+    renderer,
+    camera,
+    holeData,
+    quality: QUALITY_PRESETS[settings.QUALITY],
+    getBallColor: colorOf,
+    putterOptions: {
+      input,
+      getBall: () => (myBall && world ? { ...myBall, stopped: myBall.parada, holed: myBall.embocada, position: world.ballsView.getPosition(me?.id) } : null),
+      // El máximo que acepta el servidor (si en el panel se cambia, se usa el nuevo)
+      getMaxShotSpeed: () => panel.physicsParams.MAX_SHOT_SPEED ?? MAX_SHOT_SPEED,
+      canAim: () => canAim(),
+    },
+  });
+  if (me) world.readyRing.setColor(colorOf(me.id));
+}
 
 function setPlayers(list) {
   players = new Map(list.map((p) => [p.id, p]));
-  me = players.get(myId) ?? null;
+  mePlaying = players.get(me?.id) ?? null;
 }
 
-// Bienvenida: al conectar (y al reconectar) el servidor manda todo el estado actual
+// Bienvenida al hoyo: al empezar la partida, al entrar a mitad o al reconectar
 function handleWelcome(welcome) {
-  myId = welcome.you;
+  if (!me) return;
   config = welcome.config;
   const holeData = getHole(welcome.holeId);
   if (!holeData) {
     connection.show(`El servidor juega un hoyo desconocido ("${welcome.holeId}")`);
     return;
   }
-  if (!world || world.holeData.id !== holeData.id) {
-    world?.dispose();
-    world = createWorld({
-      scene,
-      renderer,
-      camera,
-      holeData,
-      quality: QUALITY_PRESETS[settings.QUALITY],
-      getBallColor,
-      putterOptions: {
-        input,
-        getBall: () => (myBall && world ? { ...myBall, stopped: myBall.parada, holed: myBall.embocada, position: world.ballsView.getPosition(myId) } : null),
-        // El máximo que acepta el servidor (si en el panel se cambia, se usa el nuevo)
-        getMaxShotSpeed: () => panel.physicsParams.MAX_SHOT_SPEED ?? MAX_SHOT_SPEED,
-        canAim: () => canAim(),
-      },
-    });
-  } else {
+  const reused = world?.holeData.id === holeData.id;
+  ensureWorld(holeData);
+  if (reused) {
     world.putter.cancel();
     world.ballsView.clear();
   }
@@ -146,13 +279,30 @@ function handleWelcome(welcome) {
   panel.setHole(holeData);
   world.followCamera.snap();
   connection.hide();
+  setScreen('juego');
 }
 
-// ¿Puedes apuntar? Tu bola parada, no embocada ni oculta, jugando y sin un golpe en camino
+// ¿Puedes apuntar? En el juego, sin el chat abierto, con tu bola parada, no embocada ni oculta,
+// jugando y sin un golpe en camino
 function canAim() {
   return Boolean(
-    myBall?.parada && !myBall.embocada && !myBall.oculta && me?.status === 'jugando' && !me.respawning && !shotPending && !debugCamera.active,
+    screen === 'juego' &&
+      !chat.isOpen &&
+      myBall?.parada &&
+      !myBall.embocada &&
+      !myBall.oculta &&
+      mePlaying?.status === 'jugando' &&
+      !mePlaying.respawning &&
+      !shotPending &&
+      !debugCamera.active,
   );
+}
+
+// Abrir el chat en el juego: se suelta el cursor (sin abrir el menú) y se cancela el golpe
+function openChat() {
+  world?.putter.cancel();
+  chat.open();
+  if (input.locked) document.exitPointerLock();
 }
 
 // --- Interfaz y depuración ---
@@ -206,10 +356,19 @@ if (import.meta.env.DEV) {
     get ultimoGolpe() {
       return lastShotStats;
     },
+    get sala() {
+      return lobby;
+    },
+    get yo() {
+      return me;
+    },
+    get pantalla() {
+      return screen;
+    },
   };
 }
 
-// --- Fin de hoyo (temporal: en el prompt 11 llegará el marcador de verdad) ---
+// --- Fin de hoyo (temporal: en el prompt 10 llegará el marcador de verdad) ---
 
 const SCORECARD_DELAY_MS = 2500;
 let scorecardTimer = null;
@@ -227,78 +386,6 @@ function replayMyHole() {
   replayHole();
 }
 
-// --- Reacción a los eventos de las reglas (llegan del servidor) ---
-
-const OUT_REASONS = {
-  caida: 'La bola se ha caído',
-  pared: 'Se ha quedado sobre una pared',
-  agua: '¡Al agua!',
-  'zona-fuera': 'Zona prohibida',
-  terreno: 'Fuera del recorrido',
-  atascada: 'La bola no se paraba',
-};
-const strokesText = (n) => `${n} ${n === 1 ? 'golpe' : 'golpes'}`;
-
-function handleRulesEvent(event) {
-  // Un obstáculo ha actuado sobre una bola (o salpicadura en el agua). De momento: efecto visual
-  // y, en desarrollo, una línea en la consola (más adelante, sonidos y partículas)
-  if (event.type === 'obstaculo') {
-    if (import.meta.env.DEV) {
-      const p = event.position;
-      console.log(`[obstáculo] ${event.tipo} · ${event.accion} · ${playerLabel(event.id)} en (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})`);
-    }
-    world?.onObstacleEvent(event);
-    return;
-  }
-  if (!world) return;
-
-  // Eventos de otros jugadores: solo un aviso lateral pequeño cuando embocan
-  if (event.id !== myId) {
-    if (event.type === 'embocada') {
-      showSideNotice(`${playerLabel(event.id)}: ${event.term} (${strokesText(event.strokes)})`, {
-        icon: 'flag',
-        tone: scoreTone(event.term),
-      });
-    }
-    return;
-  }
-
-  switch (event.type) {
-    case 'golpe':
-      break; // la bola empezará a moverse en las próximas instantáneas
-
-    case 'fuera':
-      world.putter.cancel();
-      showBigNotice('Fuera de límites', OUT_REASONS[event.reason] ?? '', 'red');
-      if (event.penalty) showSideNotice('+1 golpe de penalización', { icon: 'warning', tone: 'red' });
-      break;
-
-    case 'reaparecida':
-      world.putter.cancel();
-      if (event.cause === 'reinicio') {
-        showSideNotice(event.penalty ? 'Bola reiniciada (+1 golpe)' : 'Bola reiniciada', {
-          icon: 'reset',
-          tone: event.penalty ? 'orange' : 'blue',
-        });
-      }
-      break;
-
-    case 'embocada': {
-      // Con exclamación si es hoyo en uno o va a par o mejor: "¡Birdie!", pero "Bogey"
-      const good = event.strokes === 1 || event.strokes <= event.par;
-      const tone = scoreTone(event.term);
-      showBigNotice(good ? `¡${event.term}!` : event.term, strokesText(event.strokes), tone);
-      scheduleScorecard({ strokes: event.strokes, term: event.term, tone });
-      break;
-    }
-
-    case 'maximo':
-      showBigNotice('Golpes máximos', strokesText(event.strokes), 'red');
-      scheduleScorecard({ strokes: event.strokes, term: 'Máximo', tone: 'red' });
-      break;
-  }
-}
-
 // F4: alterna la cámara de depuración (OrbitControls, con el cursor libre)
 function toggleDebugCamera() {
   if (debugCamera.active) {
@@ -307,7 +394,7 @@ function toggleDebugCamera() {
   } else {
     world?.putter.cancel();
     input.setLockAllowed(false);
-    debugCamera.activate(world?.ballsView.getPosition(myId) ?? new THREE.Vector3());
+    debugCamera.activate(world?.ballsView.getPosition(me?.id) ?? new THREE.Vector3());
   }
   console.log(`Cámara de depuración: ${debugCamera.active ? 'activada' : 'desactivada'}`);
 }
@@ -326,68 +413,93 @@ const timer = new THREE.Timer();
 const lastPosition = new THREE.Vector3();
 let estimatedSpeed = 0;
 
+function updateGame(delta) {
+  // Teclas (mientras escribes en el chat no llegan: input.js ignora los campos de texto)
+  if (input.keyPressed('KeyR')) resetBall(); // si está en espera (1 s), el servidor lo ignora
+  if (input.keyPressed('KeyH')) hud.toggleHelp();
+  if (input.keyPressed('F4')) toggleDebugCamera();
+  if (!chat.isOpen) {
+    if (input.keyPressed('KeyT')) openChat();
+    else if (input.keyPressed('Enter')) {
+      if (scorecard.visible) replayMyHole();
+      else openChat();
+    }
+  }
+
+  // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor.
+  // Los obstáculos, en ese mismo instante (con el tiempo del hoyo que corresponde)
+  const renderTime = network.serverNow() - settings.INTERP_DELAY;
+  const balls = buffer.sample(renderTime);
+  const holeTime = buffer.holeTimeAt(renderTime);
+  myBall = balls.get(me.id) ?? null;
+  world.ballsView.update(balls);
+
+  // Si tu bola ha saltado (reaparición, reinicio…), la cámara salta con ella
+  if (myBall && myBall.tp !== null) {
+    if (lastTeleports !== null && myBall.tp !== lastTeleports) {
+      world.followCamera.snap();
+      world.putter.cancel();
+    }
+    lastTeleports = myBall.tp;
+  }
+
+  // El golpe deja de estar "en camino" cuando se ve moverse la bola (o pasado un tiempo)
+  if (shotPending && ((myBall && !myBall.parada) || performance.now() - shotPendingSince > SHOT_PENDING_TIMEOUT)) {
+    shotPending = false;
+  }
+
+  // El palo va antes que la cámara: si empieza a apuntar, la congela en este mismo fotograma
+  world.putter.update(delta);
+  const myPosition = world.ballsView.getPosition(me.id);
+  if (debugCamera.active) debugCamera.update();
+  else world.followCamera.update(delta, input, myPosition);
+
+  // Anillo de "lista para golpear"
+  world.readyRing.update(delta, myPosition, canAim() && !world.putter.busy);
+
+  // Nombres sobre las bolas de los demás
+  const others = [...balls.keys()].filter((id) => id !== me.id);
+  nameTags.update(
+    camera,
+    others.map((id) => ({ id, position: world.ballsView.getPosition(id), nombre: nameOf(id), color: colorOf(id) })),
+  );
+
+  // Velocidad aproximada de tu bola (para el panel)
+  if (myPosition && delta > 0) {
+    estimatedSpeed += (lastPosition.distanceTo(myPosition) / delta - estimatedSpeed) * Math.min(1, delta * 8);
+    lastPosition.copy(myPosition);
+  }
+  world.update(delta, holeTime);
+}
+
+function updateLobby(delta) {
+  // El recorrido de fondo gira despacio; los obstáculos se mueven con el reloj de la sala
+  lobbyTime += delta;
+  orbitCamera(camera, world.course.bounds, lobbyTime);
+  world.readyRing.update(delta, null, false);
+  world.update(delta, lobbyTime);
+}
+
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   const delta = timer.getDelta();
   input.beginFrame();
 
-  // Teclas
-  if (input.keyPressed('KeyR')) resetBall(); // si está en espera (1 s), el servidor lo ignora
-  if (input.keyPressed('KeyH')) hud.toggleHelp();
-  if (input.keyPressed('Enter') && scorecard.visible) replayMyHole();
-  if (input.keyPressed('F4')) toggleDebugCamera();
+  if (world && me && screen === 'juego') updateGame(delta);
+  else if (world && screen === 'sala') updateLobby(delta);
 
-  if (world) {
-    // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor.
-    // Los obstáculos, en ese mismo instante (con el tiempo del hoyo que corresponde)
-    const renderTime = network.serverNow() - settings.INTERP_DELAY;
-    const balls = buffer.sample(renderTime);
-    const holeTime = buffer.holeTimeAt(renderTime);
-    myBall = balls.get(myId) ?? null;
-    world.ballsView.update(balls);
-
-    // Si tu bola ha saltado (reaparición, reinicio…), la cámara salta con ella
-    if (myBall && myBall.tp !== null) {
-      if (lastTeleports !== null && myBall.tp !== lastTeleports) {
-        world.followCamera.snap();
-        world.putter.cancel();
-      }
-      lastTeleports = myBall.tp;
-    }
-
-    // El golpe deja de estar "en camino" cuando se ve moverse la bola (o pasado un tiempo)
-    if (shotPending && ((myBall && !myBall.parada) || performance.now() - shotPendingSince > SHOT_PENDING_TIMEOUT)) {
-      shotPending = false;
-    }
-
-    // El palo va antes que la cámara: si empieza a apuntar, la congela en este mismo fotograma
-    world.putter.update(delta);
-    const myPosition = world.ballsView.getPosition(myId);
-    if (debugCamera.active) debugCamera.update();
-    else world.followCamera.update(delta, input, myPosition);
-
-    // Anillo de "lista para golpear"
-    world.readyRing.update(delta, myPosition, canAim() && !world.putter.busy);
-
-    // Velocidad aproximada de tu bola (para el panel)
-    if (myPosition && delta > 0) {
-      estimatedSpeed += (lastPosition.distanceTo(myPosition) / delta - estimatedSpeed) * Math.min(1, delta * 8);
-      lastPosition.copy(myPosition);
-    }
-    world.update(delta, holeTime);
-  }
-
-  // Interfaz: el menú sale siempre que el cursor está libre (salvo con la cámara F4)
-  const playing = input.locked && !debugCamera.active;
-  menu.update({ visible: !input.locked && !debugCamera.active });
+  // Interfaz: en el juego, el menú sale siempre que el cursor está libre (salvo con la cámara F4
+  // o escribiendo en el chat)
+  const playing = screen === 'juego' && input.locked && !debugCamera.active;
+  menu.update({ visible: screen === 'juego' && !input.locked && !debugCamera.active && !chat.isOpen, host: amHost() });
   hud.update({
     locked: input.locked,
-    playing: playing || debugCamera.active,
-    power: world ? world.putter.power : null,
-    strokeCount: me?.strokes ?? 0,
-    maxStrokes: me?.maxStrokes ?? config.maxStrokes,
+    playing: playing || (screen === 'juego' && debugCamera.active),
+    power: world && screen === 'juego' ? world.putter.power : null,
+    strokeCount: mePlaying?.strokes ?? 0,
+    maxStrokes: mePlaying?.maxStrokes ?? config.maxStrokes,
   });
-  panel.update({ me, ball: myBall, speed: estimatedSpeed, bufferSize: buffer.size });
+  panel.update({ me: mePlaying, ball: myBall, speed: estimatedSpeed, bufferSize: buffer.size });
 
   renderer.render(scene, camera);
   // Draw calls del fotograma recién dibujado (incluye el dibujo del mapa de sombras)

@@ -130,6 +130,22 @@
   outline-offset: 4px;
 }
 
+/* Botón secundario del anfitrión: volver todos a la sala */
+.menu__lobby {
+  margin-top: -0.4em;
+  padding: 0.35em 1.2em;
+  font: 600 var(--fs-s) / 1 var(--font);
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.menu__lobby:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
 .menu__hint {
   margin-top: -0.6em;
   font-size: var(--fs-s);

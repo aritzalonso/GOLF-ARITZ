@@ -65,9 +65,13 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   pruebas). Con `--partida` sirve `dist/` y desactiva los mensajes `debug:*`. Al arrancar muestra
   un recuadro con **todas las IPv4 de red local** (`addresses.js`: Wi-Fi primero; las virtuales
   —vEthernet/WSL, VirtualBox 192.168.56.x…— marcadas como tales) y la dirección completa.
-- `session.js`: el hoyo en juego (hole01). Inicializa Rapier en Node, `buildCourse`, física y
-  reglas. Al conectarse alguien → `rules.addPlayer` + `'bienvenida'`; al irse → `removePlayer`.
-  Numera a los jugadores ("Jugador 1, 2…", provisional hasta el prompt 9).
+- `room.js` (prompt 9): une los sockets con la sala (`lobby.js`) y el hoyo en juego
+  (`session.js`). Ver "Sala de espera" más abajo.
+- `session.js`: el hoyo en juego. Construye recorrido, física y reglas y no sabe nada de sockets:
+  `room.js` le pasa los jugadores por id (`start(holeId, ids, config)`, `stop()`,
+  `addPlayer`/`removePlayer`, `sendWelcome`, `shot`, `reset`, `replay`, `debug.*`) y las
+  funciones para enviar (`emit`, `emitVolatile`, `sendTo`). Los ids de las bolas son los de los
+  jugadores ('p1', 'p2'…), estables al reconectar.
 - **Bucle**: `setInterval` de `1000 / SERVER_LOOP_RATE` (120: en Windows los temporizadores
   tienen ~15,6 ms de resolución; pidiendo 60 salían ~49 instantáneas/s) que mide el **tiempo
   real** con `performance.now()` (máx. 0,25 s) y se lo pasa a `rules.step(dt)`; la física lo
@@ -77,7 +81,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   velocidad entre 0 y `MAX_SHOT_SPEED`, y después las reglas (bola parada, jugando…). Lo que no
   es válido se ignora.
 - Las bolas **no chocan entre sí** todavía (grupos de colisión de Rapier en `ball.js`; el rayo del
-  suelo tampoco ve otras bolas). Llegará en el prompt 12.
+  suelo tampoco ve otras bolas). Llegará en el prompt 11.
 
 ### Módulo de física compartido (`shared/physics/`)
 - No depende ni del navegador ni de Node, así que se puede ejecutar en cualquiera de los dos.
@@ -380,13 +384,14 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   ~0,75 MB). HUD, avisos, anillo de "lista" y permiso para apuntar salen del estado y los eventos
   del servidor. Tras enviar un golpe no se puede volver a apuntar hasta ver moverse la bola (o
   0,6 s, por si el servidor lo rechaza).
-- **Reconexión**: si se corta, "Reconectando…"; al volver llega otra bienvenida y todo se
-  reconstruye sin recargar (`client/world.js` monta y desmonta el mundo del hoyo). El servidor
-  trata al que vuelve como jugador nuevo (hasta que haya nombres, prompt 9).
-- `npm run test:net`: servidor en el puerto 3199 + dos clientes; comprueba bienvenida e
-  instantáneas, que los dos ven moverse la bola de A, **determinismo servidor = simulación local**
-  (repitiendo en local los mismos `tick` de entrada y de golpe), golpe en movimiento ignorado y
-  desconexión.
+- **Reconexión**: si se corta, "Reconectando…"; al volver, el cliente se vuelve a unir con su
+  llave, recupera su jugador y llega otra bienvenida: todo se reconstruye sin recargar
+  (`client/world.js` monta y desmonta el mundo del hoyo). Ver "Sala de espera".
+- `npm run test:net`: servidor en el puerto 3199 (con `--reconexion 300`) + dos clientes que se
+  unen a la sala (A empieza la partida); comprueba bienvenida e instantáneas, que los dos ven
+  moverse la bola de A, **determinismo servidor = simulación local** (repitiendo en local los
+  mismos `tick` de entrada y de golpe), golpe en movimiento ignorado y que, al desconectarse A,
+  su bola desaparece pasado el tiempo de reconexión.
 - **Obstáculos móviles** (prompt 7): su posición es una función pura del tiempo del hoyo,
   `pose(t)`. El servidor los mueve como cuerpos cinemáticos y el cliente los dibuja con la misma
   función. **No se envían por red**: la bienvenida y cada instantánea llevan `ht` (tiempo del
@@ -397,8 +402,62 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Golpe propio**: la animación del palo se ve al instante en tu pantalla. El movimiento de la
   bola llega del servidor, y en red local el retraso es imperceptible.
 
-### Estados de la partida (servidor)
-`SALA` → `CARGANDO_HOYO` → `JUGANDO` → `RESULTADOS_HOYO` → (siguiente hoyo… ) → `FINAL` → `SALA`
+### Sala de espera (prompt 9)
+- **Mensajes** (`shared/protocol.js`): cliente → servidor `'unirse'` `{ nombre, color, llave }`,
+  `'ajustes'`, `'empezar'`, `'volverASala'` y `'chat'` `{ texto }` (con respuesta, salvo empezar y
+  volver); servidor → cliente `'sala'` (estado público: `estado`, `anfitrion`, `ajustes`,
+  `jugadores` con nombre, color, conectado, ping y anfitrión, `llena` y `direccion` para unirse)
+  y `'chat'` `{ id, nombre, color, texto, sistema }`. `'ping'` lleva el último ping del cliente.
+- **`server/lobby.js`** (solo lógica, sin sockets; reloj inyectable): jugadores `{ id ('p1'…),
+  llave (secreta, nunca se envía), nombre, color, conectado, ping, desconectadoEn, orden }`.
+  - `join`: si la llave es de un jugador desconectado, lo **recupera** (mismo id, nombre, color y,
+    en el hoyo, mismos golpes y bola); si es de uno conectado → `'llave'` (el cliente genera
+    otra: pasa al duplicar una pestaña). Si no: sala llena (`MAX_PLAYERS` = 8, contando a los que
+    se están reconectando) → `'llena'`; nombre de 2 a 16 caracteres (`cleanName`: sin espacios
+    en los extremos ni caracteres de control); nombre repetido (sin mayúsculas) → "Nombre (2)";
+    color de otro → `'color'` ("Ese color ya lo tiene X").
+  - **Anfitrión**: el primero que entra. Un desconectado tiene `RECONNECT_MS` (2 min) para volver;
+    pasado ese tiempo se va de verdad (con su bola) y, si era el anfitrión, lo pasa a ser el
+    conectado más antiguo.
+  - **Ajustes** (`shared/lobbySettings.js`, el mismo esquema para validar y para dibujar el
+    panel): solo el anfitrión, solo en la sala, rangos de la tabla de abajo. `maxStrokes` y
+    `resetPenalty` se aplican a las reglas al empezar; tiempo por hoyo, colisión y salto aún no
+    tienen efecto ("próximamente").
+  - **Chat**: `CHAT_MAX` (120) caracteres y "cubo de fichas" (`CHAT_BURST` 3 seguidos y luego
+    `CHAT_PER_SECOND` 2 por segundo).
+- **`server/room.js`**: todo socket recibe la sala al conectar (la entrada ve los colores ocupados
+  y si está llena); al unirse entra en el grupo de Socket.IO "jugadores", que recibe el chat,
+  las instantáneas y los eventos. "Empezar" (anfitrión): todos los conectados juegan el **primer
+  hoyo del recorrido** en juego libre; quien entra a mitad, en la salida del hoyo actual. "Volver
+  a la sala" (anfitrión): se para la partida. Mensajes del sistema: "X se ha unido", "X ha
+  vuelto", "X se ha ido", "X es el nuevo anfitrión". La sala se reenvía en cada cambio y cada 2 s.
+- **Recorridos** (`shared/courses/index.js`): `COURSES = { pradera: { nombre, descripcion, hoyos:
+  ['hole01', 'hole02', 'hole03'] } }`. El laboratorio no es un recorrido.
+- **Estados**: de momento `'sala'` y `'jugando'`. En el prompt 10:
+  `SALA` → `CARGANDO_HOYO` → `JUGANDO` → `RESULTADOS_HOYO` → (siguiente hoyo… ) → `FINAL` → `SALA`.
+- `npm run test:lobby` (6 pruebas, servidor con `--reconexion 400`): nombres repetidos y colores
+  ocupados, anfitrión y ajustes (no válidos rechazados), chat (llega a todos, recortado, límite),
+  empezar y reconexión con la misma llave, cambio de anfitrión y sala llena.
+
+### Cliente: pantallas (prompt 9)
+- `main.js` coordina: `'conectando'` → `'entrada'` → `'sala'` ⇄ `'juego'`.
+- `client/identity.js`: nombre y color preferidos en `localStorage`; **llave por pestaña** en
+  `sessionStorage` (varias pestañas = jugadores distintos; al recargar se vuelve a entrar sola
+  con la misma llave). Todo con try/catch (sin almacenamiento, en memoria).
+- `ui/entry.js`: nombre (validación en vivo), 8 colores (`PLAYER_COLORS` de `shared/players.js`;
+  los ocupados bloqueados con el nombre de quien los tiene) y vista previa 3D de la bola girando
+  (`ballPreview.js`, renderizador pequeño propio con la malla de `ballsView`).
+- `ui/lobby.js`: fondo = primer hoyo del recorrido con la cámara girando (`orbitCamera`) y los
+  obstáculos animados; jugadores (bola de color, nombre, corona, ping o "desconectado
+  (reconectando…)"); ajustes (editables solo para el anfitrión); "Empezar" o "Esperando al
+  anfitrión…"; y la dirección para unirse, en grande.
+- En el juego: bolas y anillo de "lista" del color del jugador; `nameTags.js`: nombre sobre cada
+  bola ajena (su color, se desvanece de 4 a 18 m); avisos con nombres reales ("Aritz ha embocado:
+  ¡Birdie!"); el anfitrión tiene "Volver a la sala" en el menú de pausa.
+- `ui/chat.js`: en la sala, siempre abierto; en el juego, T (o Enter fuera de la tarjeta) lo abre
+  (suelta el cursor sin abrir el menú), Enter envía, Esc cierra (y se intenta volver a bloquear
+  el cursor); los mensajes se desvanecen a los 8 s y al abrirlo se ve el historial (50). Todo
+  texto de otros jugadores se pone con `textContent`, nunca con `innerHTML`.
 
 Por jugador se guarda:
 - id, nombre y color;
@@ -416,15 +475,20 @@ GOLF/
 ├── package.json
 ├── vite.config.js
 ├── server/
-│   ├── index.js          # Express + Socket.IO, arranque (--partida, --port), mostrar IP
+│   ├── index.js          # Express + Socket.IO, arranque (--partida, --port, --reconexion), IP
 │   ├── addresses.js      # IPv4 de red local y recuadro de direcciones
-│   ├── session.js        # Hoyo en juego: física + reglas, jugadores, bucle, mensajes
+│   ├── room.js           # Une sockets, sala y partida: unirse, empezar, chat, reconexión
+│   ├── lobby.js          # Sala (lógica): jugadores, llaves, anfitrión, ajustes, límite de chat
+│   ├── session.js        # Hoyo en juego: física + reglas, bucle, instantáneas y eventos
 │   ├── snapshot.js       # Construye las instantáneas
-│   ├── lobby.js          # (prompt 10) Sala: jugadores, anfitrión, ajustes
-│   └── game.js           # (prompt 11) Máquina de estados, temporizador, golpes, marcador
+│   └── game.js           # (prompt 10) Máquina de estados, temporizador, golpes, marcador
 ├── client/
 │   ├── index.html
-│   ├── main.js           # Punto de entrada: conexión, bienvenida, eventos y bucle principal
+│   ├── main.js           # Punto de entrada: pantallas (entrada, sala, juego) y bucle principal
+│   ├── identity.js       # Preferencias (localStorage) y llave de reconexión (sessionStorage)
+│   ├── gameEvents.js     # Avisos y efectos según los eventos de las reglas
+│   ├── nameTags.js       # Nombres sobre las bolas de los demás
+│   ├── ballPreview.js    # Vista previa 3D de la bola (pantalla de entrada)
 │   ├── world.js          # Mundo 3D de un hoyo (montar/desmontar): recorrido, isla, bolas, palo…
 │   ├── snapshotBuffer.js # Búfer de instantáneas e interpolación (lerp/slerp, teletransportes)
 │   ├── scene.js          # Renderizador, luces y sombra ajustada al recorrido
@@ -452,22 +516,27 @@ GOLF/
 │   ├── envMap.js         # Mapa de entorno (del propio cielo) para reflejos de bola y putter
 │   ├── gameInfo.js       # Nombre del juego (ARITZ GOLF) y subtítulo
 │   ├── actions.js        # sendShot(), resetBall(), replayHole(): mensajes al servidor
-│   ├── ballsView.js      # Bolas de todos (colores de la paleta), estelas y nombres (pendiente)
+│   ├── ballsView.js      # Bolas de todos (del color de su jugador); estelas (pendiente)
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
 │   ├── network.js        # Conexión Socket.IO, reloj compartido y simulador de mala red
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
 │   ├── debugPanel.js     # Panel lil-gui, F1 (red, física y reglas del servidor…)
-│   └── ui/               # theme.css, icons.js, HUD, avisos, menú, tarjeta, conexión…
+│   └── ui/               # theme.css, icons.js, logo, HUD, avisos, menú, tarjeta, conexión,
+│                         #   entry (entrada), lobby (sala) y chat
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
 │   ├── testRules.js      # Pruebas de las reglas (npm run test:rules)
 │   ├── bounceCheck.js    # Mide la bola en el laboratorio (npm run check:bounce)
 │   ├── testNet.js        # Prueba de red con servidor + dos clientes (npm run test:net)
-│   └── testObstacles.js  # Pruebas de los obstáculos (npm run test:obstacles)
+│   ├── testObstacles.js  # Pruebas de los obstáculos (npm run test:obstacles)
+│   └── testLobby.js      # Pruebas de la sala (npm run test:lobby)
 └── shared/
     ├── constants.js
     ├── protocol.js       # Nombres de todos los mensajes de red
+    ├── players.js        # Jugadores: máximo, nombres, colores, reconexión, límites del chat
+    ├── lobbySettings.js  # Ajustes de la sala: esquema, valores por defecto y validación
+    ├── courses/          # Recorridos (listas de hoyos): pradera
     ├── physics/
     │   ├── createPhysics.js   # Mundo Rapier, paso fijo y API
     │   ├── ball.js            # Bola: rodadura, suelo, rebote tipo PhysX, parada, hoyo, golpe
@@ -570,7 +639,9 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - **Rueda**: acercar o alejar la cámara.
 - **R**: reiniciar bola (implementado): vuelve al sitio del último golpe; pasa por
   `resetBall()` en `client/actions.js`, igual que los golpes.
-- **Enter**: en la tarjeta de fin de hoyo, repetir el hoyo (temporal, hasta el prompt 11).
+- **Enter**: en la tarjeta de fin de hoyo, repetir el hoyo (temporal, hasta el prompt 10); fuera
+  de ella, abrir el chat.
+- **T**: abrir el chat (Enter envía, Esc cierra).
 - **H**: ocultar o mostrar la ayuda de teclas de abajo (se recuerda en el navegador).
 - **Espacio**: saltar, si está activado.
 - **Tab** (mantener): marcador.
@@ -621,11 +692,11 @@ Depuración (solo desarrollo):
   (tecla dibujada) y tonos `.tone-gold/purple/green/white/orange/red/blue`. Iconos SVG en línea
   en `ui/icons.js`. Cada módulo de la interfaz importa su propio CSS.
 - Arriba en el centro: "Hoyo N" y "Par X", con un hueco `.hud-timer` para el **temporizador**
-  (prompt 11).
+  (prompt 10).
 - Abajo a la izquierda: tus golpes / máximo (naranja y rojo cerca del máximo, rebota al subir).
 - Mira fina, barra de fuerza con degradado, porcentaje y marca de máximo, y ayuda de teclas
   (H la oculta).
-- Nombres flotando sobre las bolas (pendiente).
+- Nombres flotando sobre las bolas de los demás (`nameTags.js`, prompt 9) y chat abajo a la izquierda.
 - Avisos (`ui/notices.js`): grande con "pop" y color según el resultado (`scoreTone()`: hoyo
   en uno dorado, cóndor/albatros/eagle morado, birdie verde, par blanco, bogey naranja, peor
   rojo; fuera de límites rojo) y lista lateral con iconos ("X ha embocado" más adelante).
@@ -675,6 +746,7 @@ Depuración (solo desarrollo):
 - `npm run build`: empaquetar el cliente.
 - `npm run test:net`: prueba de red (servidor + dos clientes, determinismo servidor = local).
 - `npm run test:obstacles`: pruebas de los obstáculos (OK/FALLO).
+- `npm run test:lobby`: pruebas de la sala (OK/FALLO).
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
@@ -705,23 +777,22 @@ Depuración (solo desarrollo):
    (rebote tipo PhysX, materiales y laboratorio)
 7. Obstáculos, parte 1: molino, barra, plataforma, péndulo y puerta (y hole02)
 8. Obstáculos, parte 2, y elementos especiales (aceleradores, agua, zonas prohibidas…)
-9. Pantalla de entrada, colores y nombres flotantes
-10. Sala de espera y ajustes del anfitrión
-11. Máquina de estados: temporizador, golpes máximos, espectador, marcador y final
-12. Colisión entre bolas
-13. Golpe en modo clásico
-14. Cámara libre, opciones e interfaz pulida
-15. Primer recorrido completo de 9 hoyos
-16. Sonido y efectos
-17. Extras: salto, segundo recorrido, personalización y editor
+9. Pantalla de entrada, sala de espera con anfitrión y ajustes, nombres flotantes y chat
+10. Máquina de estados: temporizador, golpes máximos, espectador, marcador, paso de hoyo y final
+11. Colisión entre bolas
+12. Golpe en modo clásico
+13. Cámara libre, opciones e interfaz pulida
+14. Primer recorrido completo de 9 hoyos
+15. Sonido y efectos
+16. Extras: salto, segundo recorrido, personalización y editor
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
-marcador.)
+marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: 8 terminado (obstáculos, parte 2: los que actúan sobre la bola, y agua).
-  Siguiente: 9 (pantalla de entrada, colores y nombres).
+- Prompt actual: 9 terminado (entrada, sala con anfitrión y ajustes, nombres y chat).
+  Siguiente: 10 (máquina de estados: temporizador, marcador, paso de hoyo y final).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -779,6 +850,12 @@ marcador.)
     clientes con efectos visuales, pieza `agua` (rebote de piedra o "¡Al agua!"), carriles en el
     laboratorio, `hole03` "La isla del cañón" (par 4: acelerador → trampolín sobre el lago →
     arena → cinta → cañón a la isla con setas) y `test:obstacles` con 15 pruebas.
+  - Prompt 9: pantalla de entrada (nombre, 8 colores, vista previa 3D), llave por pestaña y
+    reconexión de 2 min, sala (`server/lobby.js` + `server/room.js`) con anfitrión, ajustes
+    validados (golpes máximos y penalización ya se aplican), recorrido "pradera" y "Empezar" /
+    "Volver a la sala", pantalla de sala con el hoyo girando de fondo y la dirección para unirse,
+    nombres sobre las bolas, avisos con nombres, chat con límite y mensajes del sistema,
+    `npm run test:lobby` (6 pruebas) y `test:net` adaptado al nuevo flujo.
 - Notas:
   - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS
     casi no avanzan: para capturas, congelar o copiar los elementos animados. No pasa con GPU.
@@ -788,11 +865,8 @@ marcador.)
     suelo que pisa la bola (regla `Min`), porque el suelo es una sola malla.
   - `golf.cargarHoyo` (y los botones del Laboratorio) cambian el hoyo de TODOS los conectados, y
     todos vuelven a la salida con 0 golpes.
-  - Provisional hasta el prompt 9: "Jugador N" y colores de una paleta; al reconectar eres un
-    jugador nuevo (0 golpes, en la salida).
   - Temporal: la tarjeta de fin de hoyo con Enter (`'repetirHoyo'`, se sustituye en el
-    prompt 11). La configuración de reglas es la de por defecto del servidor (llegará de la sala
-    en el prompt 10).
+    prompt 10). Al empezar se juega solo el primer hoyo del recorrido (juego libre).
   - Probando con Chrome sin ventana las instantáneas/s salen bajas (~20) porque el navegador va
     saturado dibujando sin tarjeta gráfica; `npm run test:net` mide ~59/s.
   - Cambio de diseño en el prompt 2: paredes automáticas. Las piezas `recta`, `final` y

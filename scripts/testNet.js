@@ -1,13 +1,14 @@
 // Prueba automática del multijugador en red (en Node, sin navegador).
 // Uso: npm run test:net
 //
-// Arranca el servidor en un puerto de prueba, conecta dos clientes (A y B) con socket.io-client
-// y comprueba, con OK o FALLO:
+// Arranca el servidor en un puerto de prueba, conecta dos clientes (A y B) con socket.io-client,
+// los une a la sala (A es el anfitrión y empieza la partida) y comprueba, con OK o FALLO:
 //   1. los dos reciben la bienvenida y las instantáneas;
 //   2. los dos ven moverse la bola de A cuando A golpea;
 //   3. la posición final de A coincide con una simulación local del mismo golpe (determinismo);
 //   4. golpear con la bola en movimiento se ignora;
-//   5. al desconectar A, su bola desaparece para B.
+//   5. al desconectar A, su bola desaparece para B (pasado el tiempo de reconexión, que aquí es
+//      de 300 ms).
 
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
@@ -20,6 +21,7 @@ import { C2S, S2C } from '../shared/protocol.js';
 import { PHYSICS_STEP } from '../shared/constants.js';
 
 const PORT = 3199;
+const RECONNECT_MS = 300; // tiempo de reconexión corto para la prueba 5
 const SHOT_DIRECTION = { x: 0, z: -1 }; // hacia el norte
 const SHOT_SPEED = 6;
 const TOLERANCE = 0.0015; // la instantánea redondea a milímetros
@@ -44,7 +46,7 @@ function check(name, ok, detail = '') {
 
 // --- Arrancar el servidor ---
 
-const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso'], {
+const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso', '--reconexion', String(RECONNECT_MS)], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOutput = '';
@@ -83,10 +85,16 @@ function connectClient(name) {
 const ballOf = (snapshot, id) => snapshot.bolas.find((b) => b.id === id);
 const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 
+// Unirse a la sala con nombre, color y una llave aleatoria; devuelve la respuesta del servidor
+const join = (client, nombre, color) =>
+  new Promise((resolve) => client.socket.emit(C2S.JOIN, { nombre, color, llave: `prueba-${nombre}-${Math.random()}` }, resolve));
+
 const A = connectClient('A');
-await waitFor(() => A.welcome);
 const B = connectClient('B');
-await waitFor(() => B.welcome);
+await join(A, 'Ana', 'rojo');
+await join(B, 'Bea', 'azul');
+A.socket.emit(C2S.START); // A es la anfitriona: empieza la partida
+await waitFor(() => A.welcome && B.welcome);
 await waitFor(() => A.snapshots.length > 5 && B.snapshots.length > 5);
 
 // 1. Bienvenida e instantáneas
@@ -160,7 +168,7 @@ check('4. Golpear con la bola en movimiento se ignora', shotsA === 1 && strokesA
 // 5. Al desconectar A, su bola desaparece para B
 A.socket.disconnect();
 const disconnectedAt = Date.now();
-await sleep(600);
+await sleep(RECONNECT_MS + 900);
 const recent = B.snapshots.slice(-5);
 const gone = recent.length > 0 && recent.every((s) => !ballOf(s, idA)) && !B.players.some((p) => p.id === idA);
 check('5. Al desconectar A, su bola desaparece para B', gone, `${Date.now() - disconnectedAt} ms después`);

@@ -19,7 +19,7 @@ const ZERO = { x: 0, y: 0, z: 0 };
 // si cada una está en algún grupo que la otra acepta.
 // - El recorrido usa el valor por defecto (pertenece a todos y choca con todos).
 // - Las bolas pertenecen al grupo 2 (0x0002) y chocan con todo MENOS con el grupo 2: así no
-//   chocan entre ellas (eso llegará en el prompt 12) pero sí con el recorrido.
+//   chocan entre ellas (eso llegará en el prompt 11) pero sí con el recorrido.
 const BALL_GROUP_BITS = 0x0002;
 const BALL_COLLISION_GROUPS = (BALL_GROUP_BITS << 16) | (0xffff & ~BALL_GROUP_BITS);
 // El rayo del suelo tampoco debe "ver" otras bolas (al empezar están todas en la salida)

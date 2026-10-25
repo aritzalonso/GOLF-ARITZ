@@ -1,5 +1,5 @@
 // HUD: lo que se ve encima del juego mientras se juega.
-// - Arriba en el centro: "Hoyo N" y "Par X" (y el hueco del temporizador del prompt 11).
+// - Arriba en el centro: "Hoyo N" y "Par X" (y el hueco del temporizador del prompt 10).
 // - Abajo a la izquierda: golpes actuales / máximo.
 // - Mira en el centro con el cursor bloqueado.
 // - Barra de fuerza mientras se apunta.
@@ -22,7 +22,7 @@ export function createHud() {
   top.hidden = true;
   const hole = element('hud-hole outlined', top);
   const parChip = element('hud-par ui-panel', top);
-  const timer = element('hud-timer ui-panel', top); // se usará en el prompt 11
+  const timer = element('hud-timer ui-panel', top); // se usará en el prompt 10
   timer.hidden = true;
 
   function setHole(holeNumber, par) {

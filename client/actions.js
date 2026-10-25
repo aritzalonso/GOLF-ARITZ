@@ -26,7 +26,7 @@ export function resetBall() {
   network?.send(C2S.RESET);
 }
 
-// (Temporal, hasta el prompt 11) Enter en la tarjeta final: volver a jugar el hoyo
+// (Temporal, hasta el prompt 10) Enter en la tarjeta final: volver a jugar el hoyo
 export function replayHole() {
   network?.send(C2S.REPLAY_HOLE);
 }

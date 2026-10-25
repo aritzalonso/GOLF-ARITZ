@@ -1,0 +1,18 @@
+/* Nombres sobre las bolas de los demás jugadores */
+.name-tags {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.name-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: var(--fs-s);
+  font-weight: 700;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}

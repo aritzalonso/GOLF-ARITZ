@@ -14,8 +14,8 @@ import { C2S, S2C } from '@shared/protocol.js';
 const PING_INTERVAL_MS = 2000;
 const CLOCK_SAMPLES = 10;
 
-// handlers: { onWelcome, onSnapshot, onEvent, onPlayers, onDisconnect, onShotStats? }
-// (onShotStats: medidas de tu último golpe; el servidor solo las manda en desarrollo)
+// handlers: { onConnect, onLobby, onChat, onWelcome, onSnapshot, onEvent, onPlayers, onDisconnect,
+// onShotStats? } (onShotStats: medidas de tu último golpe; el servidor solo las manda en desarrollo)
 export function createNetwork(handlers) {
   const socket = io({ transports: ['websocket'] });
   const simulator = { delayMs: 0, lossPercent: 0 };
@@ -28,7 +28,8 @@ export function createNetwork(handlers) {
   function measureClock() {
     if (!socket.connected) return;
     const t0 = performance.now();
-    socket.timeout(2000).emit(C2S.PING, null, (error, serverTime) => {
+    // Se manda también el último ping medido, para que la sala lo enseñe
+    socket.timeout(2000).emit(C2S.PING, { rtt: lastRtt }, (error, serverTime) => {
       if (error || typeof serverTime !== 'number') return;
       const t1 = performance.now();
       lastRtt = t1 - t0;
@@ -42,6 +43,7 @@ export function createNetwork(handlers) {
     samples = []; // si el servidor se ha reiniciado, su reloj empieza de nuevo
     // Unas cuantas medidas seguidas al conectar, para tener pronto un buen desfase
     for (let i = 0; i < 5; i++) setTimeout(measureClock, i * 120);
+    handlers.onConnect?.();
   });
   setInterval(measureClock, PING_INTERVAL_MS);
 
@@ -58,6 +60,8 @@ export function createNetwork(handlers) {
     else handlers.onSnapshot(snapshot);
   });
 
+  socket.on(S2C.LOBBY, (state) => handlers.onLobby(state));
+  socket.on(S2C.CHAT, (message) => handlers.onChat(message));
   socket.on(S2C.EVENT, (event) => handlers.onEvent(event));
   socket.on(S2C.PLAYERS, (players) => handlers.onPlayers(players));
   socket.on(S2C.DEBUG_SHOT_STATS, (stats) => handlers.onShotStats?.(stats));
@@ -71,6 +75,12 @@ export function createNetwork(handlers) {
   return {
     send(type, data) {
       socket.emit(type, data);
+    },
+    // Mensaje con respuesta del servidor: devuelve una promesa (con error si tarda demasiado)
+    request(type, data) {
+      return new Promise((resolve) => {
+        socket.timeout(5000).emit(type, data, (error, reply) => resolve(error ? { ok: false, error: 'El servidor no responde' } : reply));
+      });
     },
     // Hora estimada del servidor (ms)
     serverNow: () => performance.now() + offset,

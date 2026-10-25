@@ -1,4 +1,4 @@
-// Tarjeta de puntuación del fin de hoyo (temporal: en el prompt 11 llegará el marcador de verdad).
+// Tarjeta de puntuación del fin de hoyo (temporal: en el prompt 10 llegará el marcador de verdad).
 
 import './scorecard.css';
 import { icons } from './icons.js';

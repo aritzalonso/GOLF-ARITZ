@@ -1,9 +1,10 @@
-// Servidor de ARITZ GOLF: Express + Socket.IO + la física y las reglas del hoyo.
+// Servidor de ARITZ GOLF: Express + Socket.IO + la sala, la física y las reglas del hoyo.
 //
 //   node server/index.js              → desarrollo (el juego lo sirve Vite en el puerto 5173)
 //   node server/index.js --partida    → modo partida: sirve el juego ya empaquetado (dist/)
 //   node server/index.js --port 3199  → otro puerto (lo usan las pruebas)
 //   node server/index.js --silencioso → sin el recuadro de direcciones (pruebas)
+//   node server/index.js --reconexion 400 → tiempo para volver tras desconectarse, en ms (pruebas)
 
 import express from 'express';
 import http from 'node:http';
@@ -12,14 +13,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { createSession } from './session.js';
-import { printAddresses } from './addresses.js';
+import { createRoom } from './room.js';
+import { printAddresses, localAddresses } from './addresses.js';
+import { RECONNECT_MS } from '../shared/players.js';
 
 const args = process.argv.slice(2);
 const PRODUCTION = args.includes('--partida');
 const QUIET = args.includes('--silencioso');
 const portIndex = args.indexOf('--port');
 const PORT = portIndex >= 0 ? Number(args[portIndex + 1]) : 3000;
+const reconnectIndex = args.indexOf('--reconexion');
+const RECONNECT = reconnectIndex >= 0 ? Number(args[reconnectIndex + 1]) : RECONNECT_MS;
 const VITE_PORT = 5173; // en desarrollo los jugadores entran por Vite, que reenvía /socket.io aquí
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -42,8 +46,12 @@ if (PRODUCTION) {
 const httpServer = http.createServer(app);
 const io = new Server(httpServer, { serveClient: false });
 const log = QUIET ? () => {} : (text) => console.log(`[servidor] ${text}`);
-const session = createSession({ RAPIER, io, holeId: 'hole01', devMode: !PRODUCTION, log });
-io.on('connection', session.onConnection);
+// Dirección para unirse que se enseña en la sala: la del Wi-Fi (o la primera red real)
+const publicPort = PRODUCTION ? PORT : VITE_PORT;
+const best = localAddresses().find((a) => !a.virtual);
+const joinUrl = `http://${best?.address ?? 'localhost'}:${publicPort}`;
+const room = createRoom({ RAPIER, io, devMode: !PRODUCTION, log, reconnectMs: RECONNECT, joinUrl });
+io.on('connection', room.onConnection);
 
 httpServer.on('error', (error) => {
   if (error.code === 'EADDRINUSE') console.error(`El puerto ${PORT} ya está en uso: ¿hay otro servidor abierto?`);
@@ -59,7 +67,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
 
 // Ctrl+C: cerrar con orden
 function shutdown() {
-  session.close();
+  room.close();
   io.close();
   httpServer.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 500).unref();

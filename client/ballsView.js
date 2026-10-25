@@ -2,41 +2,38 @@
 // interpolado por snapshotBuffer.js).
 //
 // Cada bola es una bola de golf: hoyuelos (mapa de normales), barniz con brillo suave que refleja
-// el cielo y un dibujo sutil para que se note que gira. Su color sale de getBallColor(id):
-// de momento uno de una paleta según el número de jugador (en el prompt 9, el elegido).
+// el cielo y un dibujo sutil para que se note que gira. Su color sale de getBallColor(id): el
+// que eligió el jugador en la pantalla de entrada.
 
 import * as THREE from 'three';
 import { BALL_RADIUS } from '@shared/constants.js';
 import { dimpleNormalMap, ballPatternTexture } from './ballTextures.js';
 
-// Colores provisionales: jugador 1 blanco, 2 amarillo, 3 azul…
-export const BALL_PALETTE = [0xffffff, 0xffd23f, 0x4cc9f0, 0xff6b9a, 0x5ee27a, 0xff9f43, 0xc08bff, 0xff5a5f];
-
-export function paletteColor(number) {
-  return BALL_PALETTE[((number ?? 1) - 1) % BALL_PALETTE.length];
+// Malla de una bola de golf (también la usa la vista previa de la pantalla de entrada)
+let shared = null;
+export function createGolfBallMesh({ color = 0xffffff, envMap = null } = {}) {
+  shared ??= { geometry: new THREE.SphereGeometry(BALL_RADIUS, 48, 24), pattern: ballPatternTexture(), normalMap: dimpleNormalMap() };
+  const { geometry, pattern, normalMap } = shared;
+  const material = new THREE.MeshPhysicalMaterial({
+    color,
+    map: pattern,
+    normalMap,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.42,
+    clearcoat: 0.7, // barniz: un brillo suave encima
+    clearcoatRoughness: 0.22,
+    envMap,
+    envMapIntensity: 0.55,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.userData.color = color;
+  return mesh;
 }
 
 export function createBallsView(parent, { envMap = null, getBallColor = () => 0xffffff } = {}) {
   const meshes = new Map(); // id → malla
-  const geometry = new THREE.SphereGeometry(BALL_RADIUS, 48, 24);
-  const pattern = ballPatternTexture();
-  const normalMap = dimpleNormalMap();
-
-  function createBallMesh() {
-    const material = new THREE.MeshPhysicalMaterial({
-      map: pattern,
-      normalMap,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      roughness: 0.42,
-      clearcoat: 0.7, // barniz: un brillo suave encima
-      clearcoatRoughness: 0.22,
-      envMap,
-      envMapIntensity: 0.55,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = true;
-    return mesh;
-  }
+  const createBallMesh = () => createGolfBallMesh({ envMap, color: 0xffffff });
 
   // balls: Map id → { position, quaternion, oculta, … } (de snapshotBuffer.sample)
   function update(balls) {
