@@ -1,6 +1,7 @@
 // Menú de inicio y de pausa. Aparece siempre que el cursor no está bloqueado (al empezar y al
 // pulsar Esc durante el juego). El botón "Jugar" / "Continuar" bloquea el cursor.
-// El anfitrión tiene además "Volver a la sala" (devuelve a todos a la sala).
+// El anfitrión tiene además "Volver a la sala" (devuelve a todos a la sala) y, durante un hoyo,
+// "Terminar hoyo" (con su confirmación aquí mismo, sin el confirm() del navegador).
 
 import './menu.css';
 import { icons } from './icons.js';
@@ -22,7 +23,8 @@ const CONTROLS = [
 
 // onPlay(): intenta bloquear el cursor; devuelve (o promete) true si lo ha conseguido
 // onBackToLobby(): el anfitrión pulsa "Volver a la sala"
-export function createMenu({ onPlay, onBackToLobby }) {
+// onEndHole(): el anfitrión confirma "Terminar hoyo"
+export function createMenu({ onPlay, onBackToLobby, onEndHole }) {
   const menu = document.createElement('div');
   menu.className = 'menu';
   menu.innerHTML = `
@@ -33,7 +35,18 @@ export function createMenu({ onPlay, onBackToLobby }) {
         <span class="menu__play-text">Jugar</span>
       </button>
       <div class="menu__hint" hidden>Espera un segundo y vuelve a pulsar</div>
-      <button class="menu__lobby" type="button" hidden>Volver a la sala (para todos)</button>
+      <div class="menu__host">
+        <button class="menu__lobby" type="button" hidden>Volver a la sala (para todos)</button>
+        <button class="menu__lobby menu__end-hole" type="button" hidden>Terminar hoyo (para todos)</button>
+      </div>
+      <div class="menu__confirm ui-panel" hidden>
+        <div class="menu__confirm-title">¿Terminar el hoyo para todos?</div>
+        <div class="menu__confirm-text">Los que no hayan acabado se apuntan golpes máximos + 2.</div>
+        <div class="menu__confirm-buttons">
+          <button class="menu__lobby menu__confirm-yes" type="button">Sí, terminar</button>
+          <button class="menu__lobby menu__confirm-no" type="button">Cancelar</button>
+        </div>
+      </div>
       <div class="menu__controls ui-panel">
         <div class="menu__controls-title">CONTROLES</div>
         ${CONTROLS.map(
@@ -49,6 +62,14 @@ export function createMenu({ onPlay, onBackToLobby }) {
   const hint = menu.querySelector('.menu__hint');
   const lobbyButton = menu.querySelector('.menu__lobby');
   lobbyButton.addEventListener('click', () => onBackToLobby?.());
+  const endHoleButton = menu.querySelector('.menu__end-hole');
+  const confirm = menu.querySelector('.menu__confirm');
+  endHoleButton.addEventListener('click', () => (confirm.hidden = false));
+  menu.querySelector('.menu__confirm-no').addEventListener('click', () => (confirm.hidden = true));
+  menu.querySelector('.menu__confirm-yes').addEventListener('click', () => {
+    confirm.hidden = true;
+    onEndHole?.();
+  });
   let started = false;
 
   button.addEventListener('click', async () => {
@@ -58,9 +79,12 @@ export function createMenu({ onPlay, onBackToLobby }) {
     if (!ok) hint.hidden = false;
   });
 
-  // visible: si se debe mostrar (cursor libre y sin cámara de depuración); host: si eres el anfitrión
-  function update({ visible, host = false }) {
+  // visible: si se debe mostrar (cursor libre y sin cámara de depuración); host: si eres el anfitrión;
+  // canEndHole: si ahora se puede terminar el hoyo (partida, durante un hoyo)
+  function update({ visible, host = false, canEndHole = false }) {
     lobbyButton.hidden = !host;
+    endHoleButton.hidden = !(host && canEndHole);
+    if (endHoleButton.hidden || !visible) confirm.hidden = true;
     if (visible === !menu.hidden) return;
     menu.hidden = !visible;
     if (!visible) {

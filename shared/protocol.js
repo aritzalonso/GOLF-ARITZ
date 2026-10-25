@@ -9,6 +9,7 @@ export const C2S = {
   START: 'empezar', // (anfitrión) empieza la partida con el recorrido elegido
   BACK_TO_LOBBY: 'volverASala', // (anfitrión) todos vuelven a la sala
   NEXT: 'siguiente', // (anfitrión) en los resultados del hoyo, pasar ya al siguiente
+  END_HOLE: 'terminarHoyo', // (anfitrión) terminar el hoyo ya: los que no han acabado, como si se acabara el tiempo
   PLAY_AGAIN: 'otraVez', // (anfitrión) en la pantalla final, jugar otra vez el mismo recorrido
   READY: 'listo', // el cliente ha construido el hoyo (en 'cargando')
   CHAT: 'chat', // { texto } → respuesta { ok, error? }

@@ -9,14 +9,18 @@
 // las reglas la sacan de límites.
 
 import * as THREE from 'three';
-import { TILE_SIZE, RAMP_RISE, WALL_THICKNESS } from '../constants.js';
+import { TILE_SIZE, RAMP_RISE, WALL_THICKNESS, CUP_DEPTH } from '../constants.js';
 import { hashString, createNoise2D, fractalNoise, smoothstep } from './random.js';
 
 const CELL = 1.6; // tamaño de las casillas de la malla del terreno (m)
 const FLAT_DISTANCE = 3; // hasta esta distancia al recorrido, el terreno es llano
 const HILLS_FULL_DISTANCE = 12; // a partir de aquí las colinas tienen toda su altura
 const HILL_HEIGHT = 2.6;
-const BELOW_COURSE = 0.3; // el terreno llano queda esto por debajo del suelo más bajo
+// El terreno llano queda esto por debajo del suelo más bajo. TIENE que quedar por debajo del fondo
+// de las copas (con margen, más que el rayo de suelo de la bola, 5 cm): con 0,3 m, en un hoyo del
+// nivel más bajo el fondo de la copa y el terreno estaban en el mismo plano, el rayo veía el
+// terreno justo antes de que la bola tocara el sensor, y las reglas la sacaban "fuera" (prompt 11a)
+export const BELOW_COURSE = CUP_DEPTH + 0.1;
 const ISLAND_MARGIN = 10; // la costa queda a unos 10 m del recorrido
 const WATER_BELOW = 0.6; // el agua está esto por debajo del terreno llano
 const SEA_FLOOR_BELOW = 2.5; // fondo del mar, por debajo del agua

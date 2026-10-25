@@ -10,7 +10,8 @@
 //   4. desconexión y vuelta antes del final → mantiene sus golpes; sin volver → máximo + 2;
 //   5. un jugador nuevo a mitad → espectador, juega el siguiente, y el perdido cuenta con marca;
 //   6. clasificación con empates;
-//   7. "Jugar otra vez" lo pone todo a cero.
+//   7. "Jugar otra vez" lo pone todo a cero;
+//   8. el anfitrión termina el hoyo → los que no han acabado, máximo + 2 (un no-anfitrión, no puede).
 
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
@@ -223,6 +224,23 @@ test('7. "Jugar otra vez" pone todo a cero y empieza de nuevo', async (server) =
   if (A.game.marcador.some((r) => r.golpes.some((cell) => cell !== null))) problems.push('el marcador no está a cero');
   if (me(A)?.strokes !== 0) problems.push(`Ana empieza con ${me(A)?.strokes} golpes`);
   return { problems, info: `de nuevo en el hoyo 1 con el marcador a cero` };
+});
+
+test('8. El anfitrión termina el hoyo → máximo + 2 a los que no han acabado', async (server) => {
+  const [A, B] = await newGame(server, ['Ana', 'Bea'], { holeTime: 300 });
+  await holeOut(A);
+  const problems = [];
+  B.socket.emit(C2S.END_HOLE); // Bea no es la anfitriona: se ignora
+  await sleep(300);
+  if (A.game.estado !== 'jugando') problems.push('una no-anfitriona ha terminado el hoyo');
+  A.socket.emit(C2S.END_HOLE);
+  if (!(await waitState(A, 'resultados', 0, 3000))) problems.push('el hoyo no termina');
+  if (A.game.motivoFin !== 'anfitrion') problems.push(`motivo del fin: ${A.game.motivoFin}`);
+  const ana = row(A, A.you)[0];
+  const bea = row(A, B.you)[0];
+  if (ana?.estado !== 'embocado' || ana.golpes !== 1) problems.push(`Ana tiene ${JSON.stringify(ana)} (había embocado de 1)`);
+  if (bea?.golpes !== 17 || bea?.estado !== 'tiempo') problems.push(`Bea tiene ${JSON.stringify(bea)} (se esperaba 15 + 2 = 17, "tiempo")`);
+  return { problems, info: `Ana ${ana?.golpes} (${ana?.estado}), Bea ${bea?.golpes} (${bea?.estado})` };
 });
 
 // --- Ejecutar ---

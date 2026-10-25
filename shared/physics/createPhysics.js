@@ -25,6 +25,7 @@ import { createCourseColliders } from './courseColliders.js';
 import { createBall, placeBall, hitBall, beforeStep, afterStep, saveTransform, detectGround } from './ball.js';
 import { createObstacleBodies } from './obstacleBodies.js';
 import { createShotStats } from './shotStats.js';
+import { createQueries } from './queries.js';
 
 // Si el navegador se queda parado un rato (pestaña en segundo plano), no intentamos
 // recuperar todo el tiempo perdido de golpe: como mucho 8 pasos por llamada
@@ -209,6 +210,8 @@ export function createPhysics(RAPIER, course) {
     drainEvents: () => events.splice(0),
     // Líneas de todos los colisionadores, para dibujarlos al depurar (F3)
     debugLines: () => world.debugRender(),
+    // Consultas de solo lectura (rayos, formas) para las pruebas: ver queries.js
+    query: createQueries(ctx),
     dispose: () => world.free(),
   };
 }

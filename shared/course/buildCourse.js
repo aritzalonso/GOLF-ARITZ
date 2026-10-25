@@ -28,6 +28,7 @@ import {
   TILE_SIZE,
   RAMP_RISE,
   CUP_RADIUS,
+  CUP_DEPTH,
   BASE_DEPTH,
   KILL_MARGIN,
   SURFACES,
@@ -40,6 +41,8 @@ import { buildTerrain } from './terrain.js';
 import { cleanForMerge } from './geometry.js';
 import { VALID_ROTATIONS, SIDE_NAMES, cellKey, cellCenter, describePiece } from './grid.js';
 import { buildObstacles } from '../obstacles/buildObstacles.js';
+
+const MIN_TERRAIN_GAP_BELOW_CUP = 0.05; // más que el rayo de suelo de la bola sobre su radio
 
 export const TAGS = [
   'suelo',
@@ -159,6 +162,11 @@ export function buildCourse(holeData) {
   // Isla alrededor del recorrido
   const { geometry: terrainGeometry, ...terrain } = buildTerrain({ holeId: holeData.id, pieces, minLevel });
   parts.push({ tag: 'terreno', geometry: terrainGeometry });
+  // El terreno no puede llegar a la copa: si la bola lo tocara al caer dentro, saldría "fuera"
+  if (holePosition) {
+    const gap = holePosition.y - CUP_DEPTH - terrain.heightAt(holePosition.x, holePosition.z);
+    if (gap < MIN_TERRAIN_GAP_BELOW_CUP) warn(`el terreno queda a ${Math.round(gap * 100)} cm del fondo de la copa (mínimo ${MIN_TERRAIN_GAP_BELOW_CUP * 100} cm)`);
+  }
 
   return {
     parts,

@@ -81,6 +81,7 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
     // --- Órdenes del anfitrión ---
     socket.on(C2S.START, () => isHost() && game.state === 'sala' && game.startCourse());
     socket.on(C2S.NEXT, () => isHost() && game.state === 'resultados' && game.next());
+    socket.on(C2S.END_HOLE, () => isHost() && game.endHoleByHost());
     socket.on(C2S.PLAY_AGAIN, () => isHost() && game.state === 'final' && game.startCourse());
     socket.on(C2S.BACK_TO_LOBBY, () => isHost() && game.state !== 'sala' && game.backToLobby());
 

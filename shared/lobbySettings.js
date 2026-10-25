@@ -7,10 +7,9 @@ import { COURSES } from './courses/index.js';
 
 export const LOBBY_SETTINGS = {
   maxStrokes: { label: 'Golpes máximos por hoyo', type: 'number', default: 15, min: 5, max: 30, step: 1 },
-  holeTime: { label: 'Tiempo por hoyo', type: 'number', default: 180, min: 60, max: 300, step: 15, soon: true },
+  holeTime: { label: 'Tiempo por hoyo', type: 'number', default: 180, min: 60, max: 300, step: 15 },
   ballCollision: { label: 'Colisión entre bolas', type: 'boolean', default: true, soon: true },
   resetPenalty: { label: 'Penalización al reiniciar bola', type: 'boolean', default: false },
-  jump: { label: 'Salto (Espacio)', type: 'boolean', default: false, soon: true },
   course: { label: 'Recorrido', type: 'course', default: Object.keys(COURSES)[0] },
 };
 

@@ -33,6 +33,7 @@ export function createMatchView({ hud, onNext, onPlayAgain, onBackToLobby }) {
       warned30 = false;
     }
     if (state.estado === 'resultados' && state.motivoFin === 'tiempo') showSideNotice('Se acabó el tiempo', { icon: 'warning', tone: 'red' });
+    if (state.estado === 'resultados' && state.motivoFin === 'anfitrion') showSideNotice('El anfitrión ha terminado el hoyo', { icon: 'warning', tone: 'orange' });
     return state.estado;
   }
 

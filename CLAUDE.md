@@ -112,6 +112,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   chocaba por detrás con el canto de la copa al pasar por encima del agujero y salía volando).
 - **Sensor del hoyo**: cilindro de Rapier en el fondo de la copa. Al tocarlo → evento
   `'embocada'` y la bola se queda quieta, centrada en el fondo, sin gravedad.
+- **Red de seguridad del borde** (prompt 11a, `isOnCupLip` en `ball.js`): una bola que se queda
+  parada con el centro dentro del radio de la copa (en el borde, sin caer) se emboca. En el borde
+  el rayo de suelo cae por el agujero, así que ahí también cuenta como "pisando" para poder pararse.
+- **Consultas** (`queries.js`, `physics.query`): `ray`, `castBall` e `inCylinder`, de solo
+  lectura, para las pruebas (`test:holes`). Rapier no las prepara hasta el primer paso.
 - **Materiales físicos** (prompt 6b, como los "Physical Materials" de Unreal): tabla `SURFACES`
   en `constants.js` con `friction`, `restitution` y `rolling` (frenado al rodar, m/s²):
   `cesped`, `madera` (paredes), `piedra`, `hielo`, `nieve`, `goma` (muy rebotona), `arena` (frena
@@ -220,10 +225,15 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     esquinas) y `marcador` (marcadores de salida).
   - `bounds` es solo el recorrido (sin el terreno): sirve para la sombra y la cámara.
   - **Terreno** (`terrain.js` + `random.js`): isla low-poly determinista (semilla = hash del id
-    del hoyo, mismo resultado en cliente y servidor). Llana y 0,3 m por debajo del recorrido
-    junto a él, colinas suaves al alejarse y costa (elipse con ruido) que baja bajo el agua.
+    del hoyo, mismo resultado en cliente y servidor). Llana y `BELOW_COURSE` (0,4 m = `CUP_DEPTH` + 10 cm) por debajo
+    del nivel más bajo del recorrido junto a él, colinas suaves al alejarse y costa (elipse con ruido) que baja bajo el agua.
     Unos 1.600 triángulos, que son también el colisionador. `course.terrain` da
     `heightAt(x, z)`, `distanceToCourse(x, z)`, `waterLevel`, `center`, `radii` y `seed`.
+    **El terreno tiene que quedar por debajo del fondo de las copas**: con 0,3 m, en un hoyo del
+    nivel más bajo (hole03) el fondo de la copa y el terreno estaban en el mismo plano, el rayo de
+    suelo veía el terreno justo antes de que la bola tocara el sensor y las reglas la sacaban
+    "fuera: terreno" (no se podía embocar). `buildCourse` avisa si el terreno queda a menos de
+    5 cm del fondo de la copa.
   - El suelo de todas las piezas se fusiona en **una sola geometría con los vértices unidos**
     (`mergeGeometries` + `mergeVertices`), sin costuras entre piezas. Las paredes se fusionan
     en otra.
@@ -422,9 +432,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     pasado ese tiempo se va de verdad (con su bola) y, si era el anfitrión, lo pasa a ser el
     conectado más antiguo.
   - **Ajustes** (`shared/lobbySettings.js`, el mismo esquema para validar y para dibujar el
-    panel): solo el anfitrión, solo en la sala, rangos de la tabla de abajo. `maxStrokes` y
-    `resetPenalty` se aplican a las reglas al empezar; tiempo por hoyo, colisión y salto aún no
-    tienen efecto ("próximamente").
+    panel): solo el anfitrión, solo en la sala, rangos de la tabla de abajo. `maxStrokes`,
+    `resetPenalty` y `holeTime` se aplican a la partida; la colisión entre bolas aún no tiene
+    efecto ("próximamente"). No hay salto (se quitó en el prompt 11a).
   - **Chat**: `CHAT_MAX` (120) caracteres y "cubo de fichas" (`CHAT_BURST` 3 seguidos y luego
     `CHAT_PER_SECOND` 2 por segundo).
 - **`server/room.js`**: todo socket recibe la sala al conectar (la entrada ve los colores ocupados
@@ -449,8 +459,10 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     y vuelo de cámara en el cliente). Los golpes se ignoran.
   - `jugando`: `finHoyo` = + tiempo por hoyo (hora del servidor; el cliente cuenta con el reloj
     compartido). Termina cuando todos los participantes **conectados** han acabado
-    (`motivoFin: 'todos'`) o se agota el tiempo (`'tiempo'`: a quien sigue jugando,
-    `forceTimeout` → máximo + 2).
+    (`motivoFin: 'todos'`), se agota el tiempo (`'tiempo'`: a quien sigue jugando,
+    `forceTimeout` → máximo + 2) o el anfitrión lo termina (`'anfitrion'`, mensaje
+    `'terminarHoyo'`, lo mismo que si se acabara el tiempo; en el menú de pausa, con
+    confirmación dentro del propio menú; todos ven "El anfitrión ha terminado el hoyo").
   - `resultados`: 6 s (`finResultados`); el anfitrión puede mandar `'siguiente'`.
   - `final`: clasificación por total (empates comparten puesto: 1, 1, 3); el anfitrión elige
     `'otraVez'` (mismo recorrido, todo a cero) o `'volverASala'`.
@@ -464,15 +476,22 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Mensajes**: `'partida'` (S2C.GAME) con todo el estado (`estado`, recorrido, `hoyo`, `holeId`,
   `totalHoyos`, `pares`, `finPresentacion`, `finHoyo`, `finResultados`, `motivoFin`,
   `marcador`, `espectadores`, `clasificacion`), en cada cambio y al unirse o reconectar;
-  cliente → servidor `'listo'`, `'siguiente'`, `'otraVez'`.
+  cliente → servidor `'listo'`, `'siguiente'`, `'otraVez'`, `'terminarHoyo'`.
 - **Escala del tiempo** (solo pruebas): `--escala-tiempo 0.02` multiplica el tiempo por hoyo, la
   presentación, los resultados y la espera de `'listo'`.
 - **Depuración**: `'debug:saltarHoyo'` (termina el hoyo ya; en `libre`, lo recarga),
   `'debug:tiempo'` `{ segundos }` y `'debug:terminarPartida'`.
-- `npm run test:game` (7 pruebas, un servidor por prueba): todos embocan → resultados → … →
+- `npm run test:game` (8 pruebas, un servidor por prueba): todos embocan → resultados → … →
   final; se acaba el tiempo (máximo + 2); golpes máximos y el hoyo sigue; desconexión (vuelve y
   mantiene sus golpes; sin volver, máximo + 2); jugador nuevo a mitad (espectador, hoyo perdido
-  con marca); clasificación con empates; "Jugar otra vez".
+  con marca); clasificación con empates; "Jugar otra vez"; el anfitrión termina el hoyo.
+- `npm run test:holes` (prompt 11a): para cada hoyo de cada recorrido y los sueltos (`lab`):
+  A. putts desde 8 direcciones × 0,5 / 1 / 2 m × 3 velocidades suaves con física + reglas, con
+  tabla (E embocada, . no entra, F fuera, – salida no válida y por qué); falla si entra < 70 %
+  (< 90 % a 0,5 m) o si alguna bola sale "fuera" estando ya dentro de la copa. B. la copa es
+  alcanzable (rayos dentro del agujero tocan la copa, nada se mete en él en 8 s, terreno ≥ 5 cm
+  por debajo, sensor en el fondo). C. la red de seguridad del borde. D. el flujo real: servidor +
+  cliente falso que emboca con un putt de verdad en los hoyos del recorrido, uno detrás de otro.
 
 ### Cliente: partida (prompt 10)
 - `client/matchView.js`: presentación (`ui/holeIntro.js`: "Hoyo N de M · Nombre · Par X",
@@ -505,7 +524,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   anfitrión…"; y la dirección para unirse, en grande.
 - En el juego: bolas y anillo de "lista" del color del jugador; `nameTags.js`: nombre sobre cada
   bola ajena (su color, se desvanece de 4 a 18 m); avisos con nombres reales ("Aritz ha embocado:
-  ¡Birdie!"); el anfitrión tiene "Volver a la sala" en el menú de pausa.
+  ¡Birdie!"); el anfitrión tiene "Volver a la sala" y, durante un hoyo, "Terminar hoyo" (con
+  confirmación) en el menú de pausa.
 - `ui/chat.js`: en la sala y en la pantalla final, siempre abierto; en el juego, T o Enter lo abre
   (suelta el cursor sin abrir el menú), Enter envía, Esc cierra (y se intenta volver a bloquear
   el cursor); los mensajes se desvanecen a los 8 s y al abrirlo se ve el historial (50). Todo
@@ -587,7 +607,8 @@ GOLF/
 │   ├── testNet.js        # Prueba de red con servidor + dos clientes (npm run test:net)
 │   ├── testObstacles.js  # Pruebas de los obstáculos (npm run test:obstacles)
 │   ├── testLobby.js      # Pruebas de la sala (npm run test:lobby)
-│   └── testGame.js       # Pruebas de la partida completa (npm run test:game)
+│   ├── testGame.js       # Pruebas de la partida completa (npm run test:game)
+│   └── testHoles.js      # ¿Se puede embocar en todos los hoyos? (npm run test:holes)
 └── shared/
     ├── constants.js
     ├── protocol.js       # Nombres de todos los mensajes de red
@@ -600,6 +621,7 @@ GOLF/
     │   ├── courseColliders.js # Colisionadores del recorrido y sensor del hoyo
     │   ├── materials.js       # Material de cada parte y reglas de combinación de Rapier
     │   ├── shotStats.js       # Medidor del último golpe (distancia, altura, botes…)
+    │   ├── queries.js         # Consultas de solo lectura (rayos, formas) para las pruebas
     │   ├── obstacleBodies.js  # Cuerpos fijos y cinemáticos de los obstáculos, zonas y cintas
     │   ├── obstacleActions.js # Acciones de los obstáculos sobre la bola y captura del cañón
     │   ├── water.js           # Agua: rebote de piedra o se hunde
@@ -654,7 +676,7 @@ GOLF/
   - cuando está activada, una bola no choca con nadie hasta que se aleja un poco de la salida
     o del punto donde ha reaparecido;
   - las bolas embocadas desaparecen del campo.
-- **Salto** (opcional en la sala): con Espacio, salto pequeño si la bola está en el suelo.
+- **Sin salto**: el juego no tiene salto (decidido en el prompt 11a).
 
 ## Ajustes de la sala (los elige el anfitrión)
 
@@ -664,7 +686,6 @@ GOLF/
 | Tiempo por hoyo                | 3:00        | 1:00–5:00           |
 | Colisión entre bolas           | Sí          | Sí / No             |
 | Penalización al reiniciar bola | No          | Sí / No             |
-| Salto                          | No          | Sí / No             |
 | Recorrido                      | El primero  | Lista de recorridos |
 
 ## Controles
@@ -699,7 +720,6 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - **Enter**: abrir el chat.
 - **T**: abrir el chat (Enter envía, Esc cierra).
 - **H**: ocultar o mostrar la ayuda de teclas de abajo (se recuerda en el navegador).
-- **Espacio**: saltar, si está activado.
 - **Tab** (mantener): marcador (implementado en el prompt 10).
 - **V**: cámara libre para mirar el hoyo.
 - **Espectador**: clic izquierdo para cambiar de jugador observado (prompt 10).
@@ -807,6 +827,7 @@ Depuración (solo desarrollo):
 - `npm run test:obstacles`: pruebas de los obstáculos (OK/FALLO).
 - `npm run test:lobby`: pruebas de la sala (OK/FALLO).
 - `npm run test:game`: pruebas de la partida completa (OK/FALLO).
+- `npm run test:holes`: ¿se puede embocar en todos los hoyos? Tabla de putts por hoyo (OK/FALLO).
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
@@ -844,14 +865,15 @@ Depuración (solo desarrollo):
 13. Cámara libre, opciones e interfaz pulida
 14. Primer recorrido completo de 9 hoyos
 15. Sonido y efectos
-16. Extras: salto, segundo recorrido, personalización y editor
+16. Extras: segundo recorrido, personalización y editor
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: 10 terminado (flujo completo de la partida). Siguiente: 11 (colisión entre bolas).
+- Prompt actual: 11a terminado (arreglo urgente: no se podía embocar en hole03). Siguiente: 11
+  (colisión entre bolas).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -921,6 +943,12 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     entre hoyos, presentación con vuelo de cámara, pantalla final con podio 3D y confeti, "Jugar
     otra vez", comandos `golf.saltarHoyo/tiempo/terminarPartida`, `--escala-tiempo` y
     `npm run test:game` (7 pruebas). Se quitaron `'repetirHoyo'` y la tarjeta temporal.
+  - Prompt 11a: arreglado "no se puede embocar en hole03": el terreno estaba en el mismo plano
+    que el fondo de la copa y la bola salía "fuera: terreno" al caer rodando (ahora
+    `BELOW_COURSE` = 0,4 m y `buildCourse` avisa). `npm run test:holes` (putts alrededor de
+    cada copa, copa alcanzable, red de seguridad y flujo real), red de seguridad del borde,
+    "Terminar hoyo" del anfitrión con confirmación (`test:game`: 8 pruebas), fuera el ajuste de
+    salto y "Tiempo por hoyo" ya sin "próximamente".
 - Notas:
   - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS
     casi no avanzan: para capturas, congelar o copiar los elementos animados. No pasa con GPU.

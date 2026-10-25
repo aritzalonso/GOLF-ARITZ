@@ -43,7 +43,7 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
   let introEnd = null;
   let holeEnd = null;
   let resultsEnd = null;
-  let endReason = null; // 'todos' | 'tiempo' | 'saltado'
+  let endReason = null; // 'todos' | 'tiempo' | 'anfitrion' | 'saltado'
   let scores = new Map(); // id → [{ golpes, estado, perdido } | null, …] (uno por hoyo)
   let ranking = null;
   let freeHoleId = null; // hoyo del juego libre
@@ -262,6 +262,10 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
     startCourse,
     markReady,
     next,
+    // El anfitrión termina el hoyo: los que no han acabado se apuntan lo mismo que si se acabara el tiempo
+    endHoleByHost() {
+      if (state === 'cargando' || state === 'jugando') endHole('anfitrion');
+    },
     backToLobby,
     startFree,
     onJoin,

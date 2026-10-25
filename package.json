@@ -16,7 +16,8 @@
     "test:net": "node scripts/testNet.js",
     "test:obstacles": "node scripts/testObstacles.js",
     "test:lobby": "node scripts/testLobby.js",
-    "test:game": "node scripts/testGame.js"
+    "test:game": "node scripts/testGame.js",
+    "test:holes": "node scripts/testHoles.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

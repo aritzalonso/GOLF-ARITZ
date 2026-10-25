@@ -61,7 +61,11 @@ const debugCamera = createDebugCamera(camera, renderer.domElement);
 const input = createInput(renderer.domElement);
 
 const hud = createHud();
-const menu = createMenu({ onPlay: () => input.requestLock(), onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY) });
+const menu = createMenu({
+  onPlay: () => input.requestLock(),
+  onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY),
+  onEndHole: () => network.send(C2S.END_HOLE),
+});
 const connection = createConnectionNotice();
 const fps = createFpsCounter();
 const nameTags = createNameTags();
@@ -536,7 +540,11 @@ renderer.setAnimationLoop((timestamp) => {
   // escribiendo en el chat o entre hoyos)
   const playing = screen === 'juego' && input.locked && !debugCamera.active;
   const menuAllowed = screen === 'juego' && ['cargando', 'jugando', 'libre'].includes(gameState());
-  menu.update({ visible: menuAllowed && !input.locked && !debugCamera.active && !chat.isOpen, host: amHost() });
+  menu.update({
+    visible: menuAllowed && !input.locked && !debugCamera.active && !chat.isOpen,
+    host: amHost(),
+    canEndHole: ['cargando', 'jugando'].includes(gameState()),
+  });
   hud.update({
     locked: input.locked,
     playing: playing || (screen === 'juego' && debugCamera.active),

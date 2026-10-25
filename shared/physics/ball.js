@@ -23,7 +23,7 @@ const ZERO = { x: 0, y: 0, z: 0 };
 const BALL_GROUP_BITS = 0x0002;
 const BALL_COLLISION_GROUPS = (BALL_GROUP_BITS << 16) | (0xffff & ~BALL_GROUP_BITS);
 // El rayo del suelo tampoco debe "ver" otras bolas (al empezar están todas en la salida)
-const GROUND_RAY_GROUPS = 0xfffdfffd;
+export const GROUND_RAY_GROUPS = 0xfffdfffd;
 
 export function createBall(ctx, id, position) {
   const { RAPIER, world, params } = ctx;
@@ -214,8 +214,7 @@ export function afterStep(ctx, ball) {
   // ¿Ha llegado al sensor del fondo de la copa?
   const sensor = courseColliders.holeSensor;
   if (sensor && world.intersectionPair(sensor, ball.collider)) {
-    settleInCup(ctx, ball);
-    events.push({ type: 'embocada', id: ball.id });
+    holeOut(ctx, ball);
     return;
   }
 
@@ -231,7 +230,12 @@ export function afterStep(ctx, ball) {
     ball.slowTime = 0;
     return;
   }
+  const onLip = isOnCupLip(ctx, ball);
   if (ball.stopped) {
+    if (onLip) {
+      holeOut(ctx, ball); // red de seguridad (ver isOnCupLip)
+      return;
+    }
     // Algo la ha movido (otra bola, un obstáculo, una pendiente fuerte…)
     if (speed > params.STOP_SPEED) {
       ball.stopped = false;
@@ -240,9 +244,13 @@ export function afterStep(ctx, ball) {
     return;
   }
 
-  if (ball.onGround && speed < params.STOP_SPEED) {
+  // En el borde del agujero el rayo de suelo cae por el agujero (no hay suelo bajo el centro):
+  // también cuenta como "pisando algo" para poder pararse… y embocar
+  if ((ball.onGround || onLip) && speed < params.STOP_SPEED) {
     ball.slowTime += params.PHYSICS_STEP;
-    if (ball.slowTime >= params.STOP_TIME) {
+    if (ball.slowTime >= params.STOP_TIME && onLip) {
+      holeOut(ctx, ball);
+    } else if (ball.slowTime >= params.STOP_TIME) {
       ball.body.setLinvel(s, true); // ni 0 ni a la deriva: a la velocidad de lo que pisa
       ball.body.setAngvel(ZERO, true);
       ball.stopped = true;
@@ -447,6 +455,23 @@ function limitLipHop(ctx, ball) {
   const v = ball.body.linvel();
   const max = ctx.params.CUP_LIP_MAX_UP_SPEED;
   if (overHole && nearFloor && v.y > max) ball.body.setLinvel({ x: v.x, y: max, z: v.z }, true);
+}
+
+// Red de seguridad: ¿está la bola en el borde del agujero, con el centro dentro de su radio y a la
+// altura del césped (sin haber caído)? Si se queda parada así, se da por embocada: en el juego
+// nunca debe quedarse una bola "colgando" del borde sin entrar
+function isOnCupLip(ctx, ball) {
+  const hole = ctx.course.hole;
+  if (!hole) return false;
+  const p = ball.body.translation();
+  const inside = Math.hypot(p.x - hole.position.x, p.z - hole.position.z) < hole.radius;
+  const atRim = p.y > hole.position.y - CUP_DEPTH + BALL_RADIUS && p.y < hole.position.y + BALL_RADIUS + 0.05;
+  return inside && atRim;
+}
+
+function holeOut(ctx, ball) {
+  settleInCup(ctx, ball);
+  ctx.events.push({ type: 'embocada', id: ball.id });
 }
 
 // Al embocar, la bola se queda quieta, centrada en el fondo de la copa
