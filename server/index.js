@@ -5,6 +5,7 @@
 //   node server/index.js --port 3199  → otro puerto (lo usan las pruebas)
 //   node server/index.js --silencioso → sin el recuadro de direcciones (pruebas)
 //   node server/index.js --reconexion 400 → tiempo para volver tras desconectarse, en ms (pruebas)
+//   node server/index.js --escala-tiempo 0.02 → tiempos de la partida mucho más cortos (pruebas)
 
 import express from 'express';
 import http from 'node:http';
@@ -24,6 +25,8 @@ const portIndex = args.indexOf('--port');
 const PORT = portIndex >= 0 ? Number(args[portIndex + 1]) : 3000;
 const reconnectIndex = args.indexOf('--reconexion');
 const RECONNECT = reconnectIndex >= 0 ? Number(args[reconnectIndex + 1]) : RECONNECT_MS;
+const scaleIndex = args.indexOf('--escala-tiempo');
+const TIME_SCALE = scaleIndex >= 0 ? Number(args[scaleIndex + 1]) : 1;
 const VITE_PORT = 5173; // en desarrollo los jugadores entran por Vite, que reenvía /socket.io aquí
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,7 +53,7 @@ const log = QUIET ? () => {} : (text) => console.log(`[servidor] ${text}`);
 const publicPort = PRODUCTION ? PORT : VITE_PORT;
 const best = localAddresses().find((a) => !a.virtual);
 const joinUrl = `http://${best?.address ?? 'localhost'}:${publicPort}`;
-const room = createRoom({ RAPIER, io, devMode: !PRODUCTION, log, reconnectMs: RECONNECT, joinUrl });
+const room = createRoom({ RAPIER, io, devMode: !PRODUCTION, log, reconnectMs: RECONNECT, joinUrl, timeScale: TIME_SCALE });
 io.on('connection', room.onConnection);
 
 httpServer.on('error', (error) => {

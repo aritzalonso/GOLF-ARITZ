@@ -1,0 +1,120 @@
+/* Marcador: con Tab (mantener) y entre hoyos */
+.scoreboard {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 35;
+  max-width: 94vw;
+  max-height: 86vh;
+  overflow: auto;
+  padding: 16px 20px 18px;
+  background: var(--panel-strong);
+  backdrop-filter: none;
+  animation: ui-pop 0.3s cubic-bezier(0.2, 1.3, 0.5, 1);
+}
+
+.scoreboard__title {
+  margin-bottom: 10px;
+  text-align: center;
+  font-size: var(--fs-l);
+  font-weight: 700;
+}
+
+.scoreboard__footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.scoreboard__countdown {
+  font-size: var(--fs-m);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.scoreboard__next {
+  font-size: var(--fs-m);
+}
+
+.score-table {
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-table th,
+.score-table td {
+  min-width: 2.2em;
+  padding: 0.3em 0.45em;
+  text-align: center;
+  border-radius: 6px;
+}
+
+.score-table th {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.score-table__par td {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.score-table__name {
+  text-align: left !important;
+  white-space: nowrap;
+  font-weight: 600;
+  min-width: 8em;
+}
+
+.score-table__ball {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.45em;
+  vertical-align: -0.1em;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+
+/* Casillas con el color del resultado (tonos de theme.css) */
+.score-cell {
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--tone);
+}
+
+.score-cell.tone-white {
+  background: #f1f4f7;
+}
+
+/* Hoyo en juego: columna resaltada y golpes actuales */
+.score-table .is-current {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+.score-table .is-live {
+  color: var(--gold);
+  font-weight: 700;
+  background: rgba(255, 210, 63, 0.12);
+}
+
+.score-table__total {
+  font-weight: 700;
+}
+
+.score-table__diff.is-under {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.score-table__diff.is-over {
+  color: var(--orange);
+  font-weight: 700;
+}

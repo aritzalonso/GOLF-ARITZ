@@ -15,7 +15,8 @@
     "check:bounce": "node scripts/bounceCheck.js",
     "test:net": "node scripts/testNet.js",
     "test:obstacles": "node scripts/testObstacles.js",
-    "test:lobby": "node scripts/testLobby.js"
+    "test:lobby": "node scripts/testLobby.js",
+    "test:game": "node scripts/testGame.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

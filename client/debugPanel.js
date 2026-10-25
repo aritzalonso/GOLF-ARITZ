@@ -61,14 +61,14 @@ const SETTINGS_RANGES = {
 };
 
 // network: la conexión (para enviar los cambios y leer las estadísticas)
-// onReplayHole: "Reiniciar hoyo" (vuelve a empezar tu hoyo)
+// onSkipHole: "Saltar hoyo" (termina el hoyo ya; en juego libre, lo vuelve a empezar)
 // onLoadHole(id): pedir al servidor que todos pasen a jugar ese hoyo ('lab', 'hole01'…)
 // onQualityChange(nombre): se ha elegido otra calidad gráfica
 // onToggle(visible): el panel se ha abierto o cerrado (empieza cerrado)
-export function createDebugPanel({ network, onReplayHole, onLoadHole, onQualityChange, onToggle }) {
+export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityChange, onToggle }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
-  gui.add({ replay: onReplayHole }, 'replay').name('Reiniciar hoyo');
+  gui.add({ skip: onSkipHole }, 'skip').name('Saltar hoyo');
   gui.add(settings, 'QUALITY', ['baja', 'media', 'alta']).name('Calidad').onChange(onQualityChange);
 
   // --- Datos en vivo de tu bola (solo lectura) ---

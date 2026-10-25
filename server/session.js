@@ -1,6 +1,6 @@
 // Sesión de juego: el hoyo que se está jugando ahora mismo, con su física y sus reglas.
-// No sabe nada de sockets ni de la sala: room.js le dice qué jugadores (por id) juegan, y le da
-// las funciones para enviar mensajes.
+// No sabe nada de sockets ni de la sala: game.js le dice qué jugadores (por id) juegan, y room.js
+// le da las funciones para enviar mensajes.
 //
 // - start(holeId, ids, config): carga el hoyo y pone a esos jugadores en la salida.
 // - Bucle: unas SERVER_LOOP_RATE veces por segundo se mide el tiempo REAL transcurrido y se le
@@ -31,7 +31,7 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
   // --- Hoyo ---
 
   // Carga el hoyo y mete a los jugadores en la salida (en ese orden).
-  // config: { maxStrokes, resetPenalty } (de los ajustes de la sala)
+  // config: { maxStrokes, resetPenalty, removeFinished } (ver holeRules.js)
   function start(holeId, ids, config) {
     const holeData = getHole(holeId);
     if (!holeData) throw new Error(`No existe el hoyo "${holeId}"`);
@@ -58,6 +58,8 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
   // --- Jugadores ---
 
   const hasPlayer = (id) => Boolean(hole?.rules.getPlayers().some((p) => p.id === id));
+  // Datos del jugador en el hoyo ({ strokes, status, … }) o null si no juega este hoyo
+  const player = (id) => hole?.rules.getPlayers().find((p) => p.id === id) ?? null;
 
   function addPlayer(id) {
     if (!hole || hasPlayer(id)) return;
@@ -146,8 +148,11 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
     flushEvents();
   }
 
-  function replay(id) {
-    if (hasPlayer(id) && hole.rules.restartPlayer(id)) broadcastPlayers();
+  // Se acabó el tiempo para este jugador (máximo + 2)
+  function forceTimeout(id) {
+    if (!hasPlayer(id)) return;
+    hole.rules.forceTimeout(id);
+    flushEvents();
   }
 
   // Herramientas de depuración (room.js solo las llama en desarrollo)
@@ -205,10 +210,12 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
     addPlayer,
     removePlayer,
     hasPlayer,
+    player,
+    status: (id) => player(id)?.status ?? null,
+    forceTimeout,
     sendWelcome,
     shot,
     reset,
-    replay,
     debug,
     get active() {
       return Boolean(hole);

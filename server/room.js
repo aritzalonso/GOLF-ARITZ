@@ -1,29 +1,30 @@
-// La sala con su partida: une los sockets (Socket.IO) con la lógica de la sala (lobby.js) y el hoyo
-// en juego (session.js).
+// La sala con su partida: une los sockets (Socket.IO) con la sala (lobby.js), la partida
+// (game.js) y el hoyo en juego (session.js).
 //
 // - Al conectarse, cualquier socket recibe el estado de la sala (la pantalla de entrada lo usa
 //   para mostrar los colores ocupados y si la sala está llena).
 // - Con 'unirse' pasa a ser un jugador: entra en el grupo "jugadores" de Socket.IO, que es el
-//   que recibe el chat, las instantáneas y los eventos del hoyo.
-// - El anfitrión cambia los ajustes, pulsa "Empezar" (todos juegan el primer hoyo del recorrido)
-//   y puede devolver a todos a la sala.
+//   que recibe el chat, el estado de la partida, las instantáneas y los eventos del hoyo.
+// - El anfitrión cambia los ajustes (en la sala), empieza la partida, pasa al siguiente hoyo en
+//   los resultados, juega otra vez en la pantalla final y puede devolver a todos a la sala.
 // - Si un jugador se desconecta, su sitio (y su bola, con sus golpes) se guarda durante el tiempo
 //   de reconexión; si vuelve con su llave, lo recupera todo.
 
 import { performance } from 'node:perf_hooks';
 import { C2S, S2C } from '../shared/protocol.js';
 import { CHAT_MAX } from '../shared/players.js';
-import { getCourse } from '../shared/courses/index.js';
 import { getHole } from '../shared/holes/index.js';
 import { createLobby } from './lobby.js';
 import { createSession } from './session.js';
+import { createGame } from './game.js';
 
 const PLAYERS_ROOM = 'jugadores';
 const EXPIRE_EVERY_MS = 250; // cada cuánto se mira si alguien ha superado el tiempo de reconexión
 const LOBBY_EVERY_MS = 2000; // la sala se reenvía cada 2 s (para los pings)
 
 // joinUrl: dirección que se enseña en la sala para que los amigos se unan
-export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs, joinUrl }) {
+// timeScale: (solo pruebas) multiplica los tiempos de la partida
+export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs, joinUrl, timeScale = 1 }) {
   const lobby = createLobby({ reconnectMs });
   const sockets = new Map(); // id del jugador → su socket (solo si está conectado)
   const session = createSession({
@@ -34,31 +35,22 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
     emitVolatile: (type, data) => io.to(PLAYERS_ROOM).volatile.emit(type, data),
     sendTo: (id, type, data) => sockets.get(id)?.emit(type, data),
   });
+  const game = createGame({ session, lobby, log, timeScale, broadcast: () => broadcastAll() });
 
-  const lobbyState = () => ({ ...lobby.publicState(), direccion: joinUrl });
+  const lobbyState = () => ({ ...lobby.publicState(), estado: game.state, direccion: joinUrl });
   const broadcastLobby = () => io.emit(S2C.LOBBY, lobbyState());
+  // Al cambiar la partida: primero la sala (con el estado nuevo) y luego la partida
+  function broadcastAll() {
+    broadcastLobby();
+    io.to(PLAYERS_ROOM).emit(S2C.GAME, game.publicState());
+  }
   const systemChat = (texto) => io.to(PLAYERS_ROOM).emit(S2C.CHAT, { id: null, nombre: null, color: null, texto, sistema: true });
-  const gameConfig = () => ({ maxStrokes: lobby.settings.maxStrokes, resetPenalty: lobby.settings.resetPenalty });
-
-  // Todos los conectados pasan a jugar ese hoyo
-  function startHole(holeId) {
-    const ids = lobby.connected().map((p) => p.id);
-    session.start(holeId, ids, gameConfig());
-    lobby.state = 'jugando';
-    broadcastLobby();
-    for (const id of ids) session.sendWelcome(id);
-  }
-
-  function backToLobby() {
-    session.stop();
-    lobby.state = 'sala';
-    broadcastLobby();
-  }
 
   function onConnection(socket) {
     let playerId = null; // hasta que se una, es solo un visitante de la pantalla de entrada
     socket.emit(S2C.LOBBY, lobbyState());
     const answer = (ack) => (typeof ack === 'function' ? ack : () => {});
+    const isHost = () => playerId && lobby.isHost(playerId);
 
     socket.on(C2S.JOIN, (data, ack) => {
       const reply = answer(ack);
@@ -73,29 +65,26 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
       log(`${player.nombre} ${result.resumed ? 'ha vuelto' : 'se ha unido'} (${socket.handshake.address}).`);
       systemChat(result.resumed ? `${player.nombre} ha vuelto` : `${player.nombre} se ha unido`);
       broadcastLobby();
-      // Partida empezada: entra a jugar el hoyo actual (si volvía, recupera su bola y sus golpes)
-      if (lobby.state === 'jugando' && session.active) {
-        session.addPlayer(player.id);
-        session.sendWelcome(player.id);
-      }
+      socket.emit(S2C.GAME, game.publicState()); // el estado completo de la partida
+      game.onJoin(player, result.resumed); // si hay partida: espectador, o vuelve a su bola
     });
 
     socket.on(C2S.SETTINGS, (changes, ack) => {
       const reply = answer(ack);
       if (!playerId) return reply({ ok: false, error: 'No estás en la sala' });
+      if (game.state !== 'sala') return reply({ ok: false, error: 'Los ajustes se cambian en la sala' });
       const result = lobby.setSettings(playerId, changes);
       reply(result);
       if (result.ok) broadcastLobby();
     });
 
-    socket.on(C2S.START, () => {
-      if (!playerId || !lobby.isHost(playerId) || lobby.state !== 'sala') return;
-      startHole(getCourse(lobby.settings.course).hoyos[0]);
-    });
+    // --- Órdenes del anfitrión ---
+    socket.on(C2S.START, () => isHost() && game.state === 'sala' && game.startCourse());
+    socket.on(C2S.NEXT, () => isHost() && game.state === 'resultados' && game.next());
+    socket.on(C2S.PLAY_AGAIN, () => isHost() && game.state === 'final' && game.startCourse());
+    socket.on(C2S.BACK_TO_LOBBY, () => isHost() && game.state !== 'sala' && game.backToLobby());
 
-    socket.on(C2S.BACK_TO_LOBBY, () => {
-      if (playerId && lobby.isHost(playerId) && lobby.state === 'jugando') backToLobby();
-    });
+    socket.on(C2S.READY, () => playerId && game.markReady(playerId));
 
     socket.on(C2S.CHAT, (data, ack) => {
       const reply = answer(ack);
@@ -110,11 +99,10 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
       reply({ ok: true });
     });
 
-    // --- Juego (solo jugadores, con la partida empezada) ---
-    const playing = () => playerId && lobby.state === 'jugando';
+    // --- Juego (solo jugadores, y solo mientras se puede jugar) ---
+    const playing = () => playerId && game.canPlay();
     socket.on(C2S.SHOT, (data) => playing() && session.shot(playerId, data));
     socket.on(C2S.RESET, () => playing() && session.reset(playerId));
-    socket.on(C2S.REPLAY_HOLE, () => playing() && session.replay(playerId));
 
     // Reloj compartido: el cliente pregunta (y cuenta su último ping) y el servidor contesta con su hora
     socket.on(C2S.PING, (data, reply) => {
@@ -130,9 +118,12 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
       socket.on(C2S.DEBUG_RULES, (data) => playerId && session.debug.rules(data));
       socket.on(C2S.DEBUG_LOAD_HOLE, (data) => {
         if (!playerId || !getHole(data?.holeId)) return;
-        log(`Cambio de hoyo: "${data.holeId}" (lo ha pedido ${lobby.get(playerId).nombre}).`);
-        startHole(data.holeId);
+        log(`Juego libre: "${data.holeId}" (lo ha pedido ${lobby.get(playerId).nombre}).`);
+        game.startFree(data.holeId);
       });
+      socket.on(C2S.DEBUG_SKIP_HOLE, () => playerId && game.debug.skipHole());
+      socket.on(C2S.DEBUG_SET_TIME, (data) => playerId && game.debug.setTime(data?.segundos));
+      socket.on(C2S.DEBUG_END_GAME, () => playerId && game.debug.endGame());
     }
 
     socket.on('disconnect', () => {
@@ -145,17 +136,16 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
     });
   }
 
-  // Quien supera el tiempo de reconexión se va de verdad (y se lleva su bola)
+  // Quien supera el tiempo de reconexión se va de verdad (y se lleva su bola y su fila del marcador)
   const expireTimer = setInterval(() => {
     const { removed, newHost } = lobby.expire();
     if (removed.length === 0) return;
     for (const player of removed) {
-      session.removePlayer(player.id);
+      game.onLeave(player.id);
       systemChat(`${player.nombre} se ha ido`);
       log(`${player.nombre} se ha ido.`);
     }
     if (newHost) systemChat(`${newHost.nombre} es el nuevo anfitrión`);
-    if (lobby.state === 'sala' && session.active) session.stop(); // la sala se ha quedado vacía
     broadcastLobby();
   }, EXPIRE_EVERY_MS);
   const lobbyTimer = setInterval(broadcastLobby, LOBBY_EVERY_MS);
@@ -165,6 +155,7 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
     close() {
       clearInterval(expireTimer);
       clearInterval(lobbyTimer);
+      game.close();
       session.close();
     },
   };

@@ -6,14 +6,16 @@ export const C2S = {
   // Sala (prompt 9)
   JOIN: 'unirse', // { nombre, color, llave } → respuesta { ok, you, nombre, color } o { ok: false, error, detail }
   SETTINGS: 'ajustes', // (anfitrión) cambio parcial de ajustes → respuesta { ok, error? }
-  START: 'empezar', // (anfitrión) todos pasan a jugar el primer hoyo del recorrido
+  START: 'empezar', // (anfitrión) empieza la partida con el recorrido elegido
   BACK_TO_LOBBY: 'volverASala', // (anfitrión) todos vuelven a la sala
+  NEXT: 'siguiente', // (anfitrión) en los resultados del hoyo, pasar ya al siguiente
+  PLAY_AGAIN: 'otraVez', // (anfitrión) en la pantalla final, jugar otra vez el mismo recorrido
+  READY: 'listo', // el cliente ha construido el hoyo (en 'cargando')
   CHAT: 'chat', // { texto } → respuesta { ok, error? }
 
   // Juego
   SHOT: 'golpe', // { dir: { x, z }, velocidad }
   RESET: 'reiniciar', // R: la bola vuelve al sitio del último golpe
-  REPLAY_HOLE: 'repetirHoyo', // (temporal) ese jugador vuelve a la salida con 0 golpes
   PING: 'ping', // { rtt } (el último ping medido) con respuesta (ack): la hora del servidor
 
   // Solo en desarrollo (el servidor los ignora en modo partida)
@@ -22,15 +24,22 @@ export const C2S = {
   DEBUG_RULES: 'debug:reglas', // { maxStrokes?, resetPenalty? }
   DEBUG_LOAD_HOLE: 'debug:cargarHoyo', // { holeId }: todos pasan a jugar ese hoyo (p. ej. 'lab')
   DEBUG_DROP: 'debug:soltar', // { x, y, z }: deja caer tu bola desde ahí
+  DEBUG_SKIP_HOLE: 'debug:saltarHoyo', // termina el hoyo ya (en juego libre, lo vuelve a empezar)
+  DEBUG_SET_TIME: 'debug:tiempo', // { segundos }: tiempo que le queda al hoyo
+  DEBUG_END_GAME: 'debug:terminarPartida', // pasar ya a la clasificación final
 };
 
 // --- Servidor → cliente ---
 export const S2C = {
-  // Sala: { estado: 'sala' | 'jugando', anfitrion, ajustes, jugadores: [{ id, nombre, color,
+  // Sala: { estado (el de la partida: 'sala', 'cargando', 'jugando'…), anfitrion, ajustes, jugadores: [{ id, nombre, color,
   //   conectado, ping, anfitrion }], llena, direccion }. Llega al conectar (también antes de
   //   unirse, para la pantalla de entrada), en cada cambio y cada 2 s
   LOBBY: 'sala',
   CHAT: 'chat', // { id, nombre, color, texto, sistema }
+  // Partida (server/game.js): { estado, recorrido, hoyo, holeId, totalHoyos, pares,
+  //   finPresentacion, finHoyo, finResultados (hora del servidor, ms), motivoFin, marcador,
+  //   espectadores, clasificacion }. En cada cambio y al unirse
+  GAME: 'partida',
 
   WELCOME: 'bienvenida', // { you, holeId, config, players, snapshot, tick, devParams? }
   SNAPSHOT: 'instantanea', // { t, tick, ht, bolas: [{ id, p, q, parada, embocada, oculta, tp }] }

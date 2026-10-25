@@ -1,8 +1,10 @@
 // Punto de entrada del cliente. La física y las reglas están en el servidor: aquí se dibuja lo que
 // cuenta el servidor y se le envían los golpes, los mensajes de chat y las órdenes del anfitrión.
 //
-// Pantallas: 'conectando' → 'entrada' (nombre y color) → 'sala' ⇄ 'juego'.
-// Cada pantalla es su propio módulo (ui/entry.js, ui/lobby.js…); aquí solo se coordinan.
+// Pantallas: 'conectando' → 'entrada' (nombre y color) → 'sala' ⇄ 'juego' → 'final'.
+// 'juego' cubre la presentación del hoyo, el juego y los resultados (estado de la partida en
+// matchView.js). Cada pantalla es su propio módulo (ui/entry.js, ui/lobby.js…); aquí solo se
+// coordinan.
 
 // Fuente Fredoka (empaquetada con el juego: funciona sin internet) y estilos comunes
 import '@fontsource/fredoka/latin-500.css';
@@ -18,23 +20,25 @@ import { C2S } from '@shared/protocol.js';
 import { MAX_SHOT_SPEED } from '@shared/constants.js';
 import { createRenderer } from './scene.js';
 import { createCamera, createDebugCamera, orbitCamera } from './camera.js';
-import { createInput } from './input.js';
+import { createInput, MOUSE_LEFT } from './input.js';
 import { createWorld } from './world.js';
 import { createNetwork } from './network.js';
 import { createSnapshotBuffer } from './snapshotBuffer.js';
 import { QUALITY_PRESETS, loadQuality, saveQuality } from './quality.js';
 import { setMaxAnisotropy } from './textures.js';
 import { settings } from './settings.js';
-import { initActions, sendShot, resetBall, replayHole } from './actions.js';
+import { initActions, sendShot, resetBall } from './actions.js';
 import { setupWireframeToggle, setupColliderToggle } from './debug.js';
 import { createDebugPanel } from './debugPanel.js';
 import { loadPreferences, savePreferences, sessionKey, renewSessionKey, hasJoined, setJoined } from './identity.js';
 import { handleGameEvent } from './gameEvents.js';
 import { createNameTags } from './nameTags.js';
+import { createMatchView } from './matchView.js';
+import { createSpectator } from './spectator.js';
+import { applyIntroCamera } from './introCamera.js';
 import { createFpsCounter } from './ui/fpsCounter.js';
 import { createHud } from './ui/hud.js';
 import { createMenu } from './ui/menu.js';
-import { createScorecard } from './ui/scorecard.js';
 import { createConnectionNotice } from './ui/connection.js';
 import { createEntryScreen } from './ui/entry.js';
 import { createLobbyScreen } from './ui/lobby.js';
@@ -58,10 +62,16 @@ const input = createInput(renderer.domElement);
 
 const hud = createHud();
 const menu = createMenu({ onPlay: () => input.requestLock(), onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY) });
-const scorecard = createScorecard();
 const connection = createConnectionNotice();
 const fps = createFpsCounter();
 const nameTags = createNameTags();
+const spectator = createSpectator();
+const match = createMatchView({
+  hud,
+  onNext: () => network.send(C2S.NEXT),
+  onPlayAgain: () => network.send(C2S.PLAY_AGAIN),
+  onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY),
+});
 setupWireframeToggle(scene);
 setupColliderToggle();
 connection.show('Conectando con el servidor…');
@@ -110,9 +120,10 @@ const network = createNetwork({
   onConnect: () => (firstLobbyAfterConnect = true),
   onLobby: handleLobby,
   onChat: (message) => chat.add(message),
+  onGame: handleGame,
   onWelcome: handleWelcome,
   onSnapshot: (snapshot) => buffer.push(snapshot),
-  onEvent: (event) => handleGameEvent(event, { world, myId: me?.id, nameOf, scheduleScorecard }),
+  onEvent: (event) => handleGameEvent(event, { world, myId: me?.id, nameOf }),
   onPlayers: setPlayers,
   onShotStats: (stats) => {
     // Solo en desarrollo: medidas de tu último golpe (panel F1 → Laboratorio, y golf.ultimoGolpe)
@@ -142,13 +153,30 @@ function setScreen(name) {
   else entry.hide();
   if (name === 'sala') lobbyScreen.show();
   else lobbyScreen.hide();
-  chat.setMode(name === 'sala' ? 'sala' : name === 'juego' ? 'juego' : 'oculto');
+  // En la sala y en la pantalla final el chat está siempre abierto
+  chat.setMode(name === 'sala' || name === 'final' ? 'sala' : name === 'juego' ? 'juego' : 'oculto');
   nameTags.setVisible(name === 'juego');
   if (name !== 'juego') {
     world?.putter.cancel();
+    spectator.hide();
     if (input.locked) document.exitPointerLock();
   }
 }
+
+// Llega un estado nuevo de la partida (S2C.GAME)
+function handleGame(state) {
+  const entered = match.setGame(state);
+  if (!me) return;
+  if (entered === 'final') setScreen('final');
+  // Entre hoyos se suelta el cursor para poder pulsar "Siguiente" o mirar el marcador
+  if (entered === 'resultados') {
+    world?.putter.cancel();
+    if (input.locked) document.exitPointerLock();
+  }
+  if (entered === 'jugando') world?.followCamera.snap(); // la cámara normal sigue desde la salida
+}
+
+const gameState = () => match.game?.estado ?? 'sala';
 
 // Unirse a la sala con nombre y color. auto: al recargar o reconectar (con la misma llave)
 async function joinRoom({ nombre, color }, { auto = false } = {}) {
@@ -211,6 +239,8 @@ function routeByLobby() {
     // Si el anfitrión cambia de recorrido, cambia el fondo
     const firstHole = getHole(getCourse(lobby.ajustes.course)?.hoyos[0]);
     if (firstHole) ensureWorld(firstHole);
+  } else if (lobby.estado === 'final') {
+    if (screen !== 'final') setScreen('final');
   } else if (screen === 'entrada') {
     setScreen('sala'); // hasta que llegue la bienvenida del hoyo
   }
@@ -220,8 +250,7 @@ function enterLobbyScreen() {
   setScreen('sala');
   world?.ballsView.clear();
   buffer.reset();
-  clearTimeout(scorecardTimer);
-  scorecard.hide();
+  match.hideAll();
   lobbyTime = 0;
 }
 
@@ -272,14 +301,17 @@ function handleWelcome(welcome) {
   setPlayers(welcome.players);
   lastTeleports = null;
   shotPending = false;
-  clearTimeout(scorecardTimer);
-  scorecard.hide();
-  hud.setHole(world.holeNumber, holeData.par);
+  // Número del hoyo en el recorrido (en el juego libre, el del propio hoyo)
+  const game = match.game;
+  const inCourse = game && game.estado !== 'libre' && game.hoyo !== null;
+  hud.setHole(inCourse ? game.hoyo + 1 : world.holeNumber, holeData.par);
   panel.setServerState(welcome);
   panel.setHole(holeData);
   world.followCamera.snap();
   connection.hide();
-  setScreen('juego');
+  spectator.hide();
+  if (gameState() !== 'final') setScreen('juego');
+  network.send(C2S.READY); // "ya he construido el hoyo" (el servidor espera a todos)
 }
 
 // ¿Puedes apuntar? En el juego, sin el chat abierto, con tu bola parada, no embocada ni oculta,
@@ -287,6 +319,7 @@ function handleWelcome(welcome) {
 function canAim() {
   return Boolean(
     screen === 'juego' &&
+      ['jugando', 'libre'].includes(gameState()) &&
       !chat.isOpen &&
       myBall?.parada &&
       !myBall.embocada &&
@@ -309,7 +342,7 @@ function openChat() {
 
 const panel = createDebugPanel({
   network,
-  onReplayHole: replayMyHole,
+  onSkipHole: () => network.send(C2S.DEBUG_SKIP_HOLE),
   onLoadHole: (holeId) => loadHoleForEveryone(holeId),
   onQualityChange: changeQuality,
   onToggle: (visible) => fps.setVisible(visible), // los FPS solo se ven con el panel abierto
@@ -344,7 +377,9 @@ if (import.meta.env.DEV) {
     place: (position) => network.send(C2S.DEBUG_PLACE, position),
     drop: (position) => network.send(C2S.DEBUG_DROP, position),
     shoot: (direction, speed) => sendShot(direction, speed),
-    replay: () => replayMyHole(),
+    saltarHoyo: () => network.send(C2S.DEBUG_SKIP_HOLE), // termina el hoyo ya
+    tiempo: (segundos) => network.send(C2S.DEBUG_SET_TIME, { segundos }), // tiempo que le queda al hoyo
+    terminarPartida: () => network.send(C2S.DEBUG_END_GAME), // directo a la clasificación final
     net: network,
     camera,
     debugCamera,
@@ -359,6 +394,9 @@ if (import.meta.env.DEV) {
     get sala() {
       return lobby;
     },
+    get partida() {
+      return match.game;
+    },
     get yo() {
       return me;
     },
@@ -366,24 +404,6 @@ if (import.meta.env.DEV) {
       return screen;
     },
   };
-}
-
-// --- Fin de hoyo (temporal: en el prompt 10 llegará el marcador de verdad) ---
-
-const SCORECARD_DELAY_MS = 2500;
-let scorecardTimer = null;
-
-function scheduleScorecard(result) {
-  clearTimeout(scorecardTimer);
-  scorecardTimer = setTimeout(() => scorecard.show({ holeNumber: world.holeNumber, par: world.holeData.par, ...result }), SCORECARD_DELAY_MS);
-}
-
-// Enter en la tarjeta o "Reiniciar hoyo" en F1: el servidor te devuelve a la salida con 0 golpes
-function replayMyHole() {
-  clearTimeout(scorecardTimer);
-  scorecard.hide();
-  world?.putter.cancel();
-  replayHole();
 }
 
 // F4: alterna la cámara de depuración (OrbitControls, con el cursor libre)
@@ -400,6 +420,11 @@ function toggleDebugCamera() {
 }
 
 // --- Adaptarse al tamaño de la ventana ---
+
+// Tab (mantener) enseña el marcador: que el navegador no lo use para moverse por los botones
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'Tab' && !event.target.closest?.('input, textarea, select')) event.preventDefault();
+});
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -418,13 +443,7 @@ function updateGame(delta) {
   if (input.keyPressed('KeyR')) resetBall(); // si está en espera (1 s), el servidor lo ignora
   if (input.keyPressed('KeyH')) hud.toggleHelp();
   if (input.keyPressed('F4')) toggleDebugCamera();
-  if (!chat.isOpen) {
-    if (input.keyPressed('KeyT')) openChat();
-    else if (input.keyPressed('Enter')) {
-      if (scorecard.visible) replayMyHole();
-      else openChat();
-    }
-  }
+  if (!chat.isOpen && (input.keyPressed('KeyT') || input.keyPressed('Enter'))) openChat();
 
   // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor.
   // Los obstáculos, en ese mismo instante (con el tiempo del hoyo que corresponde)
@@ -448,10 +467,34 @@ function updateGame(delta) {
     shotPending = false;
   }
 
+  // Marcador, temporizador, presentación y resultados (devuelve el progreso del vuelo de cámara)
+  const estado = gameState();
+  const introProgress = match.update({
+    serverNow: network.serverNow(),
+    jugadores: lobby?.jugadores ?? [],
+    live: players,
+    tabHeld: input.keyDown('Tab') && !chat.isOpen,
+    host: amHost(),
+  });
+
+  // Espectador: si has acabado el hoyo (o no lo juegas), la cámara sigue a otro jugador
+  const candidates = [...players.values()]
+    .filter((p) => p.id !== me.id && p.status === 'jugando' && world.ballsView.getPosition(p.id))
+    .map((p) => ({ id: p.id, nombre: nameOf(p.id) }));
+  const watching =
+    estado === 'jugando' || estado === 'libre'
+      ? spectator.update({ mine: mePlaying, par: world.holeData.par, candidates, switchTarget: input.pressed(MOUSE_LEFT), now: performance.now() })
+      : (spectator.hide(), { active: false, targetId: null });
+
   // El palo va antes que la cámara: si empieza a apuntar, la congela en este mismo fotograma
   world.putter.update(delta);
   const myPosition = world.ballsView.getPosition(me.id);
   if (debugCamera.active) debugCamera.update();
+  else if (introProgress !== null) applyIntroCamera(camera, world.course, introProgress);
+  else if (estado === 'resultados' || (watching.active && !watching.targetId)) {
+    lobbyTime += delta;
+    orbitCamera(camera, world.course.bounds, lobbyTime); // vista general del hoyo
+  } else if (watching.active) world.followCamera.update(delta, input, world.ballsView.getPosition(watching.targetId));
   else world.followCamera.update(delta, input, myPosition);
 
   // Anillo de "lista para golpear"
@@ -487,11 +530,13 @@ renderer.setAnimationLoop((timestamp) => {
 
   if (world && me && screen === 'juego') updateGame(delta);
   else if (world && screen === 'sala') updateLobby(delta);
+  else if (screen === 'final') match.update({ serverNow: network.serverNow(), jugadores: lobby?.jugadores ?? [], live: null, tabHeld: false, host: amHost() });
 
-  // Interfaz: en el juego, el menú sale siempre que el cursor está libre (salvo con la cámara F4
-  // o escribiendo en el chat)
+  // Interfaz: en el juego, el menú sale siempre que el cursor está libre (salvo con la cámara F4,
+  // escribiendo en el chat o entre hoyos)
   const playing = screen === 'juego' && input.locked && !debugCamera.active;
-  menu.update({ visible: screen === 'juego' && !input.locked && !debugCamera.active && !chat.isOpen, host: amHost() });
+  const menuAllowed = screen === 'juego' && ['cargando', 'jugando', 'libre'].includes(gameState());
+  menu.update({ visible: menuAllowed && !input.locked && !debugCamera.active && !chat.isOpen, host: amHost() });
   hud.update({
     locked: input.locked,
     playing: playing || (screen === 'juego' && debugCamera.active),

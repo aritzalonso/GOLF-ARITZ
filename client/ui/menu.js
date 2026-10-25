@@ -13,6 +13,8 @@ const CONTROLS = [
   [icons.mouseWheel, 'Rueda: acercar o alejar'],
   ['<span class="kbd">R</span>', 'Reiniciar la bola'],
   ['<span class="kbd">T</span>', 'Chat (Enter envía, Esc cierra)'],
+  ['<span class="kbd">Tab</span>', 'Marcador (mantener)'],
+  [icons.mouseLeft, 'Espectador: cambiar de jugador'],
   ['<span class="kbd">Esc</span>', 'Abrir este menú'],
   ['<span class="kbd">H</span>', 'Ocultar la ayuda de teclas'],
   ['<span class="kbd">F1</span>', 'Panel de ajustes'],

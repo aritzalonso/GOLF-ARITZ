@@ -1,0 +1,21 @@
+/* Banda del espectador: abajo en el centro */
+.spectator {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(56px, 9vh, 90px);
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 8px 20px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.spectator__watching {
+  font-size: var(--fs-m);
+  font-weight: 700;
+}
+
+.spectator__result {
+  font-size: var(--fs-s);
+  color: var(--text-dim);
+}

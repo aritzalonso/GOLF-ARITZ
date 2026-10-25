@@ -1,5 +1,5 @@
 // HUD: lo que se ve encima del juego mientras se juega.
-// - Arriba en el centro: "Hoyo N" y "Par X" (y el hueco del temporizador del prompt 10).
+// - Arriba en el centro: "Hoyo N", "Par X" y el temporizador (m:ss; rojo y latiendo al final).
 // - Abajo a la izquierda: golpes actuales / máximo.
 // - Mira en el centro con el cursor bloqueado.
 // - Barra de fuerza mientras se apunta.
@@ -22,8 +22,19 @@ export function createHud() {
   top.hidden = true;
   const hole = element('hud-hole outlined', top);
   const parChip = element('hud-par ui-panel', top);
-  const timer = element('hud-timer ui-panel', top); // se usará en el prompt 10
+  const timer = element('hud-timer ui-panel', top);
   timer.hidden = true;
+  let lastTimerText = '';
+
+  // Tiempo que le queda al hoyo, en segundos (null: sin temporizador). Los últimos 30 s, en rojo
+  function setTimer(seconds) {
+    timer.hidden = seconds === null;
+    if (seconds === null) return;
+    const whole = Math.max(0, Math.ceil(seconds));
+    const text = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+    if (text !== lastTimerText) timer.textContent = lastTimerText = text;
+    timer.classList.toggle('is-ending', whole <= 30);
+  }
 
   function setHole(holeNumber, par) {
     hole.textContent = `Hoyo ${holeNumber}`;
@@ -58,6 +69,8 @@ export function createHud() {
   const help = element('help-bar ui-panel');
   help.innerHTML = [
     ['R', 'Reiniciar bola'],
+    ['Tab', 'Marcador'],
+    ['T', 'Chat'],
     ['Esc', 'Menú'],
     ['F1', 'Ajustes'],
     ['H', 'Ocultar ayuda'],
@@ -101,7 +114,7 @@ export function createHud() {
     saveHelpHidden(help.hidden);
   }
 
-  return { update, setHole, toggleHelp, timer };
+  return { update, setHole, setTimer, toggleHelp };
 }
 
 function loadHelpHidden() {

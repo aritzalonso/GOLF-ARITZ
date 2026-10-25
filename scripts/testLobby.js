@@ -37,7 +37,7 @@ function check(name, problems, detail = '') {
 }
 
 // --- Servidor ---
-const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso', '--reconexion', String(RECONNECT_MS)], {
+const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso', '--reconexion', String(RECONNECT_MS), '--escala-tiempo', '0.2'], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOutput = '';
@@ -62,10 +62,14 @@ if (!(await waitFor(() => serverOutput.includes('Servidor listo'), 20000))) {
 let keys = 0;
 function connect() {
   const socket = io(`http://localhost:${PORT}`, { transports: ['websocket'], forceNew: true, reconnection: false });
-  const client = { socket, lobby: null, chat: [], welcome: null, players: [], llave: `llave-de-prueba-${++keys}` };
+  const client = { socket, lobby: null, game: null, chat: [], welcome: null, players: [], llave: `llave-de-prueba-${++keys}` };
+  socket.on(S2C.GAME, (game) => (client.game = game));
   socket.on(S2C.LOBBY, (state) => (client.lobby = state));
   socket.on(S2C.CHAT, (message) => client.chat.push(message));
-  socket.on(S2C.WELCOME, (welcome) => (client.welcome = welcome));
+  socket.on(S2C.WELCOME, (welcome) => {
+    client.welcome = welcome;
+    socket.emit(C2S.READY); // "ya he construido el hoyo"
+  });
   socket.on(S2C.PLAYERS, (players) => (client.players = players));
   clients.push(client);
   return client;
@@ -138,7 +142,8 @@ await waitFor(() => C.lobby?.jugadores.length === 3);
   const problems = [];
   A.socket.emit(C2S.START);
   await waitFor(() => A.welcome && B.welcome && C.welcome);
-  if (A.lobby.estado !== 'jugando') problems.push('la sala no ha pasado a "jugando"');
+  await waitFor(() => A.game?.estado === 'jugando', 8000); // tras la presentación del hoyo
+  if (A.lobby.estado !== 'jugando') problems.push('la partida no ha pasado a "jugando"');
   if (!A.welcome || !B.welcome || !C.welcome) problems.push('no todos han recibido la bienvenida al hoyo');
   if (C.welcome?.config.maxStrokes !== 10) problems.push('las reglas del hoyo no usan los golpes máximos de la sala');
   // Carla golpea y se desconecta

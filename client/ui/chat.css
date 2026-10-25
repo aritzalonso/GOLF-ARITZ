@@ -84,6 +84,7 @@
 
 /* En la sala: siempre abierto y un poco más alto */
 .chat--lobby {
+  z-index: 58; /* por encima de la sala y de la pantalla final */
   bottom: clamp(10px, 2vh, 24px);
   width: min(440px, 32vw);
 }

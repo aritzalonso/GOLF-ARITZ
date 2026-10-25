@@ -34,6 +34,23 @@
   border-radius: 999px;
 }
 
+/* Últimos 30 segundos: rojo y latiendo */
+.hud-timer.is-ending {
+  color: #fff;
+  background: rgba(220, 40, 50, 0.85);
+  animation: timer-beat 1s ease-in-out infinite;
+}
+
+@keyframes timer-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.18);
+  }
+}
+
 /* --- Abajo a la izquierda: golpes --- */
 .hud-strokes {
   position: fixed;

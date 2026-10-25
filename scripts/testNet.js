@@ -46,7 +46,7 @@ function check(name, ok, detail = '') {
 
 // --- Arrancar el servidor ---
 
-const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso', '--reconexion', String(RECONNECT_MS)], {
+const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso', '--reconexion', String(RECONNECT_MS), '--escala-tiempo', '0.2'], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOutput = '';
@@ -71,8 +71,12 @@ if (!(await waitFor(() => serverOutput.includes('Servidor listo'), 20000))) {
 
 function connectClient(name) {
   const socket = io(`http://localhost:${PORT}`, { transports: ['websocket'], forceNew: true, reconnection: false });
-  const client = { name, socket, welcome: null, snapshots: [], events: [], players: [] };
-  socket.on(S2C.WELCOME, (welcome) => (client.welcome = welcome));
+  const client = { name, socket, welcome: null, game: null, snapshots: [], events: [], players: [] };
+  socket.on(S2C.WELCOME, (welcome) => {
+    client.welcome = welcome;
+    socket.emit(C2S.READY); // "ya he construido el hoyo"
+  });
+  socket.on(S2C.GAME, (game) => (client.game = game));
   socket.on(S2C.SNAPSHOT, (snapshot) => {
     client.snapshots.push(snapshot);
     if (client.snapshots.length > 3000) client.snapshots.shift();
@@ -95,6 +99,7 @@ await join(A, 'Ana', 'rojo');
 await join(B, 'Bea', 'azul');
 A.socket.emit(C2S.START); // A es la anfitriona: empieza la partida
 await waitFor(() => A.welcome && B.welcome);
+await waitFor(() => A.game?.estado === 'jugando', 8000); // tras la presentación del hoyo
 await waitFor(() => A.snapshots.length > 5 && B.snapshots.length > 5);
 
 // 1. Bienvenida e instantáneas

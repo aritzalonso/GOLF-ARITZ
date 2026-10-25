@@ -1,4 +1,5 @@
-// Sala: quién está, quién es el anfitrión, los ajustes y el estado ('sala' o 'jugando').
+// Sala: quién está, quién es el anfitrión y los ajustes. (El estado de la partida lo lleva
+// game.js.)
 //
 // Aquí solo hay lógica: no sabe nada de sockets (eso es room.js). El reloj se pasa como "now",
 // así las pruebas pueden acortar el tiempo de reconexión.
@@ -16,7 +17,6 @@ export function createLobby({ reconnectMs = RECONNECT_MS, now = () => Date.now()
   const players = new Map(); // id → jugador
   const settings = defaultLobbySettings();
   let hostId = null;
-  let state = 'sala';
   let nextNumber = 1;
   let nextOrder = 1;
 
@@ -93,13 +93,11 @@ export function createLobby({ reconnectMs = RECONNECT_MS, now = () => Date.now()
       hostId = next?.id ?? null;
       newHost = next;
     }
-    if (players.size === 0) state = 'sala'; // sala vacía: se empieza de cero
     return { removed, newHost };
   }
 
   function setSettings(id, changes) {
     if (id !== hostId) return { ok: false, error: 'Solo el anfitrión puede cambiar los ajustes' };
-    if (state !== 'sala') return { ok: false, error: 'Los ajustes se cambian en la sala' };
     const result = validateLobbySettings(changes);
     if (!result.ok) return result;
     Object.assign(settings, result.settings);
@@ -124,7 +122,6 @@ export function createLobby({ reconnectMs = RECONNECT_MS, now = () => Date.now()
   // Lo que ven todos (sin las llaves)
   function publicState() {
     return {
-      estado: state,
       anfitrion: hostId,
       ajustes: { ...settings },
       llena: players.size >= MAX_PLAYERS,
@@ -151,12 +148,6 @@ export function createLobby({ reconnectMs = RECONNECT_MS, now = () => Date.now()
     connected: () => list().filter((p) => p.conectado),
     isHost: (id) => id === hostId,
     settings,
-    get state() {
-      return state;
-    },
-    set state(value) {
-      state = value;
-    },
     setPing(id, rtt) {
       const player = players.get(id);
       if (player && Number.isFinite(rtt) && rtt >= 0 && rtt < 10000) player.ping = rtt;

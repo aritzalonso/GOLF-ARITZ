@@ -10,16 +10,20 @@
 //   const alpha = rules.step(dt)         // avanza física + reglas (alpha sirve para interpolar)
 //   rules.getPlayers()                   // [{ id, strokes, status, respawning, … }]
 //   rules.drainEvents()                  // [{ type, id, … }] (ver abajo)
-//   rules.restartPlayer(id)              // ese jugador a la salida, con 0 golpes
-//   rules.restartHole()                  // todos a la salida, con 0 golpes
+//   rules.forceTimeout(id)               // se acabó el tiempo: golpes máximos + 2
 //
-// Estados del jugador: 'jugando' | 'embocado' | 'maximo'
+// config: { maxStrokes, resetPenalty, removeFinished }
+//   removeFinished: la bola de quien ha acabado desaparece del campo (embocada, a los
+//   FINISHED_BALL_DELAY s, para que se vea caer en la copa; máximo o tiempo, al momento)
+//
+// Estados del jugador: 'jugando' | 'embocado' | 'maximo' | 'tiempo'
 // Eventos:
 //   { type: 'golpe', id, strokes }
 //   { type: 'fuera', id, reason, penalty }   reason: 'caida' | 'pared' | 'atascada' | 'agua' | etiqueta
 //   { type: 'reaparecida', id, cause, penalty }   cause: 'fuera' | 'reinicio'
 //   { type: 'embocada', id, strokes, par, term }
 //   { type: 'maximo', id, strokes }
+//   { type: 'tiempo', id, strokes }               (se acabó el tiempo: máximos + 2)
 //   { type: 'obstaculo', tipo, obstaculo, id, accion, position, t }  (un obstáculo ha actuado)
 
 import {
@@ -32,10 +36,11 @@ import {
 import { scoreTerm } from './scoreTerms.js';
 
 const copy = (v) => ({ x: v.x, y: v.y, z: v.z });
+const FINISHED_BALL_DELAY = 1.2; // segundos que se ve la bola en la copa antes de desaparecer
 
 export function createHoleRules(physics, course, holeData, config = {}) {
   // Objeto modificable: el panel de ajustes puede cambiarlo en vivo
-  const settings = { maxStrokes: DEFAULT_MAX_STROKES, resetPenalty: false, ...config };
+  const settings = { maxStrokes: DEFAULT_MAX_STROKES, resetPenalty: false, removeFinished: false, ...config };
   const players = new Map();
   const events = [];
   let time = 0; // reloj de las reglas (segundos), para los temporizadores
@@ -53,6 +58,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
       respawnAt: 0,
       movingTime: 0,
       lastResetTime: -Infinity,
+      finishedAt: null, // cuándo dejó de jugar (embocado, máximo o tiempo)
     };
   }
 
@@ -132,6 +138,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
 
       if (event.type === 'embocada') {
         player.status = 'embocado';
+        player.finishedAt = time;
         events.push({
           type: 'embocada',
           id: player.id,
@@ -178,26 +185,35 @@ export function createHoleRules(physics, course, holeData, config = {}) {
       // Golpes máximos: cuando la bola se para sin haber embocado
       if (ball.stopped && player.strokes >= settings.maxStrokes) {
         player.status = 'maximo';
+        player.finishedAt = time;
         events.push({ type: 'maximo', id: player.id, strokes: player.strokes });
+      }
+    }
+
+    // 3. Las bolas de quien ha acabado se quitan del campo (no estorban a los demás)
+    if (settings.removeFinished) {
+      for (const player of players.values()) {
+        if (player.status === 'jugando' || !physics.getBallState(player.id)) continue;
+        const delay = player.status === 'embocado' ? FINISHED_BALL_DELAY : 0;
+        if (time - player.finishedAt >= delay) physics.removeBall(player.id);
       }
     }
 
     return alpha;
   }
 
-  // Un jugador vuelve a la salida con 0 golpes (los demás siguen como estaban)
-  function restartPlayer(id) {
-    if (!players.has(id)) return false;
-    if (physics.getBallState(id)) physics.placeBall(id, course.spawn);
-    else physics.addBall(id, course.spawn);
-    players.set(id, newPlayer(id));
+  // Se acabó el tiempo del hoyo para este jugador: golpes máximos + 2
+  function forceTimeout(id) {
+    const player = players.get(id);
+    if (!player || player.status !== 'jugando') return false;
+    player.status = 'tiempo';
+    player.strokes = settings.maxStrokes + 2;
+    player.respawning = false;
+    player.finishedAt = time;
+    events.push({ type: 'tiempo', id, strokes: player.strokes });
     return true;
   }
 
-  // Todos a la salida, con 0 golpes
-  function restartHole() {
-    for (const id of players.keys()) restartPlayer(id);
-  }
 
   function getPlayers() {
     return [...players.values()].map((p) => ({
@@ -217,8 +233,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     hit,
     resetBall,
     step,
-    restartPlayer,
-    restartHole,
+    forceTimeout,
     getPlayers,
     drainEvents: () => events.splice(0),
   };

@@ -1,0 +1,47 @@
+/* Presentación del hoyo: arriba en el centro, mientras la cámara vuela de la bandera a la salida */
+.hole-intro {
+  position: fixed;
+  top: 16vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.hole-intro__number {
+  font-size: var(--fs-m);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.hole-intro__name {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.hole-intro__par {
+  margin-top: 6px;
+  padding: 0.2em 1em;
+  font-size: var(--fs-m);
+  font-weight: 700;
+  border-radius: 999px;
+}
+
+.hole-intro__waiting {
+  margin-top: 8px;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  animation: lobby-pulse 1.6s ease-in-out infinite;
+}
+
+.hole-intro.is-in {
+  animation: ui-pop 0.5s cubic-bezier(0.2, 1.3, 0.5, 1);
+}
