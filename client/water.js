@@ -1,76 +1,40 @@
-// Agua alrededor de la isla: un plano grande con un shader sencillo.
-// - Color según la profundidad: turquesa junto a la costa, azul oscuro mar adentro.
-// - Ondas animadas suaves (solo en la iluminación, el plano es plano) y brillos del sol.
+// Agua alrededor de la isla: un plano grande con un shader (waterShading.js).
+// - Profundidad real: el mapa del océano (shoreMap.js) guarda cuánto por debajo del nivel del mar
+//   queda el terreno. Turquesa y transparente junto a la costa, azul oscuro mar adentro.
+// - Espuma en la costa de verdad (donde el terreno sale del agua), olas con normales animadas,
+//   reflejo del cielo y brillos del sol.
 // Sin física: si la bola cae al agua, antes toca el terreno del fondo y sale de límites.
 
 import * as THREE from 'three';
+import { createOceanShoreMap } from './shoreMap.js';
+import { createWaterUniforms, WATER_VERTEX, WATER_COMMON, FOAM_COLOR } from './waterShading.js';
 
 const SIZE = 1200;
 
-export function createWater(theme, terrain, sunDirection) {
+// course: el recorrido de buildCourse (para su terreno y sus partes)
+export function createWater(theme, course, sunDirection) {
+  const terrain = course.terrain;
+  const shore = createOceanShoreMap(course);
   const material = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      {
-        uTime: { value: 0 },
-        uShallow: { value: new THREE.Color(theme.water.shallow) },
-        uDeep: { value: new THREE.Color(theme.water.deep) },
-        uSunColor: { value: new THREE.Color(theme.light.sunColor) },
-        uSunDirection: { value: sunDirection.clone() },
-        uCenter: { value: new THREE.Vector2(terrain.center.x, terrain.center.z) },
-        uRadii: { value: new THREE.Vector2(terrain.radii.x, terrain.radii.z) },
-      },
-    ]),
-    vertexShader: /* glsl */ `
-      #include <fog_pars_vertex>
-      varying vec3 vWorld;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorld = world.xyz;
-        vec4 mvPosition = viewMatrix * world;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }
-    `,
+    uniforms: createWaterUniforms(theme, sunDirection, shore),
+    vertexShader: WATER_VERTEX,
     fragmentShader: /* glsl */ `
-      #include <common>
-      #include <fog_pars_fragment>
-      uniform float uTime;
-      uniform vec3 uShallow;
-      uniform vec3 uDeep;
-      uniform vec3 uSunColor;
-      uniform vec3 uSunDirection;
-      uniform vec2 uCenter;
-      uniform vec2 uRadii;
-      varying vec3 vWorld;
-
+      ${WATER_COMMON}
       void main() {
-        // Profundidad aproximada: distancia a la costa (elipse de la isla). 1 ≈ costa
-        float coast = length((vWorld.xz - uCenter) / uRadii);
-        float deep = smoothstep(0.9, 1.7, coast);
-        vec3 color = mix(uShallow, uDeep, deep);
-
-        // Ondas: varias capas de senos que inclinan la normal y se mueven con el tiempo.
-        // Se suavizan con la distancia: de lejos, ondas tan finas formarían un patrón de bandas
         vec2 p = vWorld.xz;
-        float t = uTime;
+        vec3 view = normalize(cameraPosition - vWorld);
+        float depth = shoreValue(p) * uShoreRange; // metros por debajo del nivel del mar (0 = costa)
         float distance = length(cameraPosition - vWorld);
-        float waves = 1.0 - smoothstep(15.0, 90.0, distance);
-        vec3 normal = normalize(vec3(
-          (sin(p.x * 0.9 + t * 1.1 + p.y * 0.3) * 0.06 + sin(p.y * 1.7 - t * 1.4 + p.x * 0.6) * 0.04 + sin((p.x + p.y) * 3.1 + t * 2.1) * 0.02) * waves,
-          1.0,
-          (cos(p.y * 1.1 + t * 0.9 - p.x * 0.4) * 0.06 + cos(p.x * 1.5 - t * 1.2) * 0.04 + cos((p.x - p.y) * 2.9 - t * 1.8) * 0.02) * waves
-        ));
+        float detail = 1.0 - smoothstep(15.0, 90.0, distance);
+        vec3 normal = waterNormal(p, detail);
 
-        vec3 toCamera = normalize(cameraPosition - vWorld);
-        vec3 halfway = normalize(normalize(uSunDirection) + toCamera);
-        float sparkle = pow(max(dot(normal, halfway), 0.0), 220.0) * waves;
-        float fresnel = pow(1.0 - max(toCamera.y, 0.0), 5.0);
-
-        color = mix(color, vec3(0.8, 0.92, 1.0), fresnel * 0.3); // reflejo del cielo al mirar de lado
-        color += uSunColor * sparkle * 1.4;
+        vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 2.4, depth));
+        vec3 color = waterSurface(body, normal, view);
+        // Espuma: en la costa la profundidad crece despacio, así que la franja se mide en profundidad
+        // y se convierte a una distancia parecida a la de las piscinas
+        color = mix(color, ${FOAM_COLOR}, shoreFoam(depth * 2.2, p) * 0.9 * detail);
         // Junto a la costa es transparente (se ve la arena del fondo); mar adentro, opaca
-        float alpha = mix(0.55, 1.0, smoothstep(0.88, 1.3, coast));
+        float alpha = mix(0.5, 1.0, smoothstep(0.04, 0.9, depth));
 
         gl_FragColor = vec4(color, alpha);
         #include <tonemapping_fragment>

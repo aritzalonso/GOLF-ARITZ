@@ -305,7 +305,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - El **cliente** usa esas partes para dibujar, con un material distinto por etiqueta.
     Las franjas del césped las pinta el cliente sobre una copia del suelo, que separa por
     material (cada triángulo, el de su casilla); hielo, arena, goma, nieve y piedra tienen
-    texturas de canvas (`surfaceTexture` en `textures.js`).
+    sus propias texturas con relieve (`surfaceMaps` en `textures.js`; ver "Texturas" en Estilo visual).
   - La **física** usará sus vértices e índices para crear los colisionadores (trimesh), con el
     material que le toca. Así lo que se ve es exactamente con lo que choca la bola.
 - **Soportes** (prompt 13, `supports.js` decide y `supportShapes.js` hace la geometría): ya no
@@ -528,12 +528,22 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   siguiente, otra vez, volver a la sala) las ejecuta `game.js`. Mensajes del sistema: "X se ha
   unido", "X ha vuelto", "X se ha ido", "X es el nuevo anfitrión". La sala se reenvía en cada
   cambio y cada 2 s (su `estado` es el de la partida).
-- **Recorridos** (`shared/courses/index.js`): `COURSES = { pradera: { nombre, descripcion, hoyos:
-  ['hole01', 'hole02', 'hole03'] } }`. El laboratorio no es un recorrido.
+- **Recorridos** (`shared/courses/index.js`, prompt 14): `COURSES` = { id, nombre, descripcion, tema
+  ('pradera' | 'castillo' | 'mazmorras' | 'mezcla': solo elige el color e icono de la tarjeta),
+  dificultad (1-5), hoyos }. Hay 6: **Pradera** (hole01–03, par 15, dificultad 3; la primera y la de
+  por defecto) y, vacíos y con `hoyos: []`, **La Fortaleza** (castillo, exterior), **Las Mazmorras**
+  (castillo, interior), **Valle de los Molinos** (pradera), **Las Cascadas** (pradera) y **El
+  Torneo** (mezcla), que se irán rellenando. `courseStats(curso)` da `{ hoyos, par }` e
+  `isCourseAvailable(curso)` dice si se puede jugar (tiene hoyos y todos existen). Un recorrido no
+  disponible sale como "próximamente" y NO se puede elegir: `lobbySettings.js` lo rechaza
+  ("Ese recorrido aún no está disponible") y `game.startCourse()` devuelve `false` si no se puede
+  jugar (`room.js` avisa en el chat), así que nunca deja la partida atascada. El laboratorio no es
+  un recorrido.
 - **Estados**: los de la partida (ver "Partida", abajo).
-- `npm run test:lobby` (6 pruebas, servidor con `--reconexion 400`): nombres repetidos y colores
-  ocupados, anfitrión y ajustes (no válidos rechazados), chat (llega a todos, recortado, límite),
-  empezar y reconexión con la misma llave, cambio de anfitrión y sala llena.
+- `npm run test:lobby` (7 pruebas, servidor con `--reconexion 400`): nombres repetidos y colores
+  ocupados, anfitrión y ajustes (no válidos y recorridos vacíos rechazados), chat (llega a todos,
+  recortado, límite), empezar y reconexión con la misma llave, cambio de anfitrión, sala llena y
+  el catálogo de recorridos (metadatos válidos, Pradera disponible y primera, los vacíos no).
 
 ### Partida (`server/game.js`, prompt 10)
 - **Máquina de estados**: `sala` → `cargando` → `jugando` → `resultados` → (siguiente hoyo…) →
@@ -624,6 +634,12 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   obstáculos animados; jugadores (bola de color, nombre, corona, ping o "desconectado
   (reconectando…)"); ajustes (editables solo para el anfitrión); "Empezar" o "Esperando al
   anfitrión…"; y la dirección para unirse, en grande.
+- **Tarjetas de recorrido** (prompt 14, `ui/courseCards.js` + `courseCards.css`; color e icono de
+  cada tema en `ui/courseThemes.js`): abajo en el centro, una fila de tarjetas (botones, con scroll
+  horizontal si no caben): franja con el color e icono del tema (hoja, castillo, antorcha, escudo),
+  nombre, "N hoyos · Par X" y dificultad con 5 estrellas. La elegida lleva borde dorado; los
+  recorridos sin hoyos salen apagados con la etiqueta "próximamente" y no se pueden pulsar; los que
+  no son anfitrión ven la elección pero no la cambian. Sustituye al `<select>` de los ajustes.
 - En el juego: bolas y anillo de "lista" del color del jugador; `nameTags.js`: nombre sobre cada
   bola ajena (su color, se desvanece de 4 a 18 m); avisos con nombres reales ("Aritz ha embocado:
   ¡Birdie!"); el anfitrión tiene "Volver a la sala" y, durante un hoyo, "Terminar hoyo" (con
@@ -677,11 +693,15 @@ GOLF/
 │   ├── holeMarks.js      # Marcas de medida en el suelo (campo "marcas" del hoyo)
 │   ├── obstaclesView.js  # Dibuja los obstáculos y los mueve con pose(t)
 │   ├── obstacleEffects.js# Efectos de los obstáculos (flechas, viento, humo, salpicaduras…)
-│   ├── poolWater.js      # Shader del agua de las piezas 'agua'
-│   ├── textures.js       # Texturas generadas con canvas (césped, madera, tierra…)
+│   ├── poolWater.js      # Shader del agua de las piezas 'agua' (profundidad, espuma, reflejo)
+│   ├── waterShading.js   # Lo común de los dos shaders de agua: olas, reflejo del cielo, espuma
+│   ├── shoreMap.js       # Mapa de orilla/profundidad del agua (se calcula una vez por hoyo)
+│   ├── textures.js       # Fachada de las texturas (+ flechas, cinta, zócalo, alfombrilla, bandera)
+│   ├── textures/         # Superficies con relieve: textureKit (caché, normales), grass, sand, ice,
+│   │                     #   snow, rubber, stone, wood, rock + rockMaterial (triplanar), waterNormal
 │   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
 │   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
-│   ├── water.js          # Agua con shader (profundidad, ondas, brillos)
+│   ├── water.js          # Agua del océano con shader (profundidad real, espuma en la costa)
 │   ├── vegetation.js     # Colocación de árboles, rocas, flores… (InstancedMesh)
 │   ├── vegetationModels.js # Modelos low-poly de la vegetación
 │   ├── themes/           # Temas visuales (pradera.js) y getTheme()
@@ -700,7 +720,8 @@ GOLF/
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
 │   ├── debugPanel.js     # Panel lil-gui, F1 (red, física y reglas del servidor…)
 │   └── ui/               # theme.css, icons.js, logo, HUD, avisos, menú, conexión, entry
-│                         #   (entrada), lobby (sala), chat, holeIntro, scoreboard, finalScreen
+│                         #   (entrada), lobby (sala), courseCards y courseThemes (tarjetas de recorrido), chat, holeIntro,
+│                         #   scoreboard, finalScreen
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
@@ -717,7 +738,7 @@ GOLF/
     ├── protocol.js       # Nombres de todos los mensajes de red
     ├── players.js        # Jugadores: máximo, nombres, colores, reconexión, límites del chat
     ├── lobbySettings.js  # Ajustes de la sala: esquema, valores por defecto y validación
-    ├── courses/          # Recorridos (listas de hoyos): pradera
+    ├── courses/          # Catálogo de recorridos: pradera (3 hoyos) y 5 vacíos; courseStats…
     ├── physics/
     │   ├── createPhysics.js   # Mundo Rapier, paso fijo y API
     │   ├── ball.js            # Bola: rodadura, suelo, rebote tipo PhysX, parada, hoyo, golpe
@@ -755,6 +776,72 @@ GOLF/
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
     └── holes/            # hole01–03, lab.js, prueba.js (hoyo de pruebas), intro.js e index.js
 ```
+
+## Guía de diseño de hoyos
+
+Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la calidad de hole01
+(que gustó tal cual). Un hoyo nuevo no está terminado hasta cumplirlas TODAS.
+
+**1. Forma y medidas**
+- Longitud del camino principal: **35–50 m** (hole01 ~48 m). Par **4 o 5** (par 4 solo para los más
+  suaves del principio del recorrido); la ruta de prueba tiene que embocar en par o menos.
+- **Varios niveles** (`RAMP_RISE` 0,5 m por nivel: 2 o 3 niveles distintos) y **al menos un salto**
+  (`rampa-salto` o `caida`) que decida el camino.
+- **Un atajo arriesgado**: hoyo en 3 golpes o menos si sale bien, y que cueste caro si sale mal (caída al
+  vacío, agua, una aspa…). Nunca un hoyo en uno al azar: la prueba G lo avisa (400 golpes al azar).
+- Ningún tramo largo de césped antes de un salto (la bola pierde ~2,6 m/s por segundo): los saltos
+  necesitan ≤ 4–5 m de carrera o una bajada antes. La arena antes de un salto lo mata; desde la
+  arena el putt necesita más fuerza (hole03 usa 4,2 m/s).
+
+**2. Rutas de prueba y ventanas de fuerza** (`rutaPrueba`, `rutaAtajo`, `camara`; ver "Formato de un hoyo")
+- Cada salto lleva `salto: { nombre, zona }`. La **ventana de fuerza** (tramo del 1–100 % de la fuerza
+  que deja la bola en su zona) tiene que medir **entre el 5 y el 40 %** (la prueba F avisa fuera de
+  eso); la ruta usa un valor del centro de la ventana. Más avanzado el recorrido, ventanas más
+  estrechas (hole01: 18–38 %; hole02: 13–22 %; hole03: 8–17 %).
+- Con obstáculos móviles, cada golpe lleva su `momento: { periodo, desde, hasta }` y los periodos
+  se **sincronizan** (hole02: todo cada 10 s, la puerta abierta = el ascensor abajo). La prueba E repite
+  la ruta esperando 0,3 y 1 s antes de cada golpe: tiene que seguir saliendo.
+- Para medir: `check:course` (0 avisos), `test:holes -- holeXX` y las herramientas de
+  `scripts/holeRoutes.js` (`playShots`, `jumpWindow`, `randomHoleInOnes`). Para afinar un golpe se
+  barre la fuerza (o el ángulo) y se mira dónde para la bola.
+
+**3. Que se pueda leer el hoyo**
+- El camino principal se ve claro desde la salida y la **bandera se ve** (o la presentación la
+  enseña): rellenar `camara` con las casillas del camino, de la bandera a la salida.
+- Cada peligro con su aspecto propio (agua azul, barra con franjas de aviso, arena amarilla);
+  paredes y colores que separen el camino de lo que no lo es.
+- Un tubo o un cañón no puede llevar la bola directa al hoyo sin más (hole02 tuvo que mover el
+  hoyo); el hoyo no debe quedar al alcance de un solo golpe sin riesgo.
+- Todo es justo: nada aplasta la bola, una bola caída vuelve al último golpe y siempre se puede
+  pulsar R. El terreno de la isla tiene que quedar ≥ 5 cm por debajo del fondo de la copa.
+
+**4. Variedad y progresión dentro del recorrido**
+- **No repetir la estructura**: cada hoyo del recorrido tiene la suya (Pradera: hole01 es un bucle
+  alrededor de un barranco; hole02, subida y bajada con obstáculos móviles; hole03, de isla en isla
+  sobre un lago) y su obstáculo estrella (saltos, molino, cañón).
+- **Progresión de dificultad**: primero el de ventanas anchas y sin obstáculos móviles, después el de
+  obstáculos que piden "momento" y al final el más difícil (ventanas estrechas, agua, atajo muy
+  arriesgado). La `dificultad` (1-5) del recorrido es la del conjunto.
+
+**5. Soportes, decoración y tema**
+- `soportes` (por hoyo o por pieza): `auto` casi siempre; `roca` para zonas grandes y altas
+  (acantilados), `madera` para piezas pequeñas, estrechas, pasarelas y junto a huecos. Los soportes
+  cuentan como "fuera" y no pueden invadir el juego (hay que mirar las caídas y los aterrizajes).
+- `tema` del hoyo: uno nuevo se hace copiando `themes/pradera.js` con TODAS sus claves (`course`,
+  `obstacles`, `sky`, `fog`, `light`, `water`, `terrain`, `supports`, `decoration` con sus 7 tipos
+  —`count: 0` si no hay—, `clouds`) y registrándolo en `themes/index.js`; si falta una clave se
+  ve magenta o `NaN`. `material` y `materialPared` eligen las superficies (cesped, arena, hielo,
+  nieve, piedra, goma).
+
+**6. Revisión con capturas** (antes de dar un hoyo por bueno)
+- Capturas con `golf.vista(posición, objetivo)` desde varios ángulos: general, salida, cada obstáculo,
+  cada salto, los soportes y el agua. Mirarlas con ojo crítico: ¿se lee el camino? ¿hay costuras,
+  huecos o soportes que se salen? ¿se repite mucho una textura? ¿se ven las franjas del césped
+  desde lejos?
+- Chrome sin ventana usa la tarjeta gráfica con `--headless=new` (sin ella iba a 1–3 FPS); los
+  shaders que fallan salen como `[ERROR]` en la consola.
+- Pasar todas las pruebas (`test:holes`, `test:rules`, `test:obstacles`, `test:game`…) y jugarlo de
+  verdad una vez.
 
 ## Flujo de una partida
 
@@ -795,7 +882,7 @@ GOLF/
 | Tiempo por hoyo                | 3:00        | 1:00–5:00           |
 | Colisión entre bolas           | Sí          | Sí / No             |
 | Penalización al reiniciar bola | No          | Sí / No             |
-| Recorrido                      | El primero  | Lista de recorridos |
+| Recorrido                      | Pradera     | Tarjetas (los vacíos, "próximamente") |
 
 ## Controles
 
@@ -836,7 +923,8 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 
 Depuración (solo desarrollo):
 - **F1**: panel de ajustes (lil-gui, empieza cerrado; con él abierto se ven los FPS y los draw
-  calls abajo a la derecha): "Saltar hoyo", calidad, datos de tu
+  calls, los triángulos, las texturas en la tarjeta gráfica y lo que tardó en dibujarse las
+  texturas, abajo a la derecha): "Saltar hoyo", calidad, datos de tu
   bola en vivo, **Red** (ping, desfase del reloj, instantáneas/s, búfer, `INTERP_DELAY`
   editable y simulador de mala red: retraso y pérdida de instantáneas), reglas y física del
   servidor (se envían con `debug:*`, solo en desarrollo; la física incluye `BOUNCE_THRESHOLD` y
@@ -850,6 +938,9 @@ Depuración (solo desarrollo):
   `golf.terminarPartida()`, `golf.ultimoGolpe` (medidas del último golpe), `golf.partida`,
   `golf.sala`, `golf.net`, `golf.world` y `golf.vista({ x, y, z }, { x, y, z })` (cámara de
   depuración en una posición mirando a un punto, para capturas). También `golf.cargarHoyo('prueba')`.
+  Del prompt 14: `golf.calidad('baja' | 'media' | 'alta')` (como el panel), `golf.texturas`
+  (superficies generadas y ms que han costado) y `golf.renderInfo()` (draw calls, triángulos,
+  texturas y geometrías de Three.js).
 - **Laboratorio de física** (`shared/holes/lab.js`): F1 → Laboratorio → "Cargar laboratorio".
   - Zonas: pista de césped de 30 m con marcas cada 2 m; carriles de hielo, arena y goma (20 m);
     zona de paredes 3×3 para choques de frente y a 45°; salto (rampa abierta, hueco de 2 m y
@@ -899,7 +990,7 @@ Depuración (solo desarrollo):
 - Estilo **cartoon/low-poly** original, con colores vivos. Debe ir fluido en ordenadores
   del instituto.
 - **Sin internet**: nada de CDNs, texturas ni fuentes externas. Las texturas se generan con
-  canvas (`textures.js`) o shaders.
+  canvas (`textures/`) o shaders.
 - **Pocos draw calls**: geometrías fusionadas por tag y un InstancedMesh por tipo de vegetación
   y de nube (~36 draw calls en total, contando la sombra).
 - Render (prompt 5c): tone mapping ACESFilmic, salida sRGB, sombras `PCFShadowMap` con radio
@@ -907,7 +998,8 @@ Depuración (solo desarrollo):
   sol con sombra cuya caja se ajusta a los límites del hoyo. Niebla del color del horizonte.
 - Mundo: cúpula de cielo con degradado y sol (sin tone mapping, para que el horizonte coincida
   con la niebla), nubes low-poly que giran despacio, isla (terreno con colores por altura y
-  pendiente), agua con shader y vegetación determinista fuera del recorrido.
+  pendiente), agua con shader (profundidad, espuma y reflejo del cielo) y vegetación determinista
+  fuera del recorrido.
 - Recorrido: césped con franjas de cortacésped (UV del mundo, continuo entre piezas), baranda
   de madera con remate redondeado bicolor, borde fino de tierra y, debajo, soportes de roca (acantilados con estratos y cornisa de hierba)
   o de madera (pilares, vigas, cruces y escaleras), aro
@@ -917,13 +1009,46 @@ Depuración (solo desarrollo):
   copiar `pradera.js`, cambiar valores y registrarlo en `themes/index.js`.
 - **Calidad** (`settings.QUALITY` y panel F1, se guarda en el navegador):
 
-  | Calidad | Sombra | pixelRatio máx. | Antialias | Vegetación | Nubes |
-  |---|---|---|---|---|---|
-  | baja | 1024 | 1 | no | 35 % | 4 |
-  | media (por defecto) | 2048 | 1,5 | sí | 70 % | 9 |
-  | alta | 4096 | 2 | sí | 100 % | 14 |
+  | Calidad | Sombra | pixelRatio máx. | Antialias | Vegetación | Nubes | Texturas |
+  |---|---|---|---|---|---|---|
+  | baja | 1024 | 1 | no | 35 % | 4 | 256 px |
+  | media (por defecto) | 2048 | 1,5 | sí | 70 % | 9 | 512 px |
+  | alta | 4096 | 2 | sí | 100 % | 14 | 1024 px |
 
-  Todo cambia en vivo salvo el antialias (hay que recargar).
+  Todo cambia en vivo salvo el antialias (hay que recargar). Las texturas se redibujan en el mismo
+  objeto Texture, así que los materiales ni se enteran.
+- **Texturas con relieve** (prompt 14, `client/textures/`): cada superficie dibuja DOS canvas, el de
+  color y el de ALTURA (gris), y el mapa de normales sale de la altura con Sobel
+  (`normalFromHeight`), así color y relieve coinciden y la luz resalta briznas, juntas, clavos o
+  grietas. Los dibujos se piensan en 256 × 256 y se escalan al tamaño de la calidad; son repetibles
+  (`wrap`: lo que sale por un borde entra por el otro). Se generan UNA vez y se guardan en una caché
+  (`surfaceMaps(clave, semilla, dibujar, { strength })`) compartida entre materiales y entre hoyos, y
+  solo las que el hoyo usa (`courseView.js` crea cada aspecto la primera vez que un tag lo pide). Los
+  materiales llevan `normalMap` y `normalScale` (`SPECIAL_LOOKS` en `courseView.js`).
+  - Césped (2 × 2 m): franjas, manchas de tono, briznas, tréboles, parches secos y 2 margaritas;
+    las franjas del cortacésped se refuerzan para que se lean desde lejos. Arena: ondulaciones de
+    viento, zonas húmedas y granos. Hielo: grietas con sombra azul, escarcha y destellos. Nieve: casi
+    plana, con sombras azuladas en el color (el relieve fuerte la dejaba "sucia") y motas. Goma: tacos
+    en relieve. Piedra: losas desiguales con juntas hundidas y bisel. Madera (1 × 1 m): tablones con
+    vetas, nudos y clavos (paredes y soportes de madera). Los colores de las superficies especiales
+    están fijos en cada archivo, no en el tema.
+  - **Roca en triplanar** (`rockMaterial.js`): `soporte-roca` no tiene UV (solo un color por
+    triángulo). Se proyecta la textura desde los 3 ejes con la posición del mundo (`onBeforeCompile` de
+    `MeshStandardMaterial`; relieve mezclado con "whiteout") y multiplica los colores de los estratos.
+    Se ve igual en suelos y paredes, sin estirarse.
+  - **Trampa que costó encontrar**: un degradado de canvas que acaba en `rgba(0,0,0,0)` (negro
+    transparente) se oscurece por el camino y deja halos grises; `softBlob` acaba en el mismo color
+    con opacidad 0 (`fade`).
+- **Agua** (prompt 14, `waterShading.js`, `poolWater.js`, `water.js`, `shoreMap.js`): los dos shaders
+  (piscinas opacas y océano transparente junto a la costa) comparten olas con normales animadas (un
+  mapa repetible leído a tres escalas), reflejo del cielo (el mismo degradado y halo de sol que la
+  cúpula) con fresnel, brillo del sol y espuma. `shoreMap.js` calcula UNA vez por hoyo, en la CPU y
+  dibujando los triángulos reales, una textura de 8 bits: en las piscinas la distancia a lo que sobresale
+  del agua (suelo, paredes, pilares; la roca y la base que hay DEBAJO no cuentan: sin ese filtro toda
+  la piscina salía blanca de espuma) y en el océano la profundidad real del terreno bajo el nivel del
+  mar. Con ella, el agua es más clara junto a las orillas y más oscura al centro, y hace espuma en
+  costas, paredes y pilares de la pasarela.
+- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
 - Sin modelos 3D externos: todo con geometrías de Three.js.
 - Estela del color del jugador detrás de la bola (pendiente).
 
@@ -983,15 +1108,18 @@ Depuración (solo desarrollo):
 
 Hecho fuera de orden: 11a (arreglo urgente: embocar en hole03) y "12" del usuario: piezas nuevas,
 validación de hoyos y hole01 de muestra (el "golpe en modo clásico" sigue pendiente), y "13" del
-usuario: reposo idéntico, soportes y hole02/hole03 nuevos (no es el 13 de esta lista).
+usuario: reposo idéntico, soportes y hole02/hole03 nuevos (no es el 13 de esta lista), y "14" del
+usuario: recorridos preparados, texturas con relieve, agua y guía de diseño (los 5 recorridos nuevos
+se rellenarán en los siguientes prompts).
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "13" del usuario (reposo idéntico, soportes de roca y madera, hole02 y hole03
-  nuevos) terminado. Siguiente: el 11 (colisión entre bolas).
+- Prompt actual: "14" del usuario (6 recorridos con tarjetas, texturas con relieve, agua nueva y
+  guía de diseño) terminado. Siguiente: rellenar los recorridos nuevos hoyo a hoyo, o el 11
+  (colisión entre bolas).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1081,6 +1209,12 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     (fuera = 'caida') en vez del zócalo, que queda en un borde fino; aros de los tubos sin
     repetirse en las uniones; hole02 "El molino del prado" y hole03 "La isla del cañón" rehechos
     (par 5 los dos, con ruta, atajo y ventanas medidas).
+  - "14" del usuario: catálogo de 6 recorridos (`courseStats`, `isCourseAvailable`; los 5 vacíos salen como
+    "próximamente" y el servidor los rechaza) y tarjetas en la sala; texturas rehechas con mapa de
+    normales (`client/textures/`: césped, arena, hielo, nieve, goma, piedra, madera y roca en
+    triplanar), caché, tamaño según la calidad (256 / 512 / 1024) y `golf.calidad`; agua nueva
+    (profundidad, espuma y reflejo del cielo, con `shoreMap.js`); contador F1 con triángulos y
+    texturas; sección "Guía de diseño de hoyos"; `test:lobby` pasa a 7 pruebas.
 - Notas:
   - hole01: el salto 1 decide el camino. Corto (~65 %), la bola queda en línea con la pasarela
     (camino seguro); largo (~75 %), queda delante del salto del atajo. Ventanas medidas: salto 1

@@ -8,12 +8,15 @@
 //   3. chat: llega a todos, recortado a 120 caracteres, y respeta el límite de mensajes;
 //   4. empezar → todos juegan; reconexión con la misma llave → mismo jugador, color y golpes;
 //   5. la anfitriona se va → pasado el tiempo de reconexión, el siguiente es el anfitrión;
-//   6. el noveno jugador → "La sala está llena".
+//   6. el noveno jugador → "La sala está llena";
+//   7. el catálogo de recorridos: metadatos válidos, Pradera primero y disponible, los vacíos no.
 
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import { C2S, S2C } from '../shared/protocol.js';
 import { CHAT_MAX, CHAT_BURST } from '../shared/players.js';
+import { COURSES, COURSE_THEMES, courseStats, isCourseAvailable } from '../shared/courses/index.js';
+import { defaultLobbySettings } from '../shared/lobbySettings.js';
 
 const PORT = 3198;
 const RECONNECT_MS = 400;
@@ -104,10 +107,12 @@ await waitFor(() => C.lobby?.jugadores.length === 3);
   B.socket.emit(C2S.START);
   await sleep(300);
   if (B.lobby.estado !== 'sala') problems.push('un no-anfitrión ha empezado la partida');
-  for (const bad of [{ maxStrokes: 50 }, { maxStrokes: 4 }, { holeTime: 61 }, { resetPenalty: 'sí' }, { course: 'lab' }, { trampa: 1 }]) {
+  for (const bad of [{ maxStrokes: 50 }, { maxStrokes: 4 }, { holeTime: 61 }, { resetPenalty: 'sí' }, { course: 'lab' }, { course: 'fortaleza' }, { trampa: 1 }]) {
     const result = await request(A, C2S.SETTINGS, bad);
     if (result.ok) problems.push(`se ha aceptado un ajuste no válido: ${JSON.stringify(bad)}`);
   }
+  const soon = await request(A, C2S.SETTINGS, { course: 'torneo' });
+  if (soon.ok || !String(soon.error).includes('no está disponible')) problems.push(`un recorrido vacío debería dar "aún no está disponible" y dio ${JSON.stringify(soon)}`);
   const good = await request(A, C2S.SETTINGS, { maxStrokes: 10, resetPenalty: true });
   if (!good.ok) problems.push(`no se ha aceptado un ajuste válido: ${good.error}`);
   await waitFor(() => B.lobby?.ajustes.maxStrokes === 10);
@@ -188,6 +193,28 @@ await waitFor(() => C.lobby?.jugadores.length === 3);
   const ninth = await join(connect(), 'Noveno', 'azul');
   if (ninth.ok || ninth.error !== 'llena') problems.push(`el noveno ha recibido ${JSON.stringify(ninth)}`);
   check('6. El noveno jugador → "La sala está llena"', problems, `"${ninth.detail}"`);
+}
+
+// 7. Catálogo de recorridos
+{
+  const problems = [];
+  const list = Object.values(COURSES);
+  if (list[0].id !== 'pradera') problems.push(`el primero es "${list[0].id}", tiene que ser pradera`);
+  if (defaultLobbySettings().course !== 'pradera' || !isCourseAvailable(COURSES.pradera)) problems.push('pradera no es el recorrido por defecto o no está disponible');
+  for (const course of list) {
+    if (COURSES[course.id] !== course) problems.push(`"${course.id}" no coincide con su clave`);
+    if (!course.nombre || !course.descripcion) problems.push(`"${course.id}" sin nombre o descripción`);
+    if (!COURSE_THEMES.includes(course.tema)) problems.push(`"${course.id}": tema "${course.tema}" desconocido`);
+    if (!Number.isInteger(course.dificultad) || course.dificultad < 1 || course.dificultad > 5) problems.push(`"${course.id}": dificultad ${course.dificultad} fuera de 1-5`);
+    if (!Array.isArray(course.hoyos)) problems.push(`"${course.id}": hoyos no es una lista`);
+    // Un recorrido con hoyos tiene que tenerlos todos bien (par > 0); uno vacío no es jugable
+    const stats = courseStats(course);
+    if (course.hoyos.length > 0 && (!isCourseAvailable(course) || stats.par <= 0)) problems.push(`"${course.id}" tiene un hoyo que no existe`);
+    if (course.hoyos.length === 0 && isCourseAvailable(course)) problems.push(`"${course.id}" está vacío pero figura como disponible`);
+  }
+  const stats = courseStats(COURSES.pradera);
+  const empty = list.filter((course) => !isCourseAvailable(course)).length;
+  check('7. Catálogo de recorridos: metadatos válidos; Pradera disponible; los vacíos, "próximamente"', problems, `pradera: ${stats.hoyos} hoyos, par ${stats.par}; ${empty} próximamente`);
 }
 
 finish();

@@ -1,0 +1,126 @@
+/* Tarjetas de recorrido de la sala (ui/courseCards.js) */
+.course-cards {
+  display: flex;
+  justify-content: center;
+  gap: var(--gap);
+  max-width: 100%;
+  padding: 8px 6px 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.course-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: clamp(118px, 11vw, 152px);
+  padding: 0;
+  overflow: hidden;
+  text-align: center;
+  font-family: inherit;
+  color: var(--text);
+  background: rgba(13, 22, 35, 0.92); /* casi opaca: el recorrido 3D de detrás no debe molestar al leer */
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+/* Franja de arriba: el color del tema y su icono */
+.course-card__banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 0;
+  color: var(--ink);
+  background: var(--tone);
+}
+
+.course-card__banner .icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.course-card__body {
+  flex: 1; /* todas las tarjetas miden lo mismo: las estrellas quedan alineadas abajo */
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px 9px;
+}
+
+.course-card__name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.3em; /* hasta dos líneas ("Valle de los Molinos") sin descuadrar las demás */
+  font-size: var(--fs-s);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.course-card__meta {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+/* "próximamente": la misma etiqueta morada de los ajustes */
+.course-card__meta.is-soon {
+  align-self: center;
+  padding: 0 8px;
+  color: var(--ink);
+  background: var(--purple);
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.course-card__stars {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+  margin-top: auto;
+}
+
+.course-card__stars .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.course-card__stars .icon.is-on {
+  color: var(--gold);
+  fill: var(--gold);
+}
+
+.course-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+
+.course-card:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* Elegida */
+.course-card.is-selected {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.38), var(--shadow);
+}
+
+/* Sin hoyos todavía */
+.course-card.is-soon {
+  opacity: 0.8;
+  filter: saturate(0.55);
+  cursor: not-allowed;
+}
+
+/* El anfitrión es quien elige: para los demás no se puede pulsar (pero se ve bien) */
+.course-card:disabled:not(.is-soon) {
+  color: var(--text);
+  cursor: default;
+}
+
+.course-card:disabled:not(.is-selected):not(.is-soon) {
+  opacity: 0.78;
+}

@@ -4,11 +4,26 @@
 import * as THREE from 'three';
 import { CUP_RADIUS } from '@shared/constants.js';
 import { createNoise2D } from '@shared/course/random.js';
-import { grassTexture, woodTexture, dirtTexture, matTexture, surfaceTexture } from './textures.js';
+import { grassMaps, woodMaps, surfaceMaps, createRockMaterial, dirtTexture, matTexture } from './textures.js';
 import { createPoolWaterMaterial } from './poolWater.js';
+import { createPoolShoreMap } from './shoreMap.js';
 
 const GRASS_TILE = 2; // la textura del césped cubre 2 × 2 m
 const RING_WIDTH = 0.035; // aro blanco alrededor del agujero
+
+// Cómo se ven los suelos y paredes de materiales especiales: brillo (roughness) y cuánto relieve
+// (normalScale) enseña su mapa de normales. El césped y la madera tienen los suyos más abajo
+const SPECIAL_LOOKS = {
+  hielo: { roughness: 0.2, normal: 0.6 },
+  arena: { roughness: 0.95, normal: 0.9 },
+  goma: { roughness: 0.55, normal: 1.0 },
+  nieve: { roughness: 0.75, normal: 0.6 },
+  piedra: { roughness: 0.85, normal: 1.2 },
+};
+
+// Material con color y relieve a partir de { map, normalMap } (textures/textureKit.js)
+const surfaceMaterial = ({ map, normalMap }, { normal = 1, ...params }) =>
+  new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(normal, normal), ...params });
 
 // sunDirection: dirección del sol (para los brillos del agua de las piezas 'agua')
 // Devuelve un grupo; group.userData.update(segundos) anima el agua
@@ -16,39 +31,40 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
   const group = new THREE.Group();
   const c = theme.course;
 
-  // material + cómo preparar la geometría de cada tag
-  const looks = {
-    suelo: {
-      material: new THREE.MeshStandardMaterial({ map: grassTexture(theme), roughness: 0.95 }),
+  // material + cómo preparar la geometría de cada tag. Cada aspecto se crea la primera vez que un
+  // tag lo pide (lookOf): un hoyo sin hielo ni roca no dibuja esas texturas
+  const factories = {
+    suelo: () => ({
+      material: surfaceMaterial(grassMaps(theme), { normal: 0.5, roughness: 0.95 }),
       prepare: (g) => worldUV(g, GRASS_TILE),
-    },
-    pared: {
-      material: new THREE.MeshStandardMaterial({ map: woodTexture(theme), roughness: 0.75 }),
+    }),
+    pared: () => ({
+      material: surfaceMaterial(woodMaps(theme), { normal: 1, roughness: 0.75 }),
       prepare: (g) => boxUV(g, 1),
       castShadow: true,
-    },
-    remate: {
+    }),
+    remate: () => ({
       material: new THREE.MeshStandardMaterial({ color: c.wallCap, roughness: 0.55 }),
       castShadow: true,
-    },
-    base: {
+    }),
+    base: () => ({
       material: new THREE.MeshStandardMaterial({ map: dirtTexture(theme), roughness: 1 }),
       prepare: (g) => boxUV(g, 1.2),
-    },
-    copa: { material: new THREE.MeshStandardMaterial({ color: c.cup, roughness: 1 }) },
-    decoracion: {
+    }),
+    copa: () => ({ material: new THREE.MeshStandardMaterial({ color: c.cup, roughness: 1 }) }),
+    decoracion: () => ({
       // Alfombrilla de salida: un poco adelantada para que no parpadee contra el césped
       material: new THREE.MeshStandardMaterial({ map: matTexture(theme), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }),
       prepare: boundsUV,
-    },
-    marcador: { material: new THREE.MeshStandardMaterial({ color: c.marker, roughness: 0.4 }), castShadow: true },
-    terreno: {
+    }),
+    marcador: () => ({ material: new THREE.MeshStandardMaterial({ color: c.marker, roughness: 0.4 }), castShadow: true }),
+    terreno: () => ({
       material: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
       prepare: (g) => paintTerrain(g, course.terrain, theme),
-    },
+    }),
     // Tubos (prompt 12): plástico transparente por las dos caras, para ver la bola dentro. No
     // escribe en el búfer de profundidad, así no tapa lo que hay detrás
-    tubo: {
+    tubo: () => ({
       material: new THREE.MeshStandardMaterial({
         color: c.tube,
         roughness: 0.15,
@@ -58,29 +74,33 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
-    },
-    aros: { material: new THREE.MeshStandardMaterial({ color: c.tubeRing, roughness: 0.5 }), castShadow: true },
-    // Soportes (prompt 13): roca pintada por estratos (colores por vértice) y madera de estructura
-    'soporte-roca': {
-      material: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
+    }),
+    aros: () => ({ material: new THREE.MeshStandardMaterial({ color: c.tubeRing, roughness: 0.5 }), castShadow: true }),
+    // Soportes (prompt 13): roca con estratos de color por vértice y la textura en triplanar
+    // (prompt 14), y madera de estructura
+    'soporte-roca': () => ({
+      material: createRockMaterial(),
       prepare: (g) => paintRock(g, theme),
       castShadow: true,
-    },
-    'soporte-madera': {
-      material: new THREE.MeshStandardMaterial({ map: woodTexture(theme), color: theme.supports.wood, roughness: 0.85 }),
+    }),
+    'soporte-madera': () => ({
+      material: surfaceMaterial(woodMaps(theme), { color: theme.supports.wood, normal: 1, roughness: 0.85 }),
       prepare: (g) => boxUV(g, 1),
       castShadow: true,
-    },
+    }),
     // Preparados para piezas futuras
-    agua: { material: sunDirection ? createPoolWaterMaterial(theme, sunDirection) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) },
-    'zona-fuera': { material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) },
+    agua: () => ({ material: sunDirection ? createPoolWaterMaterial(theme, sunDirection, createPoolShoreMap(course)) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) }),
+    'zona-fuera': () => ({ material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) }),
   };
+  const built = {};
+  const lookOf = (tag) => (built[tag] ??= factories[tag]?.());
 
-  // Suelos y paredes de materiales especiales (hielo, arena, goma…): textura del material
+  // Suelos y paredes de materiales especiales (hielo, arena, goma…): textura y relieve del material
   const special = new Map();
   const specialLook = (material) => {
     if (!special.has(material)) {
-      special.set(material, new THREE.MeshStandardMaterial({ map: surfaceTexture(material), roughness: material === 'hielo' ? 0.25 : 0.9 }));
+      const { roughness, normal } = SPECIAL_LOOKS[material] ?? SPECIAL_LOOKS.piedra;
+      special.set(material, surfaceMaterial(surfaceMaps(material), { roughness, normal }));
     }
     return special.get(material);
   };
@@ -97,16 +117,16 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
     if (tag === 'suelo') {
       // El suelo es una sola malla (para la física); para dibujarlo se separa por material
       for (const [floorMaterial, part] of splitByMaterial(geometry, course.materialAt)) {
-        const look = floorMaterial === 'cesped' ? looks.suelo : { material: specialLook(floorMaterial), prepare: (g) => worldUV(g, GRASS_TILE) };
+        const look = floorMaterial === 'cesped' ? lookOf('suelo') : { material: specialLook(floorMaterial), prepare: (g) => worldUV(g, GRASS_TILE) };
         addMesh(`suelo-${floorMaterial}`, part, look);
       }
       continue;
     }
     if (tag === 'pared' && material !== 'madera') {
-      addMesh(`pared-${material}`, geometry, { ...looks.pared, material: specialLook(material) });
+      addMesh(`pared-${material}`, geometry, { ...lookOf('pared'), material: specialLook(material), prepare: (g) => boxUV(g, GRASS_TILE) });
       continue;
     }
-    const look = looks[tag];
+    const look = lookOf(tag);
     if (!look) continue; // sensor-hoyo y cualquier tag sin aspecto: no se dibuja
     addMesh(tag, geometry, look);
   }
@@ -125,7 +145,7 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
 
   // El agua se mueve con el tiempo
   group.userData.update = (time) => {
-    if (looks.agua.material.uniforms) looks.agua.material.uniforms.uTime.value = time;
+    if (built.agua?.material.uniforms) built.agua.material.uniforms.uTime.value = time;
   };
   return group;
 }

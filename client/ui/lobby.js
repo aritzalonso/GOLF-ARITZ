@@ -3,13 +3,15 @@
 // - a la izquierda: los jugadores (bola de color, nombre, corona del anfitrión, ping o
 //   "desconectado (reconectando…)");
 // - a la derecha: los ajustes (los cambia el anfitrión; los demás los ven en directo);
-// - abajo: "Empezar" (anfitrión) o "Esperando al anfitrión…". El chat va abajo a la izquierda.
+// - abajo: la fila de tarjetas de recorrido (courseCards.js) y "Empezar" (anfitrión) o
+//   "Esperando al anfitrión…". El chat va abajo a la izquierda.
 // Todo texto de otros jugadores va con textContent.
 
 import './lobby.css';
 import { LOBBY_SETTINGS, formatTime } from '@shared/lobbySettings.js';
-import { COURSES, getCourse } from '@shared/courses/index.js';
+import { getCourse } from '@shared/courses/index.js';
 import { colorById } from '@shared/players.js';
+import { createCourseCards } from './courseCards.js';
 
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-4.9 4.2L12 5l-2.5 7.2L4.6 8z" fill="#ffd23f" stroke="#0f1d2b" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
@@ -39,6 +41,7 @@ export function createLobbyScreen({ onChange, onStart }) {
       <div class="lobby__error" hidden></div>
     </div>
     <div class="lobby__bottom">
+      <div class="lobby__courses"></div>
       <button class="menu__play lobby__start" type="button" hidden><span>Empezar</span></button>
       <div class="lobby__waiting outlined" hidden>Esperando al anfitrión…</div>
     </div>`;
@@ -51,6 +54,8 @@ export function createLobbyScreen({ onChange, onStart }) {
   const who = root.querySelector('.lobby__who');
   const errorBox = root.querySelector('.lobby__error');
   const startButton = root.querySelector('.lobby__start');
+  const cards = createCourseCards({ onSelect: (id) => change('course', id) });
+  root.querySelector('.lobby__courses').appendChild(cards.element);
   const waiting = root.querySelector('.lobby__waiting');
   startButton.addEventListener('click', () => onStart());
 
@@ -70,6 +75,7 @@ export function createLobbyScreen({ onChange, onStart }) {
   const rows = root.querySelector('.lobby__rows');
   const controls = {};
   for (const [name, spec] of Object.entries(LOBBY_SETTINGS)) {
+    if (spec.type === 'course') continue; // el recorrido se elige con las tarjetas
     const row = document.createElement('div');
     row.className = 'setting';
     const label = document.createElement('div');
@@ -105,21 +111,6 @@ export function createLobbyScreen({ onChange, onStart }) {
         toggle.textContent = v ? 'Sí' : 'No';
         toggle.classList.toggle('is-on', v);
         toggle.disabled = !editable;
-      };
-    } else {
-      const select = document.createElement('select');
-      select.className = 'setting__select';
-      for (const course of Object.values(COURSES)) {
-        const option = document.createElement('option');
-        option.value = course.id;
-        option.textContent = `${course.nombre} (${course.hoyos.length} hoyos)`;
-        select.appendChild(option);
-      }
-      select.addEventListener('change', () => change(name, select.value));
-      control.append(select);
-      controls[name] = (v, editable) => {
-        select.value = v;
-        select.disabled = !editable;
       };
     }
   }
@@ -164,6 +155,7 @@ export function createLobbyScreen({ onChange, onStart }) {
 
     // Ajustes
     for (const [name, render] of Object.entries(controls)) render(state.ajustes[name], amHost);
+    cards.update(state.ajustes.course, amHost);
     who.textContent = amHost ? '(los eliges tú)' : '(los elige el anfitrión)';
     startButton.hidden = !amHost;
     waiting.hidden = amHost;

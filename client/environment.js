@@ -15,7 +15,7 @@ export function createEnvironment({ scene, root = scene, renderer, sun, sunDirec
 
   const sky = createSky(theme, sunDirection);
   const clouds = createClouds(theme, course.terrain.center);
-  const water = createWater(theme, course.terrain, sunDirection);
+  const water = createWater(theme, course, sunDirection);
   const vegetation = createVegetation(theme, course.terrain, course.bounds);
   root.add(sky.object, clouds.object, water.object, vegetation.object);
 

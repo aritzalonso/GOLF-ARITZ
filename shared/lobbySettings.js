@@ -3,14 +3,14 @@
 //
 // soon: aún no tiene efecto en el juego (se muestra con la etiqueta "próximamente").
 
-import { COURSES } from './courses/index.js';
+import { COURSES, isCourseAvailable } from './courses/index.js';
 
 export const LOBBY_SETTINGS = {
   maxStrokes: { label: 'Golpes máximos por hoyo', type: 'number', default: 15, min: 5, max: 30, step: 1 },
   holeTime: { label: 'Tiempo por hoyo', type: 'number', default: 180, min: 60, max: 300, step: 15 },
   ballCollision: { label: 'Colisión entre bolas', type: 'boolean', default: true, soon: true },
   resetPenalty: { label: 'Penalización al reiniciar bola', type: 'boolean', default: false },
-  course: { label: 'Recorrido', type: 'course', default: Object.keys(COURSES)[0] },
+  course: { label: 'Recorrido', type: 'course', default: 'pradera' },
 };
 
 export function defaultLobbySettings() {
@@ -32,6 +32,7 @@ export function validateLobbySettings(changes) {
       if (typeof value !== 'boolean') return { ok: false, error: `${spec.label}: tiene que ser sí o no` };
     } else if (spec.type === 'course') {
       if (!COURSES[value]) return { ok: false, error: 'Ese recorrido no existe' };
+      if (!isCourseAvailable(COURSES[value])) return { ok: false, error: 'Ese recorrido aún no está disponible' };
     }
     settings[name] = value;
   }

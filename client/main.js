@@ -25,7 +25,7 @@ import { createWorld } from './world.js';
 import { createNetwork } from './network.js';
 import { createSnapshotBuffer } from './snapshotBuffer.js';
 import { QUALITY_PRESETS, loadQuality, saveQuality } from './quality.js';
-import { setMaxAnisotropy } from './textures.js';
+import { setMaxAnisotropy, setTextureSize, textureStats } from './textures.js';
 import { settings } from './settings.js';
 import { initActions, sendShot, resetBall } from './actions.js';
 import { setupWireframeToggle, setupColliderToggle } from './debug.js';
@@ -55,6 +55,7 @@ await document.fonts.load('700 112px Fredoka').catch(() => {});
 const quality = loadQuality();
 const renderer = createRenderer({ antialias: quality.antialias });
 setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+setTextureSize(quality.textureSize);
 const scene = new THREE.Scene();
 const camera = createCamera();
 const debugCamera = createDebugCamera(camera, renderer.domElement);
@@ -357,6 +358,7 @@ const panel = createDebugPanel({
 function changeQuality(name) {
   const preset = QUALITY_PRESETS[name];
   world?.applyQuality(preset);
+  setTextureSize(preset.textureSize); // redibuja las texturas ya generadas, en el mismo objeto
   saveQuality(name);
   if (preset.antialias !== quality.antialias) {
     showSideNotice(`Recarga la página para ${preset.antialias ? 'activar' : 'quitar'} el antialias`, { icon: 'info' });
@@ -378,6 +380,9 @@ function loadHoleForEveryone(holeId) {
 if (import.meta.env.DEV) {
   window.golf = {
     cargarHoyo: loadHoleForEveryone, // golf.cargarHoyo('lab') / golf.cargarHoyo('hole01')
+    calidad: changeQuality, // golf.calidad('baja' | 'media' | 'alta'): como el panel F1
+    texturas: textureStats, // cuántas superficies hay generadas y cuánto han tardado (ms)
+    renderInfo: () => ({ ...renderer.info.render, ...renderer.info.memory }), // draw calls, triángulos, texturas…
     place: (position) => network.send(C2S.DEBUG_PLACE, position),
     drop: (position) => network.send(C2S.DEBUG_DROP, position),
     shoot: (direction, speed) => sendShot(direction, speed),
@@ -561,5 +566,8 @@ renderer.setAnimationLoop((timestamp) => {
 
   renderer.render(scene, camera);
   // Draw calls del fotograma recién dibujado (incluye el dibujo del mapa de sombras)
-  fps.update(delta, renderer.info.render.calls);
+  fps.update(delta, renderer.info.render.calls, () => {
+    const { render, memory } = renderer.info;
+    return `${Math.round(render.triangles / 1000)}k triángulos · ${memory.textures} texturas · dibujar texturas: ${Math.round(textureStats.ms)} ms`;
+  });
 });

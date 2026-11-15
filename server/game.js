@@ -19,7 +19,7 @@
 // timeScale (solo pruebas) multiplica todos los tiempos (tiempo por hoyo, presentación…).
 
 import { performance } from 'node:perf_hooks';
-import { getCourse } from '../shared/courses/index.js';
+import { getCourse, isCourseAvailable } from '../shared/courses/index.js';
 import { getHole } from '../shared/holes/index.js';
 import { introDurationMs } from '../shared/holes/intro.js';
 
@@ -58,12 +58,17 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
 
   // --- Partida ---
 
+  // Devuelve false si el recorrido elegido no se puede jugar (no existe o no tiene hoyos): así un
+  // recorrido "próximamente" no deja la partida atascada
   function startCourse() {
-    course = getCourse(lobby.settings.course);
+    const chosen = getCourse(lobby.settings.course);
+    if (!chosen || !isCourseAvailable(chosen)) return false;
+    course = chosen;
     scores = new Map(lobby.list().map((p) => [p.id, new Array(course.hoyos.length).fill(null)]));
     ranking = null;
     index = 0;
     loadHole();
+    return true;
   }
 
   function loadHole() {
