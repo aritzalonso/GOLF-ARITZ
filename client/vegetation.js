@@ -15,6 +15,7 @@ import {
   flowerGeometry,
   grassTuftGeometry,
 } from './vegetationModels.js';
+import { towerGeometry, bannerGeometry, barrelGeometry, crateGeometry } from './castleModels.js';
 
 // Reglas de colocación de cada tipo:
 //   margin: distancia mínima al recorrido (m); scale: [mín, máx]; sink: cuánto se entierra
@@ -27,6 +28,11 @@ const TYPES = {
   rock: { model: rockGeometry, margin: 1.4, scale: [0.4, 1.4], sink: 0.3, maxSlope: 2, shore: -0.6, shadow: true },
   flower: { model: flowerGeometry, margin: 0.7, scale: [0.8, 1.3], sink: 0, maxSlope: 0.5, shore: 0.45, shadow: false },
   grassTuft: { model: grassTuftGeometry, margin: 0.5, scale: [0.7, 1.4], sink: 0, maxSlope: 0.7, shore: 0.35, shadow: false, doubleSided: true },
+  // Castillo (prompt 15): las torres, lejos del recorrido (son grandes y taparían la cámara)
+  tower: { model: towerGeometry, margin: 7, scale: [0.8, 1.25], sink: 0.02, maxSlope: 0.3, shore: 0.8, shadow: true },
+  banner: { model: bannerGeometry, margin: 1.4, scale: [0.9, 1.15], sink: 0, maxSlope: 0.5, shore: 0.5, shadow: true, doubleSided: true },
+  barrel: { model: barrelGeometry, margin: 1, scale: [0.85, 1.15], sink: 0, maxSlope: 0.4, shore: 0.4, shadow: true },
+  crate: { model: crateGeometry, margin: 1, scale: [0.8, 1.3], sink: 0, maxSlope: 0.4, shore: 0.4, shadow: true },
 };
 
 const REFERENCE_ISLAND_AREA = 720; // m²: la isla del hoyo de pruebas (shared/holes/prueba.js)

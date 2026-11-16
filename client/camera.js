@@ -5,7 +5,7 @@ import { settings } from './settings.js';
 const DEG = Math.PI / 180;
 
 // Partes del recorrido que la cámara no debe atravesar (también las colinas de la isla)
-const COLLISION_TAGS = ['suelo', 'pared', 'copa', 'base', 'terreno', 'soporte-roca', 'soporte-madera'];
+const COLLISION_TAGS = ['suelo', 'pared', 'copa', 'base', 'terreno', 'soporte-roca', 'soporte-madera', 'soporte-muralla'];
 // Material solo para el rayo de la cámara: con DoubleSide el rayo choca con las caras por los
 // dos lados (por ejemplo, con el suelo de un nivel alto visto desde abajo)
 const COLLISION_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -27,7 +27,9 @@ export function createCamera() {
 //   distance: distancia a la bola
 export function createFollowCamera(camera, course) {
   const colliders = course.parts
-    .filter((part) => COLLISION_TAGS.includes(part.tag))
+    // El arco y el túnel (paredes de estilo 'techo') no: si no, la cámara se quedaría encerrada
+    // debajo; roofFade.js los vuelve transparentes cuando tapan la bola
+    .filter((part) => COLLISION_TAGS.includes(part.tag) && part.style !== 'techo')
     .map((part) => new THREE.Mesh(part.geometry, COLLISION_MATERIAL));
   const raycaster = new THREE.Raycaster();
   const lookAt = new THREE.Vector3(); // punto al que mira (sigue a la bola con suavizado)
@@ -109,6 +111,10 @@ export function createFollowCamera(camera, course) {
     // La próxima vez salta directamente a la bola, sin viaje suavizado (al reaparecer)
     snap() {
       hasTarget = false;
+    },
+    // Punto al que mira (la bola que sigue, un poco por encima), o null si aún no sigue nada
+    get target() {
+      return hasTarget ? lookAt : null;
     },
     get frozen() {
       return view.frozen;

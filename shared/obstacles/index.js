@@ -13,6 +13,9 @@ import cinta from './types/cinta.js';
 import ventilador from './types/ventilador.js';
 import teletransporte from './types/teletransporte.js';
 import canon from './types/canon.js';
+import puenteLevadizo from './types/puenteLevadizo.js';
+import trampilla from './types/trampilla.js';
+import ariete from './types/ariete.js';
 
 export const OBSTACLE_TYPES = {
   // Parte 1: se mueven y empujan con su cuerpo
@@ -29,4 +32,8 @@ export const OBSTACLE_TYPES = {
   ventilador,
   teletransporte,
   canon,
+  // Prompt 15, del castillo: se mueven con pose(t) (bisagras y balanceo)
+  'puente-levadizo': puenteLevadizo,
+  trampilla,
+  ariete,
 };

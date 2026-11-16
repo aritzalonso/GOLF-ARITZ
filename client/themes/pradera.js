@@ -5,6 +5,9 @@
 export default {
   name: 'pradera',
 
+  // Tarjeta del recorrido en la sala (prompt 15): color e icono (nombre de client/ui/icons.js)
+  card: { color: '#5ee27a', icon: 'leaf' },
+
   course: {
     grassLight: 0x7fd65a, // franjas del césped
     grassDark: 0x62bf44,
@@ -24,7 +27,18 @@ export default {
     mat: 0x2f6b3a, // alfombrilla de salida
     matBorder: 0xe9f5db,
     marker: 0xff6b35, // marcadores de salida
+    // Prompt 15: suelos de tablones, cuerdas y cadenas de los puentes
+    planks: 0xc98a4b,
+    planksGrain: 0x9c6230,
+    rope: 0xd9c29a,
+    chain: 0x5d6670,
   },
+
+  // Piedra (prompt 15): losas, adoquines y sillería (paredes de piedra, murallas, arcos)
+  stone: { light: 0x9c9a94, dark: 0x6f6d68, mortar: 0x434240, moss: 0x6f8f4a },
+
+  // Alfombra (prompt 15): tela y dibujo
+  carpet: { base: 0xb3262e, pattern: 0xe6b84a },
 
   // Obstáculos: un color por tag visual (ver shared/obstacles/types/)
   obstacles: {
@@ -50,6 +64,12 @@ export default {
     portalMarco: 0x8e5bd6,
     piedra: 0x8f8a82, // búnker del cañón
     tubo: 0x3a3f47,
+    // Prompt 15 (aspectos del castillo y obstáculos nuevos)
+    hierro: 0x4a4f57,
+    cadena: 0x5d646c,
+    sillar: 0xb0ab9f,
+    maderaOscura: 0x7a5232,
+    hoja: 0xc9d1d9,
   },
 
   sky: {
@@ -101,7 +121,16 @@ export default {
     borderRock: { count: 70 },
     flower: { count: 260, colors: [0xff5d73, 0xffd23f, 0xffffff, 0xb388ff, 0xff9f1c] },
     grassTuft: { count: 420, colors: [0x86d457, 0x93dc5f, 0x7cc84c] },
+    // Prompt 15: decoración del castillo (aquí no hay)
+    tower: { count: 0 },
+    banner: { count: 0 },
+    barrel: { count: 0 },
+    crate: { count: 0 },
   },
 
-  clouds: { color: 0xffffff },
+  // amount: fracción de las nubes de la calidad que se dibujan (0 = ninguna)
+  clouds: { color: 0xffffff, amount: 1 },
+
+  // Recinto de muros altos alrededor del hoyo (prompt 15, solo las mazmorras): null = sin recinto
+  enclosure: null,
 };

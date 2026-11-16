@@ -310,6 +310,7 @@ export function wakeBall(ctx, ball) {
 
 // Tras cada paso, con la bola en reposo: lo único que la puede despertar
 const WAKE_MARGIN = 0.005; // un obstáculo a menos de esto la despierta
+const TILT_WAKE_COS = Math.cos((6 * Math.PI) / 180); // anclada sobre un suelo que se inclina más de 6°: se suelta
 function afterRest(ctx, ball) {
   const { RAPIER, world, params, obstacles } = ctx;
   const t = ctx.time + params.PHYSICS_STEP;
@@ -317,6 +318,12 @@ function afterRest(ctx, ball) {
     // Va con su plataforma: lo que pisa y lo que toca cambian
     detectGround(ctx, ball, t);
     ball.contacts = touchingTags(ctx, ball);
+    // Prompt 15: si lo que pisa se inclina (un puente levadizo que sube, una trampilla que se abre),
+    // la bola se suelta y rueda. Si no, se quedaría pegada al tablero mientras gira
+    if (ball.onGround && ball.groundNormal.y < TILT_WAKE_COS) {
+      wakeBall(ctx, ball);
+      return;
+    }
   }
   if (isOnCupLip(ctx, ball)) {
     holeOut(ctx, ball); // red de seguridad (ver isOnCupLip)

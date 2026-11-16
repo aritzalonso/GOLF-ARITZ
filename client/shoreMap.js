@@ -16,7 +16,7 @@ export const POOL_RANGE = 1.5; // m: distancia a la orilla que guarda el mapa de
 export const OCEAN_RANGE = 3; // m: profundidad que guarda el mapa del océano
 
 // Qué partes del recorrido cuentan como "tierra" junto al agua de una piscina
-const LAND_TAGS = ['suelo', 'pared', 'base', 'remate', 'soporte-roca', 'soporte-madera', 'copa', 'marcador'];
+const LAND_TAGS = ['suelo', 'pared', 'base', 'remate', 'soporte-roca', 'soporte-madera', 'soporte-muralla', 'albardilla', 'zocalo', 'copa', 'marcador'];
 const SURFACE_MARGIN = 0.01; // m: lo que sobresale menos que esto del agua no cuenta
 const POOL_PAD = 0.6; // m de margen alrededor del agua (para ver las paredes que la rodean)
 const POOL_PIXELS_PER_METER = 16;

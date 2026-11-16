@@ -1,5 +1,7 @@
 // Madera (1 × 1 m): tablones de 25 cm con vetas que serpentean, nudos con anillos, una junta de
-// testa por tablón y clavos con cabeza brillante. La usan las paredes y los soportes de madera.
+// testa por tablón y clavos con cabeza brillante. La usan las paredes y los soportes de madera
+// (woodMaps, colores de la baranda del tema) y los suelos de tablones (prompt 15: floorPlankMaps,
+// con los colores theme.course.planks).
 
 import { surfaceMaps, css, mix, gray } from './textureKit.js';
 
@@ -7,14 +9,16 @@ const PLANKS = 4;
 const PLANK_HEIGHT = 256 / PLANKS;
 const TAU = Math.PI * 2;
 
-export const woodMaps = (theme) =>
+export const woodMaps = (theme) => plankMaps(`wood:${theme.name}`, theme.course.wall, theme.course.wallGrain);
+export const floorPlankMaps = (theme) => plankMaps(`planks:${theme.name}`, theme.course.planks, theme.course.planksGrain);
+
+// key: nombre en la caché; wall / grain: color de la madera y de sus vetas
+const plankMaps = (key, wall, grain) =>
   surfaceMaps(
-    `wood:${theme.name}`,
+    key,
     23,
     (s) => {
       const { c, h, random, wrap } = s;
-      const wall = theme.course.wall;
-      const grain = theme.course.wallGrain;
 
       for (let row = 0; row < PLANKS; row++) {
         const y0 = row * PLANK_HEIGHT;

@@ -45,6 +45,10 @@ import { createLobbyScreen } from './ui/lobby.js';
 import { createChat } from './ui/chat.js';
 import { showSideNotice } from './ui/notices.js';
 import { GAME_NAME } from './gameInfo.js';
+import { THEMES } from './themes/index.js';
+
+// Tema con el que se ve el hoyo en este navegador (solo desarrollo: golf.tema). null = el del hoyo
+let themeOverride = null;
 
 document.title = GAME_NAME;
 // La fuente tiene que estar cargada antes de pintar el número del banderín con ella
@@ -261,13 +265,14 @@ function enterLobbyScreen() {
 
 // Crea el mundo del hoyo (o reutiliza el que hay si es el mismo)
 function ensureWorld(holeData) {
-  if (world && world.holeData.id === holeData.id) return;
+  if (world && world.holeData.id === holeData.id && world.themeName === themeOverride) return;
   world?.dispose();
   world = createWorld({
     scene,
     renderer,
     camera,
     holeData,
+    themeName: themeOverride,
     quality: QUALITY_PRESETS[settings.QUALITY],
     getBallColor: colorOf,
     putterOptions: {
@@ -365,6 +370,22 @@ function changeQuality(name) {
   }
 }
 
+// Desarrollo (prompt 15): ver el hoyo actual con otro tema, solo en este navegador. Rehace el mundo
+// (las bolas vuelven a aparecer con la siguiente instantánea). Sin nombre, vuelve al del hoyo
+function previewTheme(name = null) {
+  if (name !== null && !THEMES[name]) {
+    console.warn(`No existe el tema "${name}". Temas: ${Object.keys(THEMES).join(', ')}`);
+    return;
+  }
+  themeOverride = name;
+  if (!world) return;
+  const holeData = world.holeData;
+  world.dispose();
+  world = null;
+  ensureWorld(holeData);
+  world.followCamera.snap();
+}
+
 // Desarrollo: pide al servidor que TODOS pasen a jugar otro hoyo (por ejemplo el laboratorio).
 // El servidor manda una bienvenida nueva y handleWelcome reconstruye el mundo
 function loadHoleForEveryone(holeId) {
@@ -381,6 +402,7 @@ if (import.meta.env.DEV) {
   window.golf = {
     cargarHoyo: loadHoleForEveryone, // golf.cargarHoyo('lab') / golf.cargarHoyo('hole01')
     calidad: changeQuality, // golf.calidad('baja' | 'media' | 'alta'): como el panel F1
+    tema: previewTheme, // golf.tema('castillo' | 'mazmorras' | 'pradera'); golf.tema() vuelve al del hoyo
     texturas: textureStats, // cuántas superficies hay generadas y cuánto han tardado (ms)
     renderInfo: () => ({ ...renderer.info.render, ...renderer.info.memory }), // draw calls, triángulos, texturas…
     place: (position) => network.send(C2S.DEBUG_PLACE, position),

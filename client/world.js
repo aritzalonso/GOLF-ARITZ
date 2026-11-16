@@ -21,10 +21,12 @@ import { createFollowCamera } from './camera.js';
 import { createPutter } from './putter.js';
 import { createColliderView } from './debug.js';
 import { getTheme } from './themes/index.js';
+import { createRoofFade } from './roofFade.js';
 
 // putterOptions: { input, getBall, getMaxShotSpeed, canAim } (ver putter.js)
-export function createWorld({ scene, renderer, camera, holeData, quality, getBallColor, putterOptions }) {
-  const theme = getTheme(holeData.tema);
+// themeName: para ver el hoyo con otro tema (solo desarrollo: golf.tema); si no, el del hoyo
+export function createWorld({ scene, renderer, camera, holeData, quality, getBallColor, putterOptions, themeName = null }) {
+  const theme = getTheme(themeName ?? holeData.tema);
   const root = new THREE.Group();
   scene.add(root);
   renderer.toneMappingExposure = theme.light.exposure;
@@ -37,6 +39,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
   const course = buildCourse(holeData);
   const courseView = createCourseView(course, theme, { sunDirection });
   root.add(courseView);
+  const roofFade = createRoofFade(courseView.userData.roofs); // arco y túnel (prompt 15)
   root.add(createHoleMarks(holeData.marcas)); // marcas de medida (laboratorio)
   const obstaclesView = createObstaclesView(course.obstacles, theme);
   root.add(obstaclesView.object);
@@ -64,6 +67,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
 
   return {
     holeData,
+    themeName,
     holeNumber,
     course,
     theme,
@@ -79,6 +83,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
       environment.update(dt, camera);
       flag?.update(elapsed);
       courseView.userData.update(elapsed);
+      roofFade.update(dt, camera, followCamera.target);
       if (holeTime !== null) {
         obstaclesView.update(holeTime);
         effects.update(holeTime);

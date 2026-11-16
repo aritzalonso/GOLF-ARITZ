@@ -10,7 +10,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { arrowsTexture, beltTexture } from './textures.js';
 
-const ROUGHNESS = { metal: 0.35, acento: 0.45, peligro: 0.5, rojo: 0.5, ventana: 0.2, trampolin: 0.6, tubo: 0.4 };
+const ROUGHNESS = { metal: 0.35, acento: 0.45, peligro: 0.5, rojo: 0.5, ventana: 0.2, trampolin: 0.6, tubo: 0.4, hierro: 0.45, cadena: 0.4, hoja: 0.25, sillar: 0.95 };
+const METALLIC = ['metal', 'tubo', 'hierro', 'cadena', 'hoja'];
 
 // Materiales especiales: se crean de nuevo para cada obstáculo
 const SPECIAL = {
@@ -28,7 +29,7 @@ export function createObstaclesView(obstacles, theme) {
     if (SPECIAL[tag]) return SPECIAL[tag]();
     if (!shared.has(tag)) {
       const color = colors[tag] ?? 0xff00ff; // magenta: falta el color en el tema
-      shared.set(tag, new THREE.MeshStandardMaterial({ color, roughness: ROUGHNESS[tag] ?? 0.8, metalness: tag === 'metal' || tag === 'tubo' ? 0.5 : 0 }));
+      shared.set(tag, new THREE.MeshStandardMaterial({ color, roughness: ROUGHNESS[tag] ?? 0.8, metalness: METALLIC.includes(tag) ? (tag === 'hoja' ? 0.75 : 0.5) : 0 }));
     }
     return shared.get(tag);
   };

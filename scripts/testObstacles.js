@@ -15,6 +15,7 @@ import { OBSTACLE_TYPES } from '../shared/obstacles/index.js';
 import { BALL_RADIUS } from '../shared/constants.js';
 import lab from '../shared/holes/lab.js';
 import hole02 from '../shared/holes/hole02.js';
+import labCastillo from '../shared/holes/labCastillo.js';
 
 await RAPIER.init();
 const labCourse = buildCourse(lab);
@@ -35,7 +36,7 @@ function runUntil(world, t, onStep = () => {}) {
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
-test('1. pose(t) es determinista (misma llamada → mismo resultado, en los 5 tipos)', () => {
+test(`1. pose(t) es determinista (misma llamada → mismo resultado, en los ${Object.keys(OBSTACLE_TYPES).length} tipos)`, () => {
   const problems = [];
   for (const tipo of Object.keys(OBSTACLE_TYPES)) {
     const make = () => buildObstacles({ obstaculos: [{ tipo, x: 1.5, z: -2, rot: 90, desfase: 0.7 }] }, (w) => problems.push(w))[0];
@@ -400,6 +401,169 @@ test('15. Agua: rápida y rasante → rebota y cruza; lenta → fuera "agua"', (
   if (!out) problems.push('la lenta no ha salido de límites');
   else if (out.reason !== 'agua') problems.push(`la lenta ha salido por "${out.reason}" en vez de "agua"`);
   return { problems, info: `rápida: ${skims} rebotes y cruza hasta z = ${fast.z?.toFixed(2)}; lenta: fuera por "${out?.reason}"` };
+});
+
+// --- Prompt 15: obstáculos del castillo (laboratorio del castillo, shared/holes/labCastillo.js) ---
+const castleCourse = buildCourse(labCastillo);
+
+// Física + reglas en el laboratorio del castillo, con la bola 'p' colocada en "start"
+function castleRules(start) {
+  const world = createPhysics(RAPIER, castleCourse);
+  const rules = createHoleRules(world, castleCourse, labCastillo);
+  rules.addPlayer('p');
+  world.placeBall('p', start);
+  const events = [];
+  const dt = world.params.PHYSICS_STEP;
+  const stepTo = (t, onStep = () => {}) => {
+    while (world.time < t - 1e-9) {
+      rules.step(dt);
+      events.push(...rules.drainEvents());
+      onStep(world.getBallState('p'));
+    }
+  };
+  return { world, rules, events, stepTo };
+}
+const wentOut = (events) => events.find((e) => e.type === 'fuera');
+
+// Puente levadizo en (36, nivel 1, −4): bajado 0–3 s, sube hasta 4,2 s, subido hasta 6,2 s
+const BRIDGE = { x: 36, y: 0.5, z: -4 };
+test('16. Puente levadizo: bajado se cruza; una bola parada encima se suelta al subir; subido, al foso', () => {
+  const problems = [];
+  // a) Bajado: de la casilla sur a la norte sin salirse
+  const a = castleRules({ x: BRIDGE.x, y: BRIDGE.y + BALL_RADIUS, z: 0 });
+  a.stepTo(0.2);
+  a.rules.hit('p', NORTH, 5);
+  let furthest = 0;
+  a.stepTo(2.8, (ball) => ball && (furthest = Math.min(furthest, ball.position.z)));
+  if (wentOut(a.events)) problems.push(`bajado: la bola ha salido por "${wentOut(a.events).reason}"`);
+  if (furthest > -5.5) problems.push(`bajado: no ha cruzado (z mínima ${furthest.toFixed(2)})`);
+  a.world.dispose();
+  // b) Parada en el centro del tablero: al subir, NO se queda pegada a él
+  const b = castleRules({ x: BRIDGE.x, y: BRIDGE.y + BALL_RADIUS, z: BRIDGE.z });
+  b.stepTo(2.9);
+  const before = b.world.getBallState('p');
+  if (!before?.stopped) problems.push('la bola no está parada sobre el tablero bajado');
+  b.stepTo(4.3);
+  const after = b.world.getBallState('p');
+  // Pegada al tablero estaría a ~1,4 m de altura (subido 80°)
+  if (after && after.position.y > 0.9) problems.push(`se ha quedado pegada al tablero (y = ${after.position.y.toFixed(2)})`);
+  const bInfo = after ? `suelta, en ${fmt(after.position)}` : `fuera por "${wentOut(b.events)?.reason}"`;
+  b.world.dispose();
+  // c) Subido: desde el norte, la bola cae al foso ("¡Al agua!")
+  const c = castleRules({ x: BRIDGE.x, y: BRIDGE.y + BALL_RADIUS, z: -6.5 });
+  c.stepTo(4.3);
+  c.rules.hit('p', { x: 0, z: 1 }, 4);
+  c.stepTo(6.1);
+  const out = wentOut(c.events);
+  if (!out) problems.push('subido: la bola no ha caído al foso');
+  else if (out.reason !== 'agua') problems.push(`subido: ha salido por "${out.reason}" en vez de "agua"`);
+  c.world.dispose();
+  return { problems, info: `bajado: cruza hasta z = ${furthest.toFixed(2)}; al subir: ${bInfo}; subido: fuera por "${out?.reason}"` };
+});
+
+// Trampilla en (40, nivel 1, −4): cerrada 0–2,1 s, se abre hasta 2,45 s, abierta hasta 3,65 s
+test('17. Trampilla: cerrada se cruza; abierta, la bola que está encima cae', () => {
+  const problems = [];
+  const a = castleRules({ x: 40, y: 0.5 + BALL_RADIUS, z: 0 });
+  a.stepTo(0.1);
+  a.rules.hit('p', NORTH, 5);
+  let furthest = 0;
+  a.stepTo(2, (ball) => ball && (furthest = Math.min(furthest, ball.position.z)));
+  if (wentOut(a.events)) problems.push(`cerrada: la bola ha salido por "${wentOut(a.events).reason}"`);
+  if (furthest > -5.5) problems.push(`cerrada: no ha cruzado (z mínima ${furthest.toFixed(2)})`);
+  a.world.dispose();
+  const b = castleRules({ x: 40 + 0.5, y: 0.5 + BALL_RADIUS, z: -4 });
+  b.stepTo(1.5);
+  if (!b.world.getBallState('p')?.stopped) problems.push('la bola no está parada sobre la trampilla cerrada');
+  b.stepTo(4);
+  const out = wentOut(b.events);
+  if (!out) problems.push('abierta: la bola no ha caído');
+  b.world.dispose();
+  return { problems, info: `cerrada: cruza hasta z = ${furthest.toFixed(2)}; abierta: fuera por "${out?.reason}"` };
+});
+
+test('18. Ariete: empuja la bola y nunca la mete en el suelo', () => {
+  // Ariete en (46, −4), oscila a lo largo del camino. La bola, 60 cm al sur de su centro
+  const w = castleRules({ x: 46, y: BALL_RADIUS, z: -4 + 0.6 });
+  const start = { ...w.world.getBallState('p').position };
+  let lowest = Infinity;
+  let moved = 0;
+  w.stepTo(4, (ball) => {
+    if (!ball) return;
+    lowest = Math.min(lowest, ball.position.y);
+    moved = Math.max(moved, distance(ball.position, start));
+  });
+  w.world.dispose();
+  const problems = [];
+  if (moved < 0.3) problems.push(`solo la ha movido ${moved.toFixed(2)} m`);
+  if (lowest < BALL_RADIUS - 0.02) problems.push(`el centro de la bola ha bajado a y = ${lowest.toFixed(3)}`);
+  return { problems, info: `la ha movido ${moved.toFixed(2)} m; altura mínima del centro ${lowest.toFixed(3)} m` };
+});
+
+// Los aspectos que solo cambian el dibujo tienen EXACTAMENTE los mismos colisionadores
+const collidersOf = (data) => {
+  const [obstacle] = buildObstacles({ obstaculos: [{ x: 0, z: 0, ...data }] }, () => {});
+  return JSON.stringify(Object.fromEntries(obstacle.bodies.map((b) => [b.name, b.colliders])));
+};
+test('19. Rastrillo, noria y catapulta chocan igual que la puerta, el molino y el cañón', () => {
+  const problems = [];
+  const pairs = [
+    [{ tipo: 'puerta' }, { tipo: 'puerta', aspecto: 'rastrillo' }],
+    [{ tipo: 'molino' }, { tipo: 'molino', aspecto: 'noria' }],
+    [{ tipo: 'canon' }, { tipo: 'canon', aspecto: 'catapulta' }],
+  ];
+  for (const [normal, skin] of pairs) {
+    // Los tags de color de los colisionadores no cuentan (no existen: el tag es 'pared' o 'suelo')
+    if (collidersOf(normal) !== collidersOf(skin)) problems.push(`${skin.tipo} con aspecto "${skin.aspecto}" choca distinto`);
+  }
+  return { problems, info: 'mismos colisionadores en los 3' };
+});
+
+test('20. Catapulta: dos disparos dan exactamente la misma trayectoria y aterriza al otro lado', () => {
+  // Catapulta en (58, −2), inclinación 60°: la bola entra desde el sur a dos velocidades distintas
+  const trajectory = (speed) => {
+    const w = castleRules({ x: 58, y: BALL_RADIUS, z: 0 });
+    w.stepTo(0.2);
+    w.rules.hit('p', NORTH, speed);
+    const points = [];
+    let hidden = false;
+    let fired = false;
+    w.stepTo(6, (ball) => {
+      if (!ball) return;
+      if (ball.hidden) hidden = true;
+      if (hidden && !ball.hidden) fired = true;
+      if (fired && points.length < 200) points.push(`${ball.position.x},${ball.position.y},${ball.position.z}`);
+    });
+    const final = w.world.getBallState('p')?.position ?? null;
+    const out = wentOut(w.events);
+    w.world.dispose();
+    return { points, hidden, final, out };
+  };
+  const a = trajectory(2);
+  const b = trajectory(2.6);
+  const problems = [];
+  if (!a.hidden || !b.hidden) problems.push('la bola no ha quedado dentro de la catapulta');
+  if (a.points.length < 200) problems.push('la catapulta no ha disparado');
+  if (a.points.join('|') !== b.points.join('|')) problems.push('las dos trayectorias son distintas');
+  if (a.out) problems.push(`tras el disparo ha salido por "${a.out.reason}"`);
+  else if (!a.final || a.final.z > -7 || a.final.z < -15) problems.push(`no ha aterrizado al otro lado (final ${a.final ? fmt(a.final) : '—'})`);
+  return { problems, info: `${a.points.length} pasos idénticos; acaba en ${a.final ? fmt(a.final) : '—'}` };
+});
+
+test('21. Péndulo con hacha y con cuchilla: la hoja golpea la bola en el centro del camino', () => {
+  // Péndulos en (52, −8) (hacha) y (52, −12) (cuchilla, desfase 0,6 s). Bola parada en el centro
+  const problems = [];
+  const info = [];
+  for (const [name, z] of [['hacha', -8], ['cuchilla', -12]]) {
+    const w = castleRules({ x: 52, y: BALL_RADIUS, z });
+    const start = { ...w.world.getBallState('p').position };
+    let moved = 0;
+    w.stepTo(3, (ball) => ball && (moved = Math.max(moved, distance(ball.position, start))));
+    w.world.dispose();
+    if (moved < 0.3) problems.push(`${name}: solo ha movido la bola ${moved.toFixed(2)} m`);
+    info.push(`${name}: ${moved.toFixed(2)} m`);
+  }
+  return { problems, info: info.join('; ') };
 });
 
 let failures = 0;

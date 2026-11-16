@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { TILE_SIZE, WALL_THICKNESS } from '../../constants.js';
-import { createBody, addCylinder, addStripedBox, addDecoration, ease } from '../parts.js';
+import { createBody, addCylinder, addStripedBox, addDecoration, addCollider, ease } from '../parts.js';
 
 const HEIGHT = 0.45;
 const THICKNESS = 0.22;
@@ -34,9 +34,12 @@ export default {
     tiempoAbierta: { default: 2, min: 0.3, max: 20 }, // segundos
     tiempoCerrada: { default: 2, min: 0.3, max: 20 },
     velocidad: { default: 0.8, min: 0.1, max: 5 }, // m/s al subir y al bajar
+    // Prompt 15: 'rastrillo' es una reja de hierro del castillo. Misma física (la misma caja)
+    aspecto: { default: 'puerta', options: ['puerta', 'rastrillo'] },
   },
 
-  build() {
+  build(p) {
+    if (p.aspecto === 'rastrillo') return buildPortcullis();
     // Postes a los lados, sobre las paredes, con una luz arriba (solo decoración)
     const marco = createBody(false);
     for (const sign of [-1, 1]) {
@@ -60,3 +63,39 @@ export default {
     return { bloque: { position: [0, doorTop(p, t), 0], rotation: [0, 0, 0, 1] } };
   },
 };
+
+// Rastrillo (prompt 15): reja de barrotes de hierro con puntas, que sube por una ranura del suelo,
+// y un portalón de piedra encima con el torno. Choca EXACTAMENTE como la puerta normal: la misma
+// caja (los barrotes están más juntos que la bola, así que es como una pared).
+// Sube desde abajo, como la puerta: si bajara desde arriba podría aplastar la bola.
+const BAR_STEP = 0.1; // de barrote a barrote (la bola mide 0,2)
+const BAR = 0.035;
+const GATE_TOP = 1.05;
+
+function buildPortcullis() {
+  const marco = createBody(false);
+  for (const sign of [-1, 1]) {
+    addDecoration(marco, { geometry: new THREE.BoxGeometry(0.15, GATE_TOP, 0.34), at: [sign * POST_X, GATE_TOP / 2, 0], tag: 'sillar' });
+  }
+  addDecoration(marco, { geometry: new THREE.BoxGeometry(TILE_SIZE + 0.45, 0.22, 0.4), at: [0, GATE_TOP + 0.11, 0], tag: 'sillar' });
+  // Torno con la cadena que sube la reja
+  addDecoration(marco, { geometry: new THREE.CylinderGeometry(0.06, 0.06, TILE_SIZE * 0.7, 10), at: [0, GATE_TOP + 0.3, 0], rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2], tag: 'maderaOscura' });
+  for (const sign of [-1, 1]) {
+    addDecoration(marco, { geometry: new THREE.CylinderGeometry(0.012, 0.012, GATE_TOP - HEIGHT + 0.3, 6), at: [sign * 0.6, (GATE_TOP + 0.3 + HEIGHT) / 2, 0.06], tag: 'cadena' });
+  }
+  // La ranura del suelo por la que sale (un poco por encima del suelo, para que no parpadee)
+  addDecoration(marco, { geometry: new THREE.PlaneGeometry(TILE_SIZE, THICKNESS + 0.04).rotateX(-Math.PI / 2), at: [0, 0.003, 0], tag: 'peligroOscuro' });
+
+  const bloque = createBody(true);
+  addCollider(bloque, { size: [TILE_SIZE, HEIGHT, THICKNESS], at: [0, -HEIGHT / 2, 0], round: 0.02 });
+  const bars = Math.round(TILE_SIZE / BAR_STEP);
+  for (let i = 0; i < bars; i++) {
+    const x = -TILE_SIZE / 2 + BAR_STEP * (i + 0.5);
+    addDecoration(bloque, { geometry: new THREE.BoxGeometry(BAR, HEIGHT - 0.05, BAR), at: [x, -HEIGHT / 2 - 0.025, 0], tag: 'hierro' });
+    addDecoration(bloque, { geometry: new THREE.ConeGeometry(BAR * 0.75, 0.05, 4), at: [x, -0.025, 0], tag: 'hierro' });
+  }
+  for (const y of [-0.12, -0.33]) {
+    addDecoration(bloque, { geometry: new THREE.BoxGeometry(TILE_SIZE - 0.04, 0.035, THICKNESS * 0.9), at: [0, y, 0], tag: 'hierro' });
+  }
+  return { cuerpos: { marco, bloque } };
+}

@@ -43,6 +43,7 @@ import { buildSupports } from './supports.js';
 import { cleanForMerge, splitTJunctions } from './geometry.js';
 import { VALID_ROTATIONS, SIDE_NAMES, SIDE_DIRS, cellKey, cellCenter, describePiece, localToWorldSide } from './grid.js';
 import { buildObstacles } from '../obstacles/buildObstacles.js';
+import { WALL_STYLES, DEFAULT_WALL_STYLE, wallMaterialFor } from './wallStyles.js';
 
 const MIN_TERRAIN_GAP_BELOW_CUP = 0.05; // más que el rayo de suelo de la bola sobre su radio
 
@@ -60,8 +61,20 @@ export const TAGS = [
   'tubo', // tubos cerrados (con física; se dibujan semitransparentes)
   'soporte-roca', // soportes bajo el recorrido (con física: tocarlos es estar fuera)
   'soporte-madera',
+  'soporte-muralla', // prompt 15: muralla de sillería (con física, como los otros soportes)
   'aros', // aros de los tubos (solo se ven)
+  // Prompt 15, solo se ven:
+  'albardilla', // parte de arriba de las paredes de piedra y almenas
+  'saetera', // rendijas de la muralla
+  'tablas', // tablones del puente vistos por el canto y por debajo
+  'cuerda', // cuerdas y cadenas del puente
+  'cadena',
+  'zocalo', // faldón de piedra bajo las paredes de piedra y almenas
 ];
+
+// Aspectos del suelo (cómo se ve; la física es la del material). Sin `aspecto`, el del material
+export const FLOOR_LOOKS = ['cesped', 'losas', 'adoquines', 'tablones', 'alfombra'];
+const DEFAULT_LOOKS = { cesped: 'cesped', piedra: 'losas', madera: 'tablones', alfombra: 'alfombra' };
 
 export function buildCourse(holeData) {
   const warnings = [];
@@ -70,19 +83,22 @@ export function buildCourse(holeData) {
     console.warn(`Aviso (${holeData.id}): ${message}`);
   };
 
-  const { grid, pieces } = indexPieces(holeData.piezas, warn);
+  const { grid, pieces } = indexPieces(holeData, warn);
   if (pieces.length === 0) throw new Error(`El hoyo "${holeData.id}" no tiene ninguna pieza válida`);
 
   const minLevel = Math.min(...pieces.map((p) => p.level));
   const bottomY = minLevel * RAMP_RISE - BASE_DEPTH;
   const killY = minLevel * RAMP_RISE - KILL_MARGIN;
 
-  // Construye cada pieza en su sitio. Las paredes se agrupan por material: material → [geometrías]
+  // Construye cada pieza en su sitio. Las paredes se agrupan por material y estilo:
+  // "material|estilo" → { material, style, geometries }. El estilo 'techo' es la piedra del arco y
+  // del túnel (castlePieces.js): física de pared, pero la cámara no choca con ella
   const byTag = Object.fromEntries(TAGS.map((tag) => [tag, []]));
   const wallsByMaterial = new Map();
-  const addWall = (material, geometry) => {
-    if (!wallsByMaterial.has(material)) wallsByMaterial.set(material, []);
-    wallsByMaterial.get(material).push(geometry);
+  const addWall = (material, geometry, style) => {
+    const key = `${material}|${style}`;
+    if (!wallsByMaterial.has(key)) wallsByMaterial.set(key, { material, style, geometries: [] });
+    wallsByMaterial.get(key).geometries.push(geometry);
   };
   let spawn = null;
   let holePosition = null;
@@ -102,12 +118,16 @@ export function buildCourse(holeData) {
       return grid.get(cellKey(piece.x + dx, piece.z + dz)) ?? null;
     };
     // ctx.bottom: hasta dónde baja el borde de la pieza (un borde fino; debajo van los soportes)
-    const result = piece.type.build({ bottom: -BASE_RIM, params: piece.params, neighbor });
+    // ctx.wallStyle: estilo de sus paredes (lo de encima: remate o albardilla, ver wallStyles.js)
+    const result = piece.type.build({ bottom: -BASE_RIM, params: piece.params, neighbor, wallStyle: piece.wallStyle });
     for (const [tag, geometries] of Object.entries(result.parts)) {
       for (const geometry of geometries) {
         geometry.applyMatrix4(matrix);
-        if (tag === 'pared') addWall(piece.wallMaterial, geometry);
-        else byTag[tag].push(geometry);
+        if (tag === 'pared') addWall(piece.wallMaterial, geometry, piece.wallStyle);
+        else if (tag === 'techo') addWall('piedra', geometry, 'techo');
+        else if (tag === 'baranda') addWall('madera', geometry, 'madera');
+        else if (byTag[tag]) byTag[tag].push(geometry);
+        else throw new Error(`La pieza "${piece.tipo}" devuelve un tag desconocido: "${tag}"`);
       }
     }
 
@@ -124,21 +144,23 @@ export function buildCourse(holeData) {
   if (!holePosition) warn('no hay ninguna pieza "hoyo"');
 
   const walls = buildWalls(grid, pieces, warn);
-  for (const { material, geometry } of walls.pared) addWall(material, geometry);
+  for (const { material, style, geometry } of walls.pared) addWall(material, geometry, style);
   byTag.base.push(...walls.base);
-  byTag.remate.push(...walls.remate);
+  for (const [tag, geometries] of Object.entries(walls.caps)) byTag[tag].push(...geometries);
   byTag.base.push(...buildWaterRims(grid, pieces));
-  // Soportes de roca o madera bajo cada pieza, hasta el terreno
+  // Soportes de roca, madera o muralla bajo cada pieza, hasta el terreno
   const supports = buildSupports({ holeData, grid, pieces, walls: walls.walls, flatY: terrainFlatY(minLevel), holePosition });
   byTag['soporte-roca'].push(...supports.roca);
   byTag['soporte-madera'].push(...supports.madera);
+  byTag['soporte-muralla'].push(...supports.muralla);
+  byTag.saetera.push(...supports.saeteras);
 
-  // Fusiona todas las geometrías de cada tag en una sola (las paredes, una por material)
+  // Fusiona todas las geometrías de cada tag en una sola (las paredes, una por material y estilo)
   const merge = (geometries) => mergeGeometries(geometries.map((g) => cleanForMerge(g)));
   const parts = [];
   for (const tag of TAGS) {
     if (tag === 'pared') {
-      for (const [material, geometries] of wallsByMaterial) parts.push({ tag, material, geometry: merge(geometries) });
+      for (const { material, style, geometries } of wallsByMaterial.values()) parts.push({ tag, material, style, geometry: merge(geometries) });
       continue;
     }
     if (byTag[tag].length === 0) continue;
@@ -149,6 +171,11 @@ export function buildCourse(holeData) {
   function materialAt(x, z) {
     const piece = grid.get(cellKey(Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)));
     return piece ? piece.material : DEFAULT_FLOOR_MATERIAL;
+  }
+  // Aspecto del suelo en un punto (solo para dibujarlo: losas, adoquines, tablones…)
+  function lookAt(x, z) {
+    const piece = grid.get(cellKey(Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)));
+    return piece ? piece.look : DEFAULT_FLOOR_MATERIAL;
   }
 
   // Límites del recorrido (antes de añadir el terreno, que es mucho más grande)
@@ -188,6 +215,7 @@ export function buildCourse(holeData) {
   return {
     parts,
     materialAt,
+    lookAt,
     obstacles,
     spawn,
     hole: holePosition ? { position: holePosition, radius: CUP_RADIUS } : null,
@@ -199,7 +227,7 @@ export function buildCourse(holeData) {
 }
 
 // Revisa los datos de las piezas y las guarda en un mapa por casilla ("x,z" → pieza)
-function indexPieces(rawPieces, warn) {
+function indexPieces(holeData, warn) {
   const grid = new Map();
   const pieces = [];
   // Un material desconocido (por ejemplo una falta de ortografía) se cambia por el de por defecto
@@ -209,8 +237,20 @@ function indexPieces(rawPieces, warn) {
     warn(`material "${name}" desconocido; se usa "${fallback}"`);
     return fallback;
   };
+  // Lo mismo con el estilo de pared y el aspecto del suelo
+  const checkOption = (name, options, fallback, what) => {
+    if (name === undefined) return fallback;
+    if (options.includes(name)) return name;
+    warn(`${what} "${name}" desconocido (usa ${options.join(', ')}); se usa "${fallback}"`);
+    return fallback;
+  };
 
-  for (const raw of rawPieces) {
+  for (const raw of holeData.piezas) {
+    // Estilo de pared: el de la pieza, el del hoyo o 'madera'. El material de la pared, si no se
+    // dice, sigue al estilo (piedra en los de piedra)
+    const wallStyle = checkOption(raw.estiloPared ?? holeData.estiloPared, WALL_STYLES, DEFAULT_WALL_STYLE, 'estilo de pared');
+    // Material del suelo: el de la pieza, o el de su tipo (el puente es de madera), o césped
+    const material = checkMaterial(raw.material, PIECE_TYPES[raw.tipo]?.defaultMaterial ?? DEFAULT_FLOOR_MATERIAL);
     const piece = {
       tipo: raw.tipo,
       type: PIECE_TYPES[raw.tipo],
@@ -218,8 +258,10 @@ function indexPieces(rawPieces, warn) {
       z: raw.z,
       rot: raw.rot ?? 0,
       level: raw.nivel ?? 0,
-      material: checkMaterial(raw.material, DEFAULT_FLOOR_MATERIAL),
-      wallMaterial: checkMaterial(raw.materialPared, DEFAULT_WALL_MATERIAL),
+      material,
+      look: checkOption(raw.aspecto, FLOOR_LOOKS, DEFAULT_LOOKS[material] ?? material, 'aspecto de suelo'),
+      wallStyle,
+      wallMaterial: checkMaterial(raw.materialPared ?? holeData.materialPared, wallStyle === DEFAULT_WALL_STYLE ? DEFAULT_WALL_MATERIAL : wallMaterialFor(wallStyle)),
       open: new Set(), // lados del mundo ('N', 'E', 'S', 'O') que no llevan pared automática
       params: raw, // los datos tal cual: cada tipo lee los suyos (inclinacion, ancho, sube…)
     };

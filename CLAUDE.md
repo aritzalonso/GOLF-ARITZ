@@ -123,7 +123,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Materiales físicos** (prompt 6b, como los "Physical Materials" de Unreal): tabla `SURFACES`
   en `constants.js` con `friction`, `restitution` y `rolling` (frenado al rodar, m/s²):
   `cesped`, `madera` (paredes), `piedra`, `hielo`, `nieve`, `goma` (muy rebotona), `arena` (frena
-  mucho) y `copa` (interno). Los hoyos dicen el material de cada pieza (`material`, por defecto
+  mucho), `alfombra` (prompt 15: rozamiento 0,7, rebote 0,25, rodadura 1,6 m/s²: frena un poco más
+  que el césped) y `copa` (interno). Los hoyos dicen el material de cada pieza (`material`, por defecto
   `cesped`) y de sus paredes (`materialPared`, por defecto `madera`); `course.materialAt(x, z)`
   da el del suelo en un punto. El terreno de la isla usa `cesped`.
   - **Rozamiento**: como el suelo es un único colisionador, lleva rozamiento 1 y la bola lleva el
@@ -200,9 +201,14 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Formato de un hoyo** (`shared/holes/holeXX.js`):
   `export default { id, nombre, par, tema, piezas: [{ tipo, x, z, rot, nivel }], obstaculos: [] }`
   (obstáculos: ver "Obstáculos" más abajo). Campos opcionales (prompt 6b):
-  - por pieza: `material` (suelo, por defecto `cesped`), `materialPared` (sus paredes, por
-    defecto `madera`) y `abierto: ['N', …]` (lados del mundo sin pared automática, para saltos y
-    caídas; llevan un faldón visual por dentro del borde). Un material desconocido avisa;
+  - por pieza: `material` (suelo, por defecto `cesped`; el `puente`, `madera`), `materialPared`
+    (sus paredes, por defecto `madera`, o `piedra` con un estilo de piedra) y `abierto: ['N', …]`
+    (lados del mundo sin pared automática, para saltos y caídas; llevan un faldón visual por dentro
+    del borde). Un material desconocido avisa;
+  - prompt 15, por pieza o por hoyo (manda la pieza): `estiloPared: 'madera' | 'piedra' | 'almena'`
+    (ver "Estilos de pared") y `materialPared`; solo por pieza, `aspecto: 'cesped' | 'losas' |
+    'adoquines' | 'tablones' | 'alfombra'` (cómo se ve el suelo; sin él, el de su material:
+    piedra → losas, madera → tablones). `course.lookAt(x, z)` lo da para dibujar;
   - `marcas: [{ x, y, z, texto }]`: marcas de medida en el suelo (las dibuja `holeMarks.js`);
   - `laboratorio: { puntos, caidas }`: solo el laboratorio (sitios para el panel F1);
   - `camara: [{ x, z, nivel }, …]` (prompt 12): casillas del vuelo de la presentación, de la
@@ -217,7 +223,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - `atajos: [{ nombre, angulo: [a, b], fuerza: [f1, f2] }]`: hoyos en uno desde la salida que
     son a propósito (la prueba de atajos no avisa de ellos).
 - Los hoyos se registran en `shared/holes/index.js` (`HOLES`, `getHole`). `lab` (laboratorio de
-  física, `shared/holes/lab.js`) y `prueba` (`shared/holes/prueba.js`, el hole01 antiguo; lo
+  física, `shared/holes/lab.js`), `lab-castillo` (laboratorio del castillo, prompt 15) y `prueba` (`shared/holes/prueba.js`, el hole01 antiguo; lo
   usan `test:rules`, `sim` y `check:course`, que dependen de sus coordenadas) están registrados
   pero no forman parte de ningún recorrido.
 - **Convenciones de la cuadrícula** (`grid.js`):
@@ -268,6 +274,25 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
       los extremos sin otro tubo. Un tubo que sube girado 180° baja.
     - Las que suben (`sube`) lo hacen en forma de S (sin pendiente en los bordes): sin cambios
       bruscos de inclinación, que hacían botar la bola.
+  - **Piezas del castillo** (prompt 15, `castlePieces.js`; en el laboratorio del castillo):
+    - `puente`: tablones (material `madera` por defecto) sobre un hueco, sin paredes; `ancho`
+      (fracción, por defecto 0,8 = 1,6 m) y `baranda`: `cuerda` / `cadena` (postes por FUERA del
+      tablero, tag `soporte-madera`, y cuerdas o cadenas colgando que solo se ven: no frenan la bola
+      y si te sales, caes), `baja` (listón de 12 cm con física, tag especial `baranda` = pared de
+      madera) o `ninguna`. Sin soportes debajo (salvo que la pieza los pida), solo largueros;
+    - `arco`: suelo con paredes a los lados (de su estilo) y un arco de piedra encima: pilares
+      sobre la línea de las paredes y medio círculo (luz libre 0,7 m a los lados, 1,7 m en el centro);
+    - `tunel`: paredes bajas, 4 columnas en las esquinas y tejado a dos aguas a 1 m; abierto por
+      los lados entre la pared y el tejado (la cámara ve dentro);
+    - `hueco`: casilla SIN suelo que conecta por los 4 lados (no salen paredes entre ella y el
+      camino; sí en sus bordes exteriores), con faldones por dentro. `fondo: 'vacio' | 'agua'` (foso
+      `profundidad` m más abajo, por defecto 0,3; en el nivel más bajo del hoyo, ≤ 0,35 o lo tapa el
+      terreno). Para el puente levadizo y la trampilla;
+    - el arco y el túnel devuelven el tag especial `techo`: buildCourse lo guarda como una parte
+      `pared` de material `piedra` y estilo `techo` (física de pared: rebote, "parada encima →
+      fuera"), pero la **cámara no choca con él** (se quedaría encerrada debajo) y en el cliente
+      `roofFade.js` lo vuelve semitransparente mientras tapa la bola.
+  - Un tipo puede decir su `defaultMaterial` (el puente: `madera`).
 - **Paredes automáticas** (`walls.js`):
   - un borde lleva pared si la pieza conecta por ese lado y NO hay vecino que conecte de
     vuelta a la misma altura absoluta;
@@ -276,6 +301,14 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - debajo de cada pared hay un faldón (tag `base`) del alto del borde fino (`BASE_RIM`);
   - en las esquinas exteriores se ponen **postes** para que no queden huecos;
   - un borde de caída (`drop`) junto a una pieza más baja no lleva pared por ningún lado.
+- **Estilos de pared** (prompt 15, `wallStyles.js`): `madera` (la baranda de siempre), `piedra`
+  (muro bajo de sillería) y `almena` (sillería con almenas). **La física es la misma** en los tres
+  (la caja de 0,3 × 0,15 m); solo cambia lo de encima y el material por defecto (`piedra` en los de
+  piedra). `wallCap(línea, estilo)` hace el remate redondo (tag `remate`) o la albardilla plana y
+  las almenas cada ~0,4 m (tag `albardilla`, solo visual); `postCap` el de los postes. El faldón de
+  debajo de un muro de piedra es de piedra (tag `zocalo`), no de tierra. Lo usan las paredes
+  automáticas y las de las piezas (`sideWalls`, rampa, curva, curva peraltada…): `ctx.wallStyle`.
+  Las partes `pared` van por material y estilo (`{ tag, material, style, geometry }`).
 - **Avisos**: el constructor avisa (con `console.warn` y en `warnings`) si dos piezas se
   pisan, si un borde que conecta no encaja con su vecino (por ejemplo una rampa mal girada),
   si un tipo o una rotación no existen, o si falta la salida o el hoyo.
@@ -283,7 +316,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   navegador, porque el servidor lo usará en Node. Devuelve
   `{ parts: [{ tag, geometry }], spawn, hole: { position, radius }, bounds, terrain, killY, warnings }`.
   - Tags con física: `suelo`, `pared`, `copa`, `terreno`, `agua`, `tubo`, `soporte-roca`,
-    `soporte-madera` (y `zona-fuera` preparado; `aros` es solo visual).
+    `soporte-madera`, `soporte-muralla` (y `zona-fuera` preparado; `aros` es solo visual).
+    Solo visuales del prompt 15: `albardilla`, `zocalo`, `saetera`, `tablas`, `cuerda`, `cadena`.
+    Una pieza que devuelve un tag que no está en `TAGS` da un error claro.
     Solo visuales: `sensor-hoyo`, `base` (borde fino bajo el suelo), `decoracion` (alfombrilla), `remate` (parte
     de arriba redondeada de las paredes: cilindros, tubos en las curvas y bolitas en las
     esquinas) y `marcador` (marcadores de salida).
@@ -328,6 +363,13 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - cliente (`courseView.js`): roca con colores por vértice (estratos, grietas oscuras y verde
     donde mira hacia arriba) y madera con la textura de la baranda; colores en
     `theme.supports` (`rock`, `crack`, `ledge`, `wood`).
+  - **muralla** (prompt 15, `soportes: 'muralla'`; `auto` NUNCA la elige): `wallColumn` en
+    `supportShapes.js`, caras planas de sillería con la misma clasificación de lados que la roca
+    (una muralla o roca vecina igual de alta tapa la cara; hacia una casilla de juego más baja,
+    metida 0,15 m; junto a una pared, sigue la cara de fuera de la pared), **contrafuertes** que
+    salen 0,25 m solo hacia fuera de los lados expuestos y empiezan 0,5 m bajo el borde, y
+    **saeteras** (tag `saetera`, solo visual) en caras de ≥ 1,5 m. Tag físico `soporte-muralla`
+    (material piedra, fuera = 'caida'). El `puente` y el `hueco` no llevan soporte.
 - `npm run check:course` construye un hoyo en Node y muestra partes, triángulos, spawn, hoyo
   y avisos (`npm run check:course -- ruta/al/hoyo.js` para otro archivo).
 
@@ -396,6 +438,32 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Física** (`shared/physics/obstacleBodies.js`): partes fijas = cuerpos `fixed`; móviles =
   `kinematicPositionBased`, con `setNextKinematicTranslation/Rotation(pose(t + dt))` antes de cada
   paso (Rapier calcula su velocidad y empujan de verdad). `physics.time = stepCount × PHYSICS_STEP`.
+- **Aspectos** (prompt 15, parámetro `aspecto` de los obstáculos de siempre, para el castillo): solo
+  cambian el dibujo (o colisionadores equivalentes; `test:obstacles` 19 comprueba que son idénticos):
+  - `puerta` → `rastrillo`: reja de barrotes de hierro (más juntos que la bola) con portalón de
+    piedra y torno. Choca con la misma caja (`addCollider`, colisionador sin dibujo) y SUBE desde una
+    ranura del suelo igual que la puerta: si bajara podría aplastar la bola;
+  - `pendulo` → `hacha` (doble hoja) o `cuchilla` (media luna), con pórtico de pilares de piedra y
+    cadena; la hoja choca como una caja fina (hacha) o dos cajas inclinadas (cuchilla), a 2 cm del
+    suelo en el centro. Con ellas no se usa `cabeza`;
+  - `canon` → `catapulta`: armazón de madera, brazo y cazo; el MISMO disparo determinista (el
+    arco alto se consigue con `inclinacion` 60–70°). El cliente carga el brazo al atrapar y lo
+    suelta al disparar (`ARM_TAGS`);
+  - `molino` → `noria`: rueda de madera (las palas chocan como las aspas; los aros solo se ven) y
+    casa de piedra.
+  Tags de color nuevos: `hierro`, `cadena`, `sillar`, `maderaOscura`, `hoja` (todos los temas).
+- **Obstáculos del castillo** (prompt 15, con `pose(t)` y sin poder aplastar la bola):
+  - `puente-levadizo` (`tiempoAbajo`, `tiempoArriba`, `duracion`, `angulo` 80°, `ancho`): tablero
+    con bisagra en su borde S sobre una casilla `hueco` (foso); bajado es suelo, subido es una pared
+    y deja el foso al descubierto. Torres de piedra sobre las paredes;
+  - `trampilla` (`periodo`, `abierta`, `duracion`, `angulo`): dos hojas sobre un `hueco` con las
+    bisagras en E y O que se abren HACIA ABAJO; lo de encima cae (ciclo común en `types/hinge.js`);
+  - `ariete` (`amplitud`, `periodo`): tronco colgado de dos cadenas paralelas que oscila A LO LARGO
+    del camino sin girar (paralelogramo): en el centro pasa a 3 cm del suelo y al alejarse sube.
+    Las cadenas son cuerpos fijos sin colisionador que el cliente mueve con `pose`.
+  - **Suelo que se inclina** (`ball.js`, `afterRest`): una bola en reposo anclada a un obstáculo se
+    suelta (`wakeBall`) si lo que pisa se inclina más de 6°. Si no, se quedaría pegada al tablero
+    del puente levadizo mientras sube. La plataforma y el ascensor no cambian.
 - **Superficie móvil**: la velocidad del punto del obstáculo bajo la bola se calcula exacta con
   `pose(t)` y `pose(t + dt)` (`ball.surfaceVelocity`). La rodadura y la parada se miden respecto
   a ella: una bola quieta sobre una plataforma está "parada" (y se puede golpear) aunque se mueva;
@@ -409,7 +477,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles` (15 pruebas): determinismo de `pose(t)` y de una simulación en
+- `npm run test:obstacles` (21 pruebas; las 16–21, del prompt 15, en el laboratorio del castillo:
+  puente levadizo —bajado se cruza, una bola parada encima se suelta al subir, subido cae al foso—,
+  trampilla, ariete que empuja sin meter la bola en el suelo, rastrillo/noria/catapulta con los
+  mismos colisionadores que la puerta/molino/cañón, dos disparos de catapulta idénticos y hacha y
+  cuchilla que golpean): determinismo de `pose(t)` y de una simulación en
   hole02, la barra empuja, la plataforma lleva la bola "parada", R tras golpear desde la
   plataforma, la puerta cerrada bloquea y abierta deja pasar, una plataforma que aplasta no hace
   atravesar el suelo; y acelerador, seta, trampolín, cinta, ventilador, teletransporte, cañón
@@ -593,8 +665,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   acaba en la misma posición bit a bit. F. ventana de fuerza de cada salto
   (fuerza del 1 al 100 % de `MAX_SHOT_SPEED`, tramo seguido que deja la bola en su zona; AVISO si
   < 5 % o > 40 %). G. 400 golpes al azar (con semilla) desde la salida: AVISO si alguno emboca de
-  un golpe sin ser un atajo declarado. H. (laboratorio) la bola rueda a 3 y 4 m/s por la joroba,
-  la curva peraltada, la pasarela, el medio tubo y el tubo sin botar. D. el flujo real: servidor +
+  un golpe sin ser un atajo declarado. H. (laboratorios) la bola rueda a 3 y 4 m/s por la joroba,
+  la curva peraltada, la pasarela, el medio tubo, el tubo y (prompt 15) los cuatro puentes, el arco
+  y los túneles sin botar. D. el flujo real: servidor +
   cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
   instantáneas, y en los golpes con `momento`, esperando al `ht` de las instantáneas); en los
   demás, emboca con un putt de verdad. Herramientas en
@@ -689,6 +762,7 @@ GOLF/
 │   ├── settings.js       # Ajustes del cliente (calidad, cámara, ratón), editables en vivo
 │   ├── quality.js        # Calidad baja/media/alta (se guarda en el navegador)
 │   ├── camera.js         # Cámara orbital (y F4 depuración); más adelante espectador y libre
+│   ├── roofFade.js       # Arco y túnel semitransparentes cuando tapan la bola (prompt 15)
 │   ├── courseView.js     # Dibuja un hoyo (césped y otros materiales, madera, soportes, terreno…)
 │   ├── holeMarks.js      # Marcas de medida en el suelo (campo "marcas" del hoyo)
 │   ├── obstaclesView.js  # Dibuja los obstáculos y los mueve con pose(t)
@@ -698,13 +772,16 @@ GOLF/
 │   ├── shoreMap.js       # Mapa de orilla/profundidad del agua (se calcula una vez por hoyo)
 │   ├── textures.js       # Fachada de las texturas (+ flechas, cinta, zócalo, alfombrilla, bandera)
 │   ├── textures/         # Superficies con relieve: textureKit (caché, normales), grass, sand, ice,
-│   │                     #   snow, rubber, stone, wood, rock + rockMaterial (triplanar), waterNormal
+│   │                     #   snow, rubber, stone, wood, rock + rockMaterial (triplanar), waterNormal;
+│   │                     #   prompt 15: sillar (sillería), cobble (adoquines), carpet (alfombra)
 │   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
 │   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
 │   ├── water.js          # Agua del océano con shader (profundidad real, espuma en la costa)
 │   ├── vegetation.js     # Colocación de árboles, rocas, flores… (InstancedMesh)
 │   ├── vegetationModels.js # Modelos low-poly de la vegetación
-│   ├── themes/           # Temas visuales (pradera.js) y getTheme()
+│   ├── castleModels.js   # Torre, estandarte, barril y caja (decoración del castillo, prompt 15)
+│   ├── enclosure.js      # Recinto de muros altos con antorchas (mazmorras, prompt 15)
+│   ├── themes/           # Temas visuales (pradera, castillo, mazmorras) y getTheme()
 │   ├── flag.js           # Bandera a rayas con banderín que ondea y número del hoyo
 │   ├── putter.js         # Lógica del golpe con el ratón (estados del palo)
 │   ├── putterModel.js    # Modelo 3D del putter (pala biselada, varilla cromada, empuñadura)
@@ -724,6 +801,7 @@ GOLF/
 │                         #   scoreboard, finalScreen
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
+│   ├── checkThemes.js    # Todos los temas tienen todas las claves y colores (npm run check:themes)
 │   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
 │   ├── testRules.js      # Pruebas de las reglas (npm run test:rules)
 │   ├── bounceCheck.js    # Mide la bola en el laboratorio (npm run check:bounce)
@@ -756,7 +834,8 @@ GOLF/
     │   ├── params.js          # Validación de parámetros con avisos
     │   ├── parts.js           # Piezas visuales + colisionadores, ease()
     │   └── types/             # molino, barra, plataforma, pendulo, puerta, acelerador,
-    │                          #   seta, trampolin, cinta, ventilador, teletransporte, canon
+    │                          #   seta, trampolin, cinta, ventilador, teletransporte, canon,
+    │                          #   puenteLevadizo, trampilla, ariete (+ hinge.js, bisagras)
     ├── course/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Geometría de bajo nivel (bloques, polígonos, copa, uniones en T…)
@@ -765,16 +844,18 @@ GOLF/
     │   ├── jumpPieces.js # rampa-salto, caida, joroba
     │   ├── bankedPieces.js # curva-peraltada, pasarela
     │   ├── tubePieces.js # medio-tubo, tubo
+    │   ├── castlePieces.js # puente, arco, tunel, hueco (prompt 15)
     │   ├── walls.js      # Paredes automáticas, postes y remates
-    │   ├── supports.js   # Soportes bajo el recorrido: roca o madera, cuál en cada casilla
-    │   ├── supportShapes.js # Geometría de los soportes: columna de roca, pilar, viga, cruz…
+    │   ├── wallStyles.js # Estilos de pared: remate de madera, albardilla y almenas (prompt 15)
+    │   ├── supports.js   # Soportes bajo el recorrido: roca, madera o muralla, cuál en cada casilla
+    │   ├── supportShapes.js # Geometría de los soportes: columna de roca, muralla, pilar, viga, cruz…
     │   ├── terrain.js    # Isla de terreno determinista alrededor del recorrido
     │   ├── random.js     # Números aleatorios y ruido con semilla (deterministas)
     │   └── buildCourse.js# Constructor: datos del hoyo → partes etiquetadas
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, lab.js, prueba.js (hoyo de pruebas), intro.js e index.js
+    └── holes/            # hole01–03, lab.js, labCastillo.js, prueba.js (hoyo de pruebas), intro.js e index.js
 ```
 
 ## Guía de diseño de hoyos
@@ -828,10 +909,26 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   (acantilados), `madera` para piezas pequeñas, estrechas, pasarelas y junto a huecos. Los soportes
   cuentan como "fuera" y no pueden invadir el juego (hay que mirar las caídas y los aterrizajes).
 - `tema` del hoyo: uno nuevo se hace copiando `themes/pradera.js` con TODAS sus claves (`course`,
-  `obstacles`, `sky`, `fog`, `light`, `water`, `terrain`, `supports`, `decoration` con sus 7 tipos
-  —`count: 0` si no hay—, `clouds`) y registrándolo en `themes/index.js`; si falta una clave se
-  ve magenta o `NaN`. `material` y `materialPared` eligen las superficies (cesped, arena, hielo,
-  nieve, piedra, goma).
+  `obstacles`, `sky`, `fog`, `light`, `water`, `terrain`, `supports`, `decoration` con sus 11 tipos
+  —`count: 0` si no hay—, `clouds`, `card`, `stone`, `carpet`, `enclosure`) y registrándolo en
+  `themes/index.js`; si falta una clave se ve magenta o `NaN` (`npm run check:themes` lo dice).
+  `material` y `materialPared` eligen las superficies (cesped, arena, hielo, nieve, piedra, goma,
+  alfombra) y `aspecto`, cómo se ve el suelo.
+
+**5b. Castillo y mazmorras** (prompt 15)
+- Paredes: `estiloPared: 'almena'` en lo alto de las murallas y los bordes "de fortaleza";
+  `'piedra'` en patios y pasillos; `'madera'` para lo provisional (andamios, puentes). Mismo juego en
+  los tres: solo cambia el aspecto.
+- Partes altas del castillo sobre `soportes: 'muralla'`; los acantilados naturales, con `roca`.
+- Suelos: losas (`piedra`) para patios, adoquines (`aspecto: 'adoquines'`) para calles y rampas,
+  tablones (`madera`, rápido: poca fricción) para puentes y pasarelas, alfombra (frena) para salones.
+- `arco` y `tunel` adornan el camino sin cambiar el juego: no los pongas justo antes de un salto (la
+  cámara ve peor) ni seguidos más de 2–3 túneles. Nada que la bola pueda alcanzar por encima de ellos.
+- `puente-levadizo` y `trampilla` siempre sobre una casilla `hueco`; con agua debajo (`fondo:
+  'agua'`) el castigo se entiende mejor. Sincroniza sus tiempos con la ruta (`momento`).
+- En las mazmorras se ve poco a lo lejos (niebla a 10–46 m): hoyos más cortos y con curvas, la
+  bandera cerca de una antorcha, y nada importante a más de ~25 m de la cámara.
+- Comprobar cada hoyo también con `golf.tema(…)` si va a usarse en "El Torneo" (mezcla de temas).
 
 **6. Revisión con capturas** (antes de dar un hoyo por bueno)
 - Capturas con `golf.vista(posición, objetivo)` desde varios ángulos: general, salida, cada obstáculo,
@@ -940,7 +1037,16 @@ Depuración (solo desarrollo):
   depuración en una posición mirando a un punto, para capturas). También `golf.cargarHoyo('prueba')`.
   Del prompt 14: `golf.calidad('baja' | 'media' | 'alta')` (como el panel), `golf.texturas`
   (superficies generadas y ms que han costado) y `golf.renderInfo()` (draw calls, triángulos,
-  texturas y geometrías de Three.js).
+  texturas y geometrías de Three.js). Del prompt 15: `golf.tema('castillo' | 'mazmorras' |
+  'pradera')` rehace el mundo con ese tema SOLO en tu navegador (para ver cualquier hoyo con otro
+  tema); `golf.tema()` vuelve al del hoyo.
+- **Laboratorio del castillo** (`shared/holes/labCastillo.js`, `golf.cargarHoyo('lab-castillo')` o F1
+  → Laboratorio → "Cargar laboratorio del castillo", tema castillo): pasillo en alto sobre murallas
+  con almenas (adoquines, losas, tablones, alfombra, césped, arco y el hoyo; zona `pasillo`), estilos
+  de pared (`paredes`), muralla alta (`muralla`), los cuatro puentes (`puente-cuerda`, `-cadena`,
+  `-baja`, `-ninguna`), `puente-levadizo` (sobre un foso con agua), `trampilla`, `ariete`, los
+  `aspectos` (rastrillo, hacha, cuchilla y noria), `catapulta` y `arco` (arco y dos túneles). "Zona"
+  y "Caer sobre" toman sus listas del laboratorio cargado (aquí se cae sobre los suelos del pasillo).
 - **Laboratorio de física** (`shared/holes/lab.js`): F1 → Laboratorio → "Cargar laboratorio".
   - Zonas: pista de césped de 30 m con marcas cada 2 m; carriles de hielo, arena y goma (20 m);
     zona de paredes 3×3 para choques de frente y a 45°; salto (rampa abierta, hueco de 2 m y
@@ -1006,7 +1112,31 @@ Depuración (solo desarrollo):
   blanco en el hoyo, bandera a rayas con banderín que ondea, alfombrilla y marcadores de salida.
 - **Temas** (`client/themes/`): cada hoyo dice su `tema`; el tema da todos los colores, la luz,
   la niebla, el agua, el terreno y la decoración (tipos y cantidades). Para crear otro tema,
-  copiar `pradera.js`, cambiar valores y registrarlo en `themes/index.js`.
+  copiar `pradera.js`, cambiar valores y registrarlo en `themes/index.js` (`npm run check:themes`).
+  - Hay tres (prompt 15): `pradera`, **`castillo`** (exterior al atardecer: piedra gris cálida,
+    madera oscura, estandartes rojos y azules, cielo de tarde —cenit azul violeta, horizonte
+    melocotón—, sol bajo y anaranjado y foso de agua verdosa; decoración con torres, estandartes,
+    barriles y cajas) y **`mazmorras`** (interior SIN TECHO: cielo, niebla y "sol" casi negros y
+    cálidos, niebla cerca (10–46 m), luz anaranjada desde arriba, piedra húmeda con musgo, agua
+    oscura, sin árboles ni nubes ni mar, y un **recinto** de muros altos con antorchas).
+  - Claves nuevas del prompt 15 (las tienen los tres): `card` (color e icono de la tarjeta de la
+    sala; `ui/courseThemes.js` lo lee de aquí, salvo `mezcla`), `stone` (`light`, `dark`, `mortar`,
+    `moss`: losas, adoquines y sillería), `carpet` (`base`, `pattern`), `course.planks`/`planksGrain`
+    (suelos de tablones), `course.rope`/`chain` (puentes), `clouds.amount` (fracción de las nubes:
+    1 / 0,6 / 0), `enclosure` (null, o `{ height, margin, torchEvery }`), las decoraciones `tower`,
+    `banner`, `barrel` y `crate` (`castleModels.js`; `count: 0` no necesita colores) y los tags de
+    obstáculo `hierro`, `cadena`, `sillar`, `maderaOscura` y `hoja`.
+  - **Recinto** (`enclosure.js`, solo con `theme.enclosure`): un rectángulo de muros de sillería
+    (bloques de 50 cm) `margin` m más allá de los límites del hoyo, `height` m por encima de lo más
+    alto, con contrafuertes y una antorcha cada `torchEvery` m. Antorchas sin luz de verdad (para no
+    bajar los FPS): llama emisiva que parpadea (InstancedMesh) y halo con puntos aditivos. Sin
+    física y la cámara no lo choca. Con recinto no se dibuja el mar.
+- **Suelos y paredes del castillo** (prompt 15): texturas `sillar.js` (bloques de 25 cm con juntas
+  de mortero, cincel y musgo: paredes de piedra, albardilla, zócalo, murallas, arco y túnel, con
+  `boxUV` de 1 m), `cobble.js` (adoquines irregulares de ~20 cm con cúpula suave en el relieve: con
+  escalones en la altura salían "botones"), `carpet.js` (rombos dorados y flores en los cruces) y
+  `floorPlankMaps` de `wood.js` (tablones de suelo con `theme.course.planks`). Las losas (`stone.js`)
+  toman los colores de `theme.stone`.
 - **Calidad** (`settings.QUALITY` y panel F1, se guarda en el navegador):
 
   | Calidad | Sombra | pixelRatio máx. | Antialias | Vegetación | Nubes | Texturas |
@@ -1068,6 +1198,8 @@ Depuración (solo desarrollo):
 - `npm run test:holes`: ¿se puede embocar en todos los hoyos? Putts, copa, rutas de prueba,
   ventanas de los saltos, atajos y uniones (OK/FALLO/AVISO). `-- hole01`: solo ese hoyo.
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
+- `npm run check:themes`: comprobar que todos los temas tienen todas las claves de `pradera.js` y un
+  color para cada tag de los obstáculos (con todos sus aspectos).
 - `npm run sim`: simular un golpe en Node y comprobar el determinismo
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
 - `npm run test:rules`: pruebas automáticas de las reglas del hoyo (OK/FALLO por escenario).
@@ -1110,16 +1242,18 @@ Hecho fuera de orden: 11a (arreglo urgente: embocar en hole03) y "12" del usuari
 validación de hoyos y hole01 de muestra (el "golpe en modo clásico" sigue pendiente), y "13" del
 usuario: reposo idéntico, soportes y hole02/hole03 nuevos (no es el 13 de esta lista), y "14" del
 usuario: recorridos preparados, texturas con relieve, agua y guía de diseño (los 5 recorridos nuevos
-se rellenarán en los siguientes prompts).
+se rellenarán en los siguientes prompts), y "15" del usuario: tema castillo medieval (temas, piezas,
+decoración y obstáculos; los hoyos, después).
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "14" del usuario (6 recorridos con tarjetas, texturas con relieve, agua nueva y
-  guía de diseño) terminado. Siguiente: rellenar los recorridos nuevos hoyo a hoyo, o el 11
-  (colisión entre bolas).
+- Prompt actual: "15" del usuario (tema castillo medieval: temas castillo y mazmorras, estilos de
+  pared, muralla, suelos, puente/arco/túnel/hueco, aspectos de obstáculos y puente levadizo,
+  trampilla y ariete, con su laboratorio) terminado. Siguiente: los hoyos de "La Fortaleza" y "Las
+  Mazmorras", o el 11 (colisión entre bolas).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1215,6 +1349,14 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     triplanar), caché, tamaño según la calidad (256 / 512 / 1024) y `golf.calidad`; agua nueva
     (profundidad, espuma y reflejo del cielo, con `shoreMap.js`); contador F1 con triángulos y
     texturas; sección "Guía de diseño de hoyos"; `test:lobby` pasa a 7 pruebas.
+  - "15" del usuario: temas `castillo` (exterior al atardecer, torres y estandartes) y `mazmorras`
+    (interior sin techo: oscuridad, niebla cercana, recinto de muros con antorchas), con la tarjeta
+    de la sala en el propio tema y `golf.tema()`; estilos de pared `piedra` y `almena` (misma
+    física), soportes `muralla` (contrafuertes y saeteras), material `alfombra` y aspectos de suelo
+    (losas, adoquines, tablones, alfombra); piezas `puente`, `arco`, `tunel` (con `techo` que la
+    cámara no choca y se funde) y `hueco`; aspectos rastrillo, hacha/cuchilla, catapulta y noria;
+    obstáculos `puente-levadizo`, `trampilla` y `ariete`; la bola anclada se suelta si su suelo se
+    inclina; laboratorio `lab-castillo`; `check:themes`; `test:obstacles` pasa a 21 pruebas.
 - Notas:
   - hole01: el salto 1 decide el camino. Corto (~65 %), la bola queda en línea con la pasarela
     (camino seguro); largo (~75 %), queda delante del salto del atajo. Ventanas medidas: salto 1

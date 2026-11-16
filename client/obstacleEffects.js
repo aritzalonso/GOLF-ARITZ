@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { fanIsOn } from '@shared/obstacles/types/ventilador.js';
-import { aimDirection } from '@shared/obstacles/types/canon.js';
+import { aimDirection, ARM_TAGS } from '@shared/obstacles/types/canon.js';
 
 const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(u, 0), 1));
 
@@ -124,6 +124,7 @@ const FACTORIES = {
 
   canon(obstacle, bodies) {
     const p = obstacle.params;
+    if (p.aspecto === 'catapulta') return catapultEffect(p, bodies.get('tubo'));
     const barrel = bodies.get('tubo').object;
     const d = aimDirection(p);
     const back = new THREE.Vector3(-d.x, -d.y, -d.z);
@@ -168,6 +169,37 @@ const FACTORIES = {
     };
   },
 };
+
+// Catapulta (prompt 15, aspecto del cañón): el brazo gira alrededor del eje (horizontal y
+// perpendicular al disparo). Al atrapar la bola se carga hacia atrás (tumbado), y al disparar se
+// suelta de golpe: pasa un poco de su sitio (rebote) y vuelve. Mismo disparo que el cañón.
+const COCKED = -1.25; // radianes: brazo cargado (hacia atrás)
+function catapultEffect(p, tubo) {
+  const d = aimDirection(p);
+  const axle = new THREE.Vector3(d.z, 0, -d.x).normalize();
+  const arm = [...tubo.meshes].filter(([tag]) => ARM_TAGS.includes(tag)).map(([, mesh]) => mesh);
+  const turn = new THREE.Quaternion();
+  let captured = -Infinity;
+  let fired = -Infinity;
+  return {
+    onEvent(e) {
+      if (e.accion === 'captura') captured = e.t;
+      if (e.accion === 'disparo') fired = e.t;
+    },
+    update(t) {
+      let angle = 0;
+      const loading = (t - captured) / Math.min(0.6, p.espera);
+      const release = (t - fired) / 0.5;
+      if (fired < captured && loading >= 0) angle = COCKED * ease(loading); // cargando y cargada
+      else if (release >= 0 && release < 1) {
+        // Suelta: de cargada a +0,25 rad (se pasa) en el primer 20 %, y vuelve a 0 botando
+        angle = release < 0.2 ? COCKED + (0.25 - COCKED) * (release / 0.2) : 0.25 * Math.cos(((release - 0.2) / 0.8) * Math.PI * 2.5) * (1 - release);
+      }
+      turn.setFromAxisAngle(axle, angle);
+      for (const mesh of arm) mesh.quaternion.copy(turn);
+    },
+  };
+}
 
 // Salpicaduras en el agua: un anillo que se abre y unas gotas que saltan
 function createSplashes(root) {

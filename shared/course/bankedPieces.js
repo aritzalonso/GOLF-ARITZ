@@ -2,9 +2,9 @@
 // Mismo formato que pieces.js: sides [N, E, S, O] con la pieza sin girar y build(ctx).
 
 import { TILE_SIZE, WALL_HEIGHT, WALL_THICKNESS } from '../constants.js';
-import { polygon, quadPrism, tubeAlong, sphereAt, block } from './geometry.js';
-import { CAP_RADIUS } from './walls.js';
-import { HALF, FLAT, bottomPlate, gridSurface } from './pieceKit.js';
+import { polygon, quadPrism, block } from './geometry.js';
+import { addWallCap, skirtTag } from './wallStyles.js';
+import { HALF, FLAT, bottomPlate, gridSurface, mergeParts } from './pieceKit.js';
 
 // --- curva-peraltada ---
 // Como la curva normal (cuarto de círculo de radio TILE_SIZE con centro en la esquina SE; conecta
@@ -63,8 +63,7 @@ const curvaPeraltada = {
       parts: {
         suelo: [floor],
         pared,
-        remate: [tubeAlong(capLine, CAP_RADIUS), sphereAt(capLine[0], CAP_RADIUS), sphereAt(capLine.at(-1), CAP_RADIUS)],
-        base: [...base, bottomPlate(quarter, ctx)],
+        ...mergeParts(addWallCap({}, capLine, ctx.wallStyle), { base: [bottomPlate(quarter, ctx)] }, { [skirtTag(ctx.wallStyle)]: base }),
       },
     };
   },

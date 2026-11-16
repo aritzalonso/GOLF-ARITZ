@@ -29,6 +29,7 @@ const COLLIDER_COLORS = {
   agua: 0x2979ff,
   'zona-fuera': 0xff1744,
   'sensor-hoyo': 0xffffff,
+  'soporte-muralla': 0xb388ff,
 };
 
 let collidersVisible = false;

@@ -45,8 +45,7 @@ const medioTubo = {
     return {
       parts: {
         suelo: [gridSurface(rows)],
-        pared: walls.pared,
-        remate: walls.remate,
+        ...walls,
         base: [...walls.base, bottomPlate(SQUARE, ctx)],
       },
     };

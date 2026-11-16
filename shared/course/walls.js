@@ -13,32 +13,40 @@
 // y sin aviso, por los dos lados; el de arriba lleva el mismo faldón que un lado abierto.
 
 import { TILE_SIZE, RAMP_RISE, WALL_HEIGHT, WALL_THICKNESS, WATER_DROP, BASE_RIM } from '../constants.js';
-import { block, cylinderBetween, sphereAt } from './geometry.js';
+import { block } from './geometry.js';
 import { SIDE_NAMES, SIDE_DIRS, oppositeSide, pieceSide, cellKey, describePiece } from './grid.js';
+import { wallCap, postCap, skirtTag } from './wallStyles.js';
+
+export { CAP_RADIUS } from './wallStyles.js';
 
 const HALF = TILE_SIZE / 2;
-export const CAP_RADIUS = WALL_THICKNESS / 2;
 
+// Devuelve { pared: [{ material, style, geometry }], base, caps: { tag: [geometrías] }, walls }.
+// En caps van también los faldones de las paredes de piedra (tag 'zocalo')
+// caps: lo de encima de las paredes según su estilo (remate de madera o albardilla y almenas)
 export function buildWalls(grid, pieces, warn) {
   const { walls, openEdges } = findWalls(grid, pieces, warn);
-  const pared = []; // [{ material, geometry }]
+  const pared = [];
   const base = [];
-  const remate = [];
+  const caps = {};
+  const addCap = ({ tag, geometries }) => (caps[tag] ??= []).push(...geometries);
 
-  const addWallBlock = (footprint, y, material) => {
-    pared.push({ material, geometry: block({ ...footprint, bottom: y, top: y + WALL_HEIGHT, withBottom: false }) });
-    base.push(block({ ...footprint, bottom: y - BASE_RIM, top: y, withTop: false }));
+  const addWallBlock = (footprint, y, material, style) => {
+    pared.push({ material, style, geometry: block({ ...footprint, bottom: y, top: y + WALL_HEIGHT, withBottom: false }) });
+    const skirt = block({ ...footprint, bottom: y - BASE_RIM, top: y, withTop: false });
+    if (skirtTag(style) === 'base') base.push(skirt);
+    else addCap({ tag: 'zocalo', geometries: [skirt] });
   };
 
   for (const wall of walls.values()) {
     const footprint = wallFootprint(wall);
-    addWallBlock(footprint, wall.y, wall.piece.wallMaterial);
-    remate.push(capAlong(footprint, wall.y + WALL_HEIGHT));
+    addWallBlock(footprint, wall.y, wall.piece.wallMaterial, wall.piece.wallStyle);
+    addCap(wallCap(capLine(footprint, wall.y + WALL_HEIGHT), wall.piece.wallStyle));
   }
   for (const post of findPosts(grid, walls).values()) {
-    addWallBlock(post.footprint, post.y, post.material);
+    addWallBlock(post.footprint, post.y, post.material, post.style);
     const { x0, x1, z0, z1 } = post.footprint;
-    remate.push(sphereAt({ x: (x0 + x1) / 2, y: post.y + WALL_HEIGHT, z: (z0 + z1) / 2 }, CAP_RADIUS));
+    addCap(postCap({ x: (x0 + x1) / 2, y: post.y + WALL_HEIGHT, z: (z0 + z1) / 2 }, post.style));
   }
   // Lado abierto: faldón fino por DENTRO del borde, que acaba un pelo por debajo del suelo
   for (const edge of openEdges) {
@@ -46,7 +54,7 @@ export function buildWalls(grid, pieces, warn) {
     base.push(block({ ...footprint, bottom: edge.y - BASE_RIM, top: edge.y - 0.002, withTop: false }));
   }
 
-  return { pared, base, remate, walls };
+  return { pared, base, caps, walls };
 }
 
 // Bordes del agua: donde una pieza de agua linda con un suelo normal, el agua queda WATER_DROP más
@@ -69,14 +77,14 @@ export function buildWaterRims(grid, pieces) {
   return rims;
 }
 
-// Remate redondeado: un cilindro a lo largo del centro de la parte de arriba de la pared
-function capAlong({ x0, x1, z0, z1 }, y) {
+// Línea del centro de la parte de arriba de una pared recta (de un extremo al otro)
+function capLine({ x0, x1, z0, z1 }, y) {
   const alongX = x1 - x0 > z1 - z0;
   const cx = (x0 + x1) / 2;
   const cz = (z0 + z1) / 2;
   return alongX
-    ? cylinderBetween({ x: x0, y, z: cz }, { x: x1, y, z: cz }, CAP_RADIUS)
-    : cylinderBetween({ x: cx, y, z: z0 }, { x: cx, y, z: z1 }, CAP_RADIUS);
+    ? [{ x: x0, y, z: cz }, { x: x1, y, z: cz }]
+    : [{ x: cx, y, z: z0 }, { x: cx, y, z: z1 }];
 }
 
 // Decide qué bordes llevan pared. Devuelve:
@@ -191,6 +199,7 @@ function findPosts(grid, walls) {
 
   for (const { piece, side, y } of walls.values()) {
     const material = piece.wallMaterial;
+    const style = piece.wallStyle;
     const out = SIDE_DIRS[side];
     // Los dos extremos de la pared están en las direcciones perpendiculares al lado
     for (const along of [(side + 1) % 4, (side + 3) % 4]) {
@@ -213,7 +222,7 @@ function findPosts(grid, walls) {
       // Dos paredes que forman la misma esquina piden el mismo poste: solo se pone uno
       const key = `${footprint.x0.toFixed(3)},${footprint.z0.toFixed(3)}`;
       const existing = posts.get(key);
-      if (!existing || existing.y < y) posts.set(key, { footprint, y, material });
+      if (!existing || existing.y < y) posts.set(key, { footprint, y, material, style });
     }
   }
   return posts;

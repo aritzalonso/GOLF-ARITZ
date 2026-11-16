@@ -22,19 +22,24 @@ export default {
     velocidad: { default: 0.25, min: 0.02, max: 2 }, // vueltas por segundo
     aspas: { default: 4, min: 2, max: 8, integer: true },
     sentido: { default: 1, options: [1, -1] }, // 1 = horario visto desde el sur
+    // Prompt 15: 'noria' (rueda de madera con palas, casa de piedra). Misma física: las palas
+    // chocan con las mismas cajas que las aspas; el aro y los radios solo se ven
+    aspecto: { default: 'molino', options: ['molino', 'noria'] },
   },
 
   build(p) {
+    const wheel = p.aspecto === 'noria';
+    const wallTag = wheel ? 'sillar' : 'muro';
     const casa = createBody(false);
     const side = (HALF - TUNNEL_WIDTH / 2) / 2; // medio ancho de cada bloque lateral
     // Tres bloques sólidos dejan el túnel en medio
     for (const sign of [-1, 1]) {
-      addBox(casa, { size: [side * 2, HOUSE_HEIGHT, DEPTH], at: [sign * (TUNNEL_WIDTH / 2 + side), HOUSE_HEIGHT / 2, 0], tag: 'muro' });
+      addBox(casa, { size: [side * 2, HOUSE_HEIGHT, DEPTH], at: [sign * (TUNNEL_WIDTH / 2 + side), HOUSE_HEIGHT / 2, 0], tag: wallTag });
     }
     addBox(casa, {
       size: [TUNNEL_WIDTH, HOUSE_HEIGHT - TUNNEL_HEIGHT, DEPTH],
       at: [0, (HOUSE_HEIGHT + TUNNEL_HEIGHT) / 2, 0],
-      tag: 'muro',
+      tag: wallTag,
     });
     // Tejado a dos aguas, marcos del túnel, ventana redonda y eje de las aspas (solo se ven).
     // El tejado es un prisma triangular (un cilindro de 3 lados tumbado a lo largo de X, con un
@@ -56,7 +61,7 @@ export default {
       geometry: new THREE.CylinderGeometry(0.13, 0.13, 0.03, 20),
       at: [0, 0.85, -DEPTH / 2 - 0.015],
       rotation: axisRotation('x', Math.PI / 2),
-      tag: 'ventana',
+      tag: wheel ? 'maderaOscura' : 'ventana',
     });
     addCylinder(casa, {
       radius: 0.035,
@@ -77,8 +82,15 @@ export default {
       const rotation = axisRotation('z', angle);
       // Con angle = 0 el aspa apunta hacia abajo (−Y); al girar, el centro se mueve con ella
       const at = [Math.sin(angle) * middle, -Math.cos(angle) * middle, 0];
-      addBox(aspas, { size: [BLADE.width, length, BLADE.thickness], at, rotation, tag: 'aspa', round: 0.015 });
-      addDecoration(aspas, { geometry: new THREE.BoxGeometry(0.03, length, BLADE.thickness + 0.01), at, rotation, tag: 'madera' });
+      addBox(aspas, { size: [BLADE.width, length, BLADE.thickness], at, rotation, tag: wheel ? 'maderaOscura' : 'aspa', round: 0.015 });
+      addDecoration(aspas, { geometry: new THREE.BoxGeometry(0.03, length, BLADE.thickness + 0.01), at, rotation, tag: wheel ? 'hierro' : 'madera' });
+    }
+    if (wheel) {
+      // Aros de la rueda (solo se ven). El de fuera, a 0,62 m del eje: por abajo pasa a 23 cm del
+      // suelo, por encima de la bola (20 cm), así nunca parece que la bola lo atraviesa
+      for (const radius of [0.62, 0.36]) {
+        addDecoration(aspas, { geometry: new THREE.TorusGeometry(radius, 0.025, 6, 32), tag: 'madera' });
+      }
     }
     return { cuerpos: { casa, aspas } };
   },

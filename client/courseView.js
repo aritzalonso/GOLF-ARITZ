@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CUP_RADIUS } from '@shared/constants.js';
 import { createNoise2D } from '@shared/course/random.js';
-import { grassMaps, woodMaps, surfaceMaps, createRockMaterial, dirtTexture, matTexture } from './textures.js';
+import { grassMaps, woodMaps, sillarMaps, surfaceMaps, createRockMaterial, dirtTexture, matTexture } from './textures.js';
 import { createPoolWaterMaterial } from './poolWater.js';
 import { createPoolShoreMap } from './shoreMap.js';
 
@@ -19,7 +19,13 @@ const SPECIAL_LOOKS = {
   goma: { roughness: 0.55, normal: 1.0 },
   nieve: { roughness: 0.75, normal: 0.6 },
   piedra: { roughness: 0.85, normal: 1.2 },
+  // Aspectos de suelo del prompt 15 (course.lookAt)
+  losas: { roughness: 0.85, normal: 1.2 },
+  adoquines: { roughness: 0.8, normal: 1.3 },
+  tablones: { roughness: 0.8, normal: 1.0, tile: 1 }, // la madera cubre 1 × 1 m
+  alfombra: { roughness: 1, normal: 0.6 },
 };
+const SILLAR_TILE = 1; // la sillería cubre 1 × 1 m
 
 // Material con color y relieve a partir de { map, normalMap } (textures/textureKit.js)
 const surfaceMaterial = ({ map, normalMap }, { normal = 1, ...params }) =>
@@ -88,6 +94,18 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
       prepare: (g) => boxUV(g, 1),
       castShadow: true,
     }),
+    // Castillo (prompt 15)
+    'soporte-muralla': () => ({ ...stoneLook(), castShadow: true }),
+    albardilla: () => ({ ...stoneLook({ lighter: 0.12 }), castShadow: true }),
+    zocalo: () => stoneLook(), // faldón bajo las paredes de piedra
+    saetera: () => ({ material: new THREE.MeshStandardMaterial({ color: 0x120d0a, roughness: 1 }) }),
+    tablas: () => ({
+      material: surfaceMaterial(surfaceMaps('tablones', theme), { normal: 1, roughness: 0.85 }),
+      prepare: (g) => boxUV(g, 1),
+      castShadow: true,
+    }),
+    cuerda: () => ({ material: new THREE.MeshStandardMaterial({ color: c.rope, roughness: 0.9 }), castShadow: true }),
+    cadena: () => ({ material: new THREE.MeshStandardMaterial({ color: c.chain, roughness: 0.45, metalness: 0.6 }), castShadow: true }),
     // Preparados para piezas futuras
     agua: () => ({ material: sunDirection ? createPoolWaterMaterial(theme, sunDirection, createPoolShoreMap(course)) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) }),
     'zona-fuera': () => ({ material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) }),
@@ -95,31 +113,55 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
   const built = {};
   const lookOf = (tag) => (built[tag] ??= factories[tag]?.());
 
-  // Suelos y paredes de materiales especiales (hielo, arena, goma…): textura y relieve del material
+  // Suelos y paredes de materiales especiales (hielo, arena, goma…) y aspectos de suelo (losas,
+  // adoquines…): textura y relieve de cada uno
   const special = new Map();
-  const specialLook = (material) => {
-    if (!special.has(material)) {
-      const { roughness, normal } = SPECIAL_LOOKS[material] ?? SPECIAL_LOOKS.piedra;
-      special.set(material, surfaceMaterial(surfaceMaps(material), { roughness, normal }));
+  const specialLook = (look) => {
+    if (!special.has(look)) {
+      const { roughness, normal } = SPECIAL_LOOKS[look] ?? SPECIAL_LOOKS.piedra;
+      special.set(look, surfaceMaterial(surfaceMaps(look, theme), { roughness, normal }));
     }
-    return special.get(material);
+    return special.get(look);
   };
+  // Piedra de sillería (paredes de piedra y almenas, albardilla, murallas, arco y túnel)
+  const stoneMaterials = new Map();
+  function stoneLook({ lighter = 0 } = {}) {
+    if (!stoneMaterials.has(lighter)) {
+      const color = new THREE.Color().setScalar(1 + lighter); // la albardilla, un poco más clara
+      stoneMaterials.set(lighter, surfaceMaterial(sillarMaps(theme), { color, normal: 1.1, roughness: 0.9 }));
+    }
+    return { material: stoneMaterials.get(lighter), prepare: (g) => boxUV(g, SILLAR_TILE) };
+  }
 
+  const roofs = []; // mallas del arco y del túnel (roofFade.js las vuelve transparentes)
   const addMesh = (name, geometry, look) => {
     const mesh = new THREE.Mesh(look.prepare ? look.prepare(geometry) : geometry, look.material);
     mesh.name = name;
     mesh.castShadow = Boolean(look.castShadow);
     mesh.receiveShadow = true;
     group.add(mesh);
+    return mesh;
   };
 
-  for (const { tag, material, geometry } of course.parts) {
+  for (const { tag, material, style, geometry } of course.parts) {
     if (tag === 'suelo') {
-      // El suelo es una sola malla (para la física); para dibujarlo se separa por material
-      for (const [floorMaterial, part] of splitByMaterial(geometry, course.materialAt)) {
-        const look = floorMaterial === 'cesped' ? lookOf('suelo') : { material: specialLook(floorMaterial), prepare: (g) => worldUV(g, GRASS_TILE) };
-        addMesh(`suelo-${floorMaterial}`, part, look);
+      // El suelo es una sola malla (para la física); para dibujarlo se separa por aspecto
+      for (const [floorLook, part] of splitByMaterial(geometry, course.lookAt)) {
+        const tile = SPECIAL_LOOKS[floorLook]?.tile ?? GRASS_TILE;
+        const look = floorLook === 'cesped' ? lookOf('suelo') : { material: specialLook(floorLook), prepare: (g) => worldUV(g, tile) };
+        addMesh(`suelo-${floorLook}`, part, look);
       }
+      continue;
+    }
+    if (tag === 'pared' && style === 'techo') {
+      // Arco y túnel: su propio material (se vuelve transparente si tapa la bola)
+      const { material: stone, prepare } = stoneLook();
+      const mesh = addMesh('techo', geometry, { material: stone.clone(), prepare, castShadow: true });
+      roofs.push(mesh);
+      continue;
+    }
+    if (tag === 'pared' && (style === 'piedra' || style === 'almena')) {
+      addMesh(`pared-${style}-${material}`, geometry, { ...stoneLook(), castShadow: true });
       continue;
     }
     if (tag === 'pared' && material !== 'madera') {
@@ -143,6 +185,7 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
     group.add(ring);
   }
 
+  group.userData.roofs = roofs;
   // El agua se mueve con el tiempo
   group.userData.update = (time) => {
     if (built.agua?.material.uniforms) built.agua.material.uniforms.uTime.value = time;

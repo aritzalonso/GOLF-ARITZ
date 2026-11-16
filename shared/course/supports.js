@@ -3,7 +3,9 @@
 // - roca: un acantilado natural (estratos, salientes) que en los lados con pared sale un poco más
 //   allá de ella, como una cornisa de hierba;
 // - madera: pilares, vigas, travesaños en X y alguna escalera, como un minigolf construido.
-// Se elige con soportes: 'roca' | 'madera' | 'auto', en la pieza o en el hoyo (manda la pieza).
+// - muralla (prompt 15): sillería con contrafuertes y saeteras, para las partes altas del castillo.
+// Se elige con soportes: 'roca' | 'madera' | 'muralla' | 'auto', en la pieza o en el hoyo (manda la
+// pieza). El puente y el hueco no llevan soporte (salvo que la pieza lo pida).
 // 'auto' decide según la altura y el entorno (ver styleOf).
 //
 // Los soportes tienen física (tags 'soporte-roca' y 'soporte-madera'): si la bola cae sobre ellos
@@ -17,7 +19,8 @@
 import { TILE_SIZE, RAMP_RISE, BASE_RIM, WALL_THICKNESS } from '../constants.js';
 import { SIDE_NAMES, SIDE_DIRS, cellKey, worldToLocalSide } from './grid.js';
 import { hashString, createNoise2D, createRandom } from './random.js';
-import { rockColumn, pillar, beam, cross, ladder } from './supportShapes.js';
+import { rockColumn, wallColumn, pillar, beam, cross, ladder } from './supportShapes.js';
+import { NO_SUPPORT_PIECES, bridgeHalfWidth } from './castlePieces.js';
 
 const HALF = TILE_SIZE / 2;
 const SINK = 0.3; // los soportes se hunden esto en el terreno
@@ -33,9 +36,11 @@ const LADDER_HEIGHT = 1.5;
 const NARROW = {
   pasarela: (p) => (TILE_SIZE * Math.min(Math.max(p.ancho ?? 0.5, 0.2), 1)) / 2,
   tubo: () => 0.34,
+  puente: bridgeHalfWidth, // solo si se le piden soportes (por defecto no lleva)
 };
 // Lados (locales) de cada tipo que llevan su propia pared: ahí la roca hace cornisa
-const OWN_WALLS = { rampa: [1, 3], curva: [0, 3], 'curva-peraltada': [0, 3], joroba: [1, 3], 'medio-tubo': [1, 3], 'rampa-salto': [1, 3] };
+const OWN_WALLS = { rampa: [1, 3], curva: [0, 3], 'curva-peraltada': [0, 3], joroba: [1, 3], 'medio-tubo': [1, 3], 'rampa-salto': [1, 3], arco: [1, 3], tunel: [1, 3] };
+const STONE = ['roca', 'muralla'];
 
 // walls: el mapa de paredes automáticas de buildWalls ("x,z,lado" → …); flatY: altura del terreno
 // llano. Devuelve { roca: [geometrías], madera: [geometrías] }
@@ -49,17 +54,21 @@ export function buildSupports({ holeData, grid, pieces, walls, flatY, holePositi
 
   const roca = [];
   const madera = [];
+  const muralla = [];
+  const saeteras = [];
   const pillars = new Map(); // pilares compartidos entre casillas: "x,z" → { x, z, top }
   const beams = new Map();
 
   for (const piece of pieces) {
     const top = topOf(piece);
-    if (top - bottom < 0.05) continue;
+    if (top - bottom < 0.05 || style.get(piece) === 'ninguno') continue;
     const cx = piece.x * TILE_SIZE;
     const cz = piece.z * TILE_SIZE;
 
-    if (style.get(piece) === 'roca') {
-      // Cada lado: ¿qué hay al otro lado?
+    const chosen = style.get(piece);
+    if (chosen === 'roca' || chosen === 'muralla') {
+      // Cada lado: ¿qué hay al otro lado? Una columna de piedra (roca o muralla) igual de alta o más
+      // tapa esa cara
       const sides = {};
       const offset = {};
       for (let side = 0; side < 4; side++) {
@@ -67,12 +76,13 @@ export function buildSupports({ holeData, grid, pieces, walls, flatY, holePositi
         const { dx, dz } = SIDE_DIRS[side];
         const neighbor = grid.get(cellKey(piece.x + dx, piece.z + dz));
         if (neighbor) {
-          const covered = style.get(neighbor) === 'roca' && topOf(neighbor) >= top;
+          const covered = STONE.includes(style.get(neighbor)) && topOf(neighbor) >= top;
           sides[name] = covered ? 'oculta' : 'metida';
           offset[name] = covered ? 0 : -INSET;
         } else if (hasWall(piece, side, walls)) {
           sides[name] = 'expuesta';
-          offset[name] = LEDGE;
+          // La muralla sigue la cara de fuera de la pared (como si el muro bajara hasta el suelo)
+          offset[name] = chosen === 'roca' ? LEDGE : WALL_THICKNESS;
         } else {
           sides[name] = 'expuesta'; // borde abierto (salto, pasarela…): la roca, justo debajo
           offset[name] = 0;
@@ -80,7 +90,12 @@ export function buildSupports({ holeData, grid, pieces, walls, flatY, holePositi
       }
       const rect = { x0: cx - HALF - offset.O, x1: cx + HALF + offset.E, z0: cz - HALF - offset.N, z1: cz + HALF + offset.S };
       const hole = piece.tipo === 'hoyo' && holePosition ? { x: holePosition.x, z: holePosition.z } : null;
-      roca.push(...rockColumn({ rect, sides, top, bottom, hole, noise }));
+      if (chosen === 'roca') roca.push(...rockColumn({ rect, sides, top, bottom, hole, noise }));
+      else {
+        const { solid, slits } = wallColumn({ rect, sides, top, bottom, hole });
+        muralla.push(...solid);
+        saeteras.push(...slits);
+      }
       continue;
     }
 
@@ -117,7 +132,7 @@ export function buildSupports({ holeData, grid, pieces, walls, flatY, holePositi
   }
   for (const p of pillars.values()) madera.push(pillar(p.x, p.z, p.top, bottom));
   for (const b of beams.values()) madera.push(beam(b.a, b.b, b.top));
-  return { roca, madera };
+  return { roca, madera, muralla, saeteras };
 }
 
 // ¿Lleva pared la pieza por este lado del mundo? (automática o suya)
@@ -127,10 +142,14 @@ function hasWall(piece, side, walls) {
   return Boolean(own?.includes(worldToLocalSide(side, piece.rot)));
 }
 
-// Roca o madera para una pieza
+// Roca, madera o muralla para una pieza ('ninguno': el puente y el hueco, si no se pide otro).
+// 'muralla' solo si se pide: 'auto' nunca la elige
 function styleOf(piece, holeData, height, region) {
-  const chosen = piece.params.soportes ?? holeData.soportes ?? 'auto';
-  if (chosen === 'roca' || chosen === 'madera') return chosen;
+  const own = piece.params.soportes;
+  if (own === undefined && NO_SUPPORT_PIECES.includes(piece.tipo)) return 'ninguno';
+  if (piece.tipo === 'hueco') return 'ninguno'; // sin suelo, nunca lleva soporte
+  const chosen = own ?? holeData.soportes ?? 'auto';
+  if (chosen === 'roca' || chosen === 'madera' || chosen === 'muralla') return chosen;
   if (NARROW[piece.tipo]) return 'madera';
   if (height < LOW) return 'roca';
   if (region.size >= BIG && height >= TALL) return 'roca';
@@ -142,7 +161,7 @@ function styleOf(piece, holeData, height, region) {
 // { size, nearGap (junto a un hueco entre dos casillas, como el de un salto), seed }
 function levelRegions(grid, pieces) {
   const result = new Map();
-  const solid = (p) => p && !NARROW[p.tipo];
+  const solid = (p) => p && !NARROW[p.tipo] && p.tipo !== 'hueco';
   for (const start of pieces) {
     if (result.has(start) || !solid(start)) continue;
     const members = [];

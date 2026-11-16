@@ -341,22 +341,25 @@ function testRestIdentity(holeId) {
 
 // --- H. Uniones limpias (laboratorio) ---
 
-const SMOOTH_LANES = ['joroba', 'peralte', 'pasarela', 'medio-tubo', 'tubo'];
+// Los del laboratorio (lab) y, del prompt 15, los del laboratorio del castillo (lab-castillo)
+const SMOOTH_LANES = ['joroba', 'peralte', 'pasarela', 'medio-tubo', 'tubo', 'puente-cuerda', 'puente-cadena', 'puente-baja', 'puente-ninguna', 'arco'];
 const SMOOTH_SPEEDS = [3, 4];
 
 function testSmoothJoins(holeId) {
   const data = getHole(holeId);
   const problems = [];
+  const tested = [];
   for (const lane of SMOOTH_LANES) {
     const p = data.laboratorio.puntos[lane];
     if (!p) continue;
+    tested.push(lane);
     for (const speed of SMOOTH_SPEEDS) {
       // Desde 0,6 m antes del centro de la primera casilla del carril, hacia el norte
       const bounces = rollingBounces(data, { x: p.x, y: p.y, z: p.z + 0.6 }, { x: 0, z: -1 }, speed);
       if (bounces > 0) problems.push(`${lane} a ${speed} m/s: ${bounces} bote(s)`);
     }
   }
-  return { problems, info: problems.length ? '' : `${SMOOTH_LANES.join(', ')}: sin botes a ${SMOOTH_SPEEDS.join(' y ')} m/s` };
+  return { problems, info: problems.length ? '' : `${tested.join(', ')}: sin botes a ${SMOOTH_SPEEDS.join(' y ')} m/s` };
 }
 
 // --- D. Flujo real de la partida ---

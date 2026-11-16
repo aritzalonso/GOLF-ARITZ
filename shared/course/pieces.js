@@ -35,16 +35,15 @@ import {
   circlePoints,
   cup,
   extrudeXZ,
-  cylinderBetween,
-  tubeAlong,
   sphereAt,
 } from './geometry.js';
-import { CAP_RADIUS } from './walls.js';
-import { HALF, FLAT, HIGH, SQUARE, bottomPlate } from './pieceKit.js';
+import { CAP_RADIUS, addWallCap, skirtTag } from './wallStyles.js';
+import { HALF, FLAT, HIGH, SQUARE, bottomPlate, mergeParts } from './pieceKit.js';
 // Piezas del prompt 12, en sus propios archivos
 import { JUMP_PIECES } from './jumpPieces.js';
 import { BANKED_PIECES } from './bankedPieces.js';
 import { TUBE_PIECES } from './tubePieces.js';
+import { CASTLE_PIECES } from './castlePieces.js'; // prompt 15
 
 const CUP_SEGMENTS = 32; // lados del agujero y de la copa
 const ARC_SEGMENTS = 24; // trozos del arco de la curva
@@ -121,7 +120,7 @@ const rampa = {
     // y debajo de cada una su faldón hasta el fondo del zócalo
     const walls = [];
     const skirts = [];
-    const caps = [];
+    const caps = {};
     for (const [x0, x1] of [
       [HALF, HALF + WALL_THICKNESS],
       [-HALF - WALL_THICKNESS, -HALF],
@@ -133,21 +132,18 @@ const rampa = {
       skirts.push(block({ ...strip, bottom: ctx.bottom, top: rampHeight, withTop: false }));
       // Remate inclinado siguiendo la pendiente
       const x = (x0 + x1) / 2;
-      caps.push(
-        cylinderBetween(
-          { x, y: rampHeight(x, HALF) + WALL_HEIGHT, z: HALF },
-          { x, y: rampHeight(x, -HALF) + WALL_HEIGHT, z: -HALF },
-          CAP_RADIUS,
-        ),
-      );
+      addWallCap(caps, [
+        { x, y: rampHeight(x, HALF) + WALL_HEIGHT, z: HALF },
+        { x, y: rampHeight(x, -HALF) + WALL_HEIGHT, z: -HALF },
+      ], ctx.wallStyle);
     }
 
     return {
       parts: {
         suelo: [geometryFromPositions(floor)],
         pared: walls,
-        remate: caps,
-        base: [...skirts, bottomPlate(SQUARE, ctx)],
+        // Los faldones, de tierra bajo la madera y de piedra bajo los muros de piedra (wallStyles.js)
+        ...mergeParts(caps, { base: [bottomPlate(SQUARE, ctx)] }, { [skirtTag(ctx.wallStyle)]: skirts }),
       },
     };
   },
@@ -178,8 +174,8 @@ const curva = {
       parts: {
         suelo: [polygon(quarter)],
         pared: [extrudeXZ(ring, 0, WALL_HEIGHT, { withBottom: false })],
-        remate: [tubeAlong(capLine, CAP_RADIUS), sphereAt(capLine[0], CAP_RADIUS), sphereAt(capLine.at(-1), CAP_RADIUS)],
-        base: [extrudeXZ(ring, ctx.bottom, 0, { withTop: false }), bottomPlate(quarter, ctx)],
+        ...addWallCap({}, capLine, ctx.wallStyle),
+        ...mergeParts({ base: [bottomPlate(quarter, ctx)] }, { [skirtTag(ctx.wallStyle)]: [extrudeXZ(ring, ctx.bottom, 0, { withTop: false })] }),
       },
     };
   },
@@ -201,4 +197,4 @@ const agua = {
   },
 };
 
-export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva, agua, ...JUMP_PIECES, ...BANKED_PIECES, ...TUBE_PIECES };
+export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva, agua, ...JUMP_PIECES, ...BANKED_PIECES, ...TUBE_PIECES, ...CASTLE_PIECES };

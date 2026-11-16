@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { createSky, createClouds } from './sky.js';
 import { createWater } from './water.js';
 import { createVegetation } from './vegetation.js';
+import { createEnclosure } from './enclosure.js';
 
 const BIG_HOLE = 30; // m: a partir de aquí, un hoyo es "grande" para la sombra
 
@@ -17,7 +18,10 @@ export function createEnvironment({ scene, root = scene, renderer, sun, sunDirec
   const clouds = createClouds(theme, course.terrain.center);
   const water = createWater(theme, course, sunDirection);
   const vegetation = createVegetation(theme, course.terrain, course.bounds);
-  root.add(sky.object, clouds.object, water.object, vegetation.object);
+  const enclosure = createEnclosure(course, theme); // muros y antorchas de las mazmorras (prompt 15)
+  root.add(sky.object, clouds.object, water.object, vegetation.object, enclosure.object);
+  // Dentro de un recinto (mazmorras) no hay mar: se vería por encima de los muros desde arriba
+  if (theme.enclosure) water.object.visible = false;
 
   let time = 0;
   // En un hoyo grande la sombra se reparte por más metros y se ve borrosa: en calidad media y alta
@@ -32,6 +36,7 @@ export function createEnvironment({ scene, root = scene, renderer, sun, sunDirec
       sky.update(camera);
       clouds.update(dt);
       water.update(time);
+      enclosure.update(time);
     },
 
     // preset: uno de QUALITY_PRESETS (quality.js)
@@ -47,7 +52,8 @@ export function createEnvironment({ scene, root = scene, renderer, sun, sunDirec
       }
       sun.shadow.radius = preset.shadowRadius;
       vegetation.setDensity(preset.vegetation);
-      clouds.setCount(preset.clouds);
+      // El tema dice qué parte de las nubes se ven (en las mazmorras, ninguna)
+      clouds.setCount(Math.round(preset.clouds * theme.clouds.amount));
     },
   };
 }

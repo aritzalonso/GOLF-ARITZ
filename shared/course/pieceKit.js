@@ -2,8 +2,8 @@
 
 import * as THREE from 'three';
 import { TILE_SIZE, WALL_HEIGHT, WALL_THICKNESS } from '../constants.js';
-import { UP, DOWN, pushTriangle, geometryFromPositions, polygon, quadPrism, tubeAlong, sphereAt } from './geometry.js';
-import { CAP_RADIUS } from './walls.js';
+import { UP, DOWN, pushTriangle, geometryFromPositions, polygon, quadPrism } from './geometry.js';
+import { addWallCap, skirtTag } from './wallStyles.js';
 
 export const HALF = TILE_SIZE / 2;
 
@@ -31,11 +31,13 @@ export function steps(from, to, segments) {
 // siguiendo la altura del suelo en ese borde: floorAt(x, z), con x = ±HALF. Debajo de cada pared,
 // su faldón hasta el fondo del zócalo; encima, el remate redondeado. Se hace a trozos a lo largo
 // de z, así sigue cualquier perfil (joroba, rampa de salto, medio tubo…).
-// extra: altura de más sobre WALL_HEIGHT (paredes más altas)
+// extra: altura de más sobre WALL_HEIGHT (paredes más altas).
+// Devuelve { pared, base, …remate } (el remate según el estilo de pared: tag 'remate' o
+// 'albardilla'; ver wallStyles.js). Con mergeParts se juntan con el resto de partes de la pieza
 export function sideWalls(ctx, floorAt, { segments = 16, extra = 0 } = {}) {
   const pared = [];
   const base = [];
-  const remate = [];
+  const caps = {};
   const zs = steps(HALF, -HALF, segments);
   for (const [x0, x1, edgeX] of [
     [HALF, HALF + WALL_THICKNESS, HALF],
@@ -53,13 +55,22 @@ export function sideWalls(ctx, floorAt, { segments = 16, extra = 0 } = {}) {
       // Entre dos trozos seguidos, la cara que comparten no hace falta
       const skipSides = [...(i > 0 ? [0] : []), ...(i < segments - 1 ? [2] : [])];
       pared.push(quadPrism(corners, { bottom: floor, top, withBottom: false, skipSides }));
-      base.push(quadPrism(corners, { bottom: ctx.bottom, top: floor, withTop: false, skipSides }));
+      const skirt = quadPrism(corners, { bottom: ctx.bottom, top: floor, withTop: false, skipSides });
+      if (skirtTag(ctx.wallStyle) === 'base') base.push(skirt);
+      else (caps.zocalo ??= []).push(skirt); // bajo un muro de piedra, piedra (wallStyles.js)
     }
     const x = (x0 + x1) / 2;
     const capLine = zs.map((z) => ({ x, y: top(x, z), z }));
-    remate.push(tubeAlong(capLine, CAP_RADIUS), sphereAt(capLine[0], CAP_RADIUS), sphereAt(capLine.at(-1), CAP_RADIUS));
+    addWallCap(caps, capLine, ctx.wallStyle);
   }
-  return { pared, base, remate };
+  return { pared, base, ...caps };
+}
+
+// Junta varias listas de partes ({ tag: [geometrías] }) en una sola
+export function mergeParts(...list) {
+  const out = {};
+  for (const parts of list) for (const [tag, geometries] of Object.entries(parts)) (out[tag] ??= []).push(...geometries);
+  return out;
 }
 
 // Superficie hecha con una rejilla de puntos: rows[i][j] = { x, y, z }. Cada cuadrito de la rejilla

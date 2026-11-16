@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { CUP_RADIUS } from '../constants.js';
-import { UP, pushTriangle, geometryFromPositions, polygon, block, cylinderBetween } from './geometry.js';
+import { UP, pushTriangle, geometryFromPositions, polygon, block, cylinderBetween, quadPrism } from './geometry.js';
 import { smoothstep } from './random.js';
 
 // --- Roca ---
@@ -90,6 +90,95 @@ export function rockColumn({ rect, sides, top, bottom, hole, noise }) {
   const holes = hole ? [circle(hole, CUP_RADIUS + 0.06, 20)] : [];
   const cap = polygon(ring.map((p) => ({ x: p.x, z: p.z })), holes, top, UP);
   return [faces, cap];
+}
+
+// --- Muralla (prompt 15) ---
+// Columna de sillería: como la de roca, pero con caras planas (la textura pone los bloques) y, en
+// los lados expuestos, contrafuertes y saeteras. Mismos parámetros que rockColumn (sin noise).
+// Los contrafuertes salen solo hacia fuera de los lados 'expuesta' y empiezan BUTTRESS_DROP por
+// debajo del borde: nunca invaden el juego. Devuelve { solid: [geometrías], slits: [geometrías] }
+const BUTTRESS_OUT = 0.25; // cuánto sale el contrafuerte
+const BUTTRESS_WIDTH = 0.34;
+const BUTTRESS_DROP = 0.5; // empieza tanto por debajo de la parte de arriba de la muralla
+const BUTTRESS_SLOPE = 0.3; // su parte de arriba baja esto hacia fuera (inclinada)
+const SLIT_MIN_HEIGHT = 1.5; // caras más bajas no llevan saeteras
+const SLIT = { width: 0.07, height: 0.42, out: 0.012 };
+
+export function wallColumn({ rect, sides, top, bottom, hole }) {
+  const { x0, x1, z0, z1 } = rect;
+  const defs = [
+    { side: 'N', from: { x: x0, z: z0 }, to: { x: x1, z: z0 }, normal: { x: 0, z: -1 } },
+    { side: 'E', from: { x: x1, z: z0 }, to: { x: x1, z: z1 }, normal: { x: 1, z: 0 } },
+    { side: 'S', from: { x: x1, z: z1 }, to: { x: x0, z: z1 }, normal: { x: 0, z: 1 } },
+    { side: 'O', from: { x: x0, z: z1 }, to: { x: x0, z: z0 }, normal: { x: -1, z: 0 } },
+  ];
+  const out = [];
+  const solid = [];
+  const slits = [];
+  for (const def of defs) {
+    if (sides[def.side] === 'oculta') continue;
+    const a = new THREE.Vector3(def.from.x, top, def.from.z);
+    const b = new THREE.Vector3(def.to.x, top, def.to.z);
+    const c = new THREE.Vector3(def.to.x, bottom, def.to.z);
+    const d = new THREE.Vector3(def.from.x, bottom, def.from.z);
+    pushTriangle(out, a, b, c, new THREE.Vector3(def.normal.x, 0, def.normal.z));
+    pushTriangle(out, a, c, d, new THREE.Vector3(def.normal.x, 0, def.normal.z));
+    if (sides[def.side] !== 'expuesta') continue;
+
+    // Contrafuertes: uno en el centro del lado (y uno en cada esquina si el lado de al lado
+    // también está expuesto, en diagonal no: se ponen en los dos lados, junto a la esquina)
+    const length = Math.hypot(def.to.x - def.from.x, def.to.z - def.from.z);
+    const along = { x: (def.to.x - def.from.x) / length, z: (def.to.z - def.from.z) / length };
+    const height = top - bottom;
+    if (height > BUTTRESS_DROP + 0.4) {
+      for (const t of [BUTTRESS_WIDTH / 2, length / 2, length - BUTTRESS_WIDTH / 2]) {
+        solid.push(buttress(def.from, along, def.normal, t, top - BUTTRESS_DROP, bottom));
+      }
+    }
+    // Saeteras: rendijas oscuras entre los contrafuertes, a un tercio de la altura
+    if (height >= SLIT_MIN_HEIGHT) {
+      for (const t of [length * 0.27, length * 0.73]) {
+        const cx = def.from.x + along.x * t + def.normal.x * SLIT.out;
+        const cz = def.from.z + along.z * t + def.normal.z * SLIT.out;
+        const y = top - Math.min(0.9, height * 0.35);
+        const hw = SLIT.width / 2;
+        slits.push(
+          block({
+            x0: cx - Math.abs(along.x) * hw - Math.abs(def.normal.x) * SLIT.out,
+            x1: cx + Math.abs(along.x) * hw + Math.abs(def.normal.x) * SLIT.out,
+            z0: cz - Math.abs(along.z) * hw - Math.abs(def.normal.z) * SLIT.out,
+            z1: cz + Math.abs(along.z) * hw + Math.abs(def.normal.z) * SLIT.out,
+            bottom: y - SLIT.height / 2,
+            top: y + SLIT.height / 2,
+          }),
+        );
+      }
+    }
+  }
+  const holes = hole ? [circle(hole, CUP_RADIUS + 0.06, 20)] : [];
+  const cap = polygon(
+    defs.map((def) => def.from),
+    holes,
+    top,
+    UP,
+  );
+  return { solid: [geometryFromPositions(out), cap, ...solid], slits };
+}
+
+// Contrafuerte pegado a una cara: from + along × t es su centro en la cara; sale hacia normal.
+// La parte de arriba baja hacia fuera (inclinada), como los de verdad
+function buttress(from, along, normal, t, top, bottom) {
+  const h = BUTTRESS_WIDTH / 2;
+  const base = { x: from.x + along.x * t, z: from.z + along.z * t };
+  const corners = [
+    { x: base.x - along.x * h, z: base.z - along.z * h },
+    { x: base.x + along.x * h, z: base.z + along.z * h },
+    { x: base.x + along.x * h + normal.x * BUTTRESS_OUT, z: base.z + along.z * h + normal.z * BUTTRESS_OUT },
+    { x: base.x - along.x * h + normal.x * BUTTRESS_OUT, z: base.z - along.z * h + normal.z * BUTTRESS_OUT },
+  ];
+  // Distancia hacia fuera desde la cara: 0 en la cara, BUTTRESS_OUT en la punta
+  const outward = (x, z) => (x - base.x) * normal.x + (z - base.z) * normal.z;
+  return quadPrism(corners, { bottom, top: (x, z) => top - (outward(x, z) / BUTTRESS_OUT) * BUTTRESS_SLOPE, withBottom: false });
 }
 
 function circle(center, radius, segments) {

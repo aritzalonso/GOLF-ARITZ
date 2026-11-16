@@ -1,19 +1,23 @@
 // Piedra (2 × 2 m): losas desiguales en filas desplazadas (cada una de 50 cm de alto), con juntas
 // hundidas, tonos distintos por losa, bordes biselados, grietas y astillas.
 
+// Prompt 15: los colores salen del tema (theme.stone: light = las losas, dark = el detalle), así las
+// losas del castillo son de su piedra cálida y las de las mazmorras, húmedas. Pradera conserva los de
+// antes (0x9c9a94 y 0x6f6d68).
+
 import { surfaceMaps, css, mix, gray } from './textureKit.js';
 
-const BASE = 0x9c9a94;
-const DETAIL = 0x6f6d68;
 const ROWS = 4;
 const ROW_HEIGHT = 256 / ROWS;
 
-export const stoneMaps = () =>
+export const stoneMaps = (theme) =>
   surfaceMaps(
-    'stone',
+    `stone:${theme.name}`,
     41,
     (s) => {
       const { c, h, random, wrap } = s;
+      const BASE = theme.stone.light;
+      const DETAIL = theme.stone.dark;
       // Todo es junta; las losas se dibujan encima
       c.fillStyle = css(mix(DETAIL, 0x000000, 0.4));
       c.fillRect(0, 0, 256, 256);

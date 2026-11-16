@@ -97,6 +97,8 @@ export const SURFACES = {
   nieve: { friction: 0.8, restitution: 0.05, rolling: 3.0 },
   goma: { friction: 0.9, restitution: 0.85, rolling: 1.2 },
   arena: { friction: 0.9, restitution: 0.0, rolling: 5.0 },
+  // Prompt 15: alfombra del castillo. Frena un poco más que el césped y rebota poco (tela)
+  alfombra: { friction: 0.7, restitution: 0.25, rolling: 1.6 },
   copa: { friction: 0.5, restitution: 0.1, rolling: 1.0 },
   // Interno: el plástico liso de los tubos (pieza 'tubo')
   tubo: { friction: 0.3, restitution: 0.25, rolling: 0.6 },
@@ -162,4 +164,4 @@ export const SERVER_LOOP_RATE = 120;
 // Superficies que sacan la bola de límites en cuanto las toca: el terreno de la isla (fuera del
 // recorrido) y las zonas prohibidas. El agua no está aquí: la física decide si la bola rebota
 // sobre ella o se hunde (y entonces avisa a las reglas con el evento 'hundida').
-export const OUT_OF_BOUNDS_SURFACES = ['zona-fuera', 'terreno', 'soporte-roca', 'soporte-madera'];
+export const OUT_OF_BOUNDS_SURFACES = ['zona-fuera', 'terreno', 'soporte-roca', 'soporte-madera', 'soporte-muralla'];

@@ -54,8 +54,7 @@ const rampaSalto = {
     return {
       parts: {
         suelo: [profileFloor(zs, height)],
-        pared: walls.pared,
-        remate: walls.remate,
+        ...walls,
         base: [...walls.base, front, bottomPlate(SQUARE, ctx)],
         decoracion: stripes,
       },
@@ -106,8 +105,7 @@ const joroba = {
     return {
       parts: {
         suelo: [profileFloor(steps(HALF, -HALF, BUMP_SEGMENTS), height)],
-        pared: walls.pared,
-        remate: walls.remate,
+        ...walls,
         base: [...walls.base, bottomPlate(SQUARE, ctx)],
       },
     };

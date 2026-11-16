@@ -58,6 +58,12 @@ export function addBox(body, { size, at = [0, 0, 0], rotation = IDENTITY, tag, m
   }
 }
 
+// Solo el colisionador de una caja (sin dibujo): para los aspectos (prompt 15) que dibujan algo
+// más detallado (una reja, una hoja de hacha) pero chocan como una caja sencilla
+export function addCollider(body, { size, at = [0, 0, 0], rotation = IDENTITY, material = 'madera', surface = 'pared', round = 0 }) {
+  body.colliders.push({ shape: 'caja', half: size.map((s) => s / 2 - round), round, position: at, rotation, material, tag: surface });
+}
+
 // Zona invisible (sensor): no choca, solo detecta que la bola está dentro y ejecuta "action"
 // en cada paso (acelerador, trampolín, viento del ventilador, portal, boca del cañón…)
 export function addZone(body, { size, at = [0, 0, 0], rotation = IDENTITY, action }) {

@@ -10,6 +10,7 @@
     "start": "node server/index.js --partida",
     "partida": "npm run build && npm start",
     "check:course": "node scripts/checkCourse.js",
+    "check:themes": "node scripts/checkThemes.js",
     "sim": "node scripts/simShot.js",
     "test:rules": "node scripts/testRules.js",
     "check:bounce": "node scripts/bounceCheck.js",

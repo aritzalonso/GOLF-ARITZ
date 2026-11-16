@@ -193,20 +193,23 @@ function createLabFolder(gui, { network, onLoadHole }) {
   folder.add({ back: () => onLoadHole('hole01') }, 'back').name('Volver a hole01');
   folder.add({ hole02: () => onLoadHole('hole02') }, 'hole02').name('Cargar hole02 (obstáculos)');
   folder.add({ hole03: () => onLoadHole('hole03') }, 'hole03').name('Cargar hole03 (cañón y agua)');
+  folder.add({ castle: () => onLoadHole('lab-castillo') }, 'castle').name('Cargar laboratorio del castillo');
 
-  // Controles que solo sirven dentro del laboratorio (se desactivan en los demás hoyos)
+  // Controles que solo sirven dentro de un laboratorio (se desactivan en los demás hoyos). Las zonas y
+  // los suelos para dejar caer salen de los datos del laboratorio cargado (lab o lab-castillo)
   let labData = null;
   const choice = { spot: 'pista', surface: 'cesped' };
   const above = (point, height) => ({ x: point.x, y: point.y + BALL_RADIUS + height, z: point.z });
   const goTo = () => labData && network.send(C2S.DEBUG_PLACE, above(labData.puntos[choice.spot], 0));
   const drop = (height) => labData && network.send(C2S.DEBUG_DROP, above(labData.caidas[choice.surface], height));
-  const labOnly = [
-    folder.add(choice, 'spot', ['pista', 'hielo', 'arena', 'goma', 'paredes', 'salto', 'plataforma', 'obstaculos', 'ascensor', 'alto', 'acelerador', 'seta', 'trampolin', 'cinta', 'ventilador', 'teletransporte', 'canon', 'agua', 'salto-suave', 'salto-medio', 'salto-fuerte', 'pasarela', 'peralte', 'caida', 'caida-2', 'joroba', 'medio-tubo', 'tubo']).name('Zona'),
-    folder.add({ goTo }, 'goTo').name('Ir a la zona'),
-    folder.add(choice, 'surface', ['cesped', 'piedra', 'hielo', 'nieve', 'goma', 'arena']).name('Caer sobre'),
+  let spotController = folder.add(choice, 'spot', ['pista']).name('Zona');
+  const goToController = folder.add({ goTo }, 'goTo').name('Ir a la zona');
+  let surfaceController = folder.add(choice, 'surface', ['cesped']).name('Caer sobre');
+  const dropControllers = [
     folder.add({ drop1: () => drop(1) }, 'drop1').name('Dejar caer desde 1 m'),
     folder.add({ drop2: () => drop(2) }, 'drop2').name('Dejar caer desde 2 m'),
   ];
+  const labOnly = () => [spotController, goToController, surfaceController, ...dropControllers];
 
   // Medidas del último golpe (las manda el servidor al terminar; ver shared/physics/shotStats.js)
   const shot = { distance: '—', straight: '—', maxHeight: '—', airTime: '—', bounces: '—', time: '—', end: '—' };
@@ -226,7 +229,16 @@ function createLabFolder(gui, { network, onLoadHole }) {
   return {
     setHole(holeData) {
       labData = holeData.laboratorio ?? null;
-      for (const controller of labOnly) controller.enable(Boolean(labData));
+      if (labData) {
+        // Las listas de este laboratorio (options() cambia el control por uno nuevo)
+        const spots = Object.keys(labData.puntos);
+        const surfaces = Object.keys(labData.caidas ?? {});
+        if (!spots.includes(choice.spot)) choice.spot = spots[0];
+        if (!surfaces.includes(choice.surface)) choice.surface = surfaces[0];
+        spotController = spotController.options(spots).name('Zona');
+        surfaceController = surfaceController.options(surfaces.length ? surfaces : ['—']).name('Caer sobre');
+      }
+      for (const controller of labOnly()) controller.enable(Boolean(labData));
     },
     setShotStats(stats) {
       Object.assign(shot, {

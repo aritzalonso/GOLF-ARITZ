@@ -13,16 +13,31 @@ import { iceMaps } from './textures/ice.js';
 import { snowMaps } from './textures/snow.js';
 import { rubberMaps } from './textures/rubber.js';
 import { stoneMaps } from './textures/stone.js';
-import { woodMaps } from './textures/wood.js';
+import { woodMaps, floorPlankMaps } from './textures/wood.js';
+import { sillarMaps } from './textures/sillar.js';
+import { cobbleMaps } from './textures/cobble.js';
+import { carpetMaps } from './textures/carpet.js';
 
 export { setMaxAnisotropy, setTextureSize, getTextureSize, textureStats } from './textures/textureKit.js';
-export { grassMaps, woodMaps };
+export { grassMaps, woodMaps, sillarMaps };
 export { createRockMaterial } from './textures/rockMaterial.js';
 
-// Superficie (color + relieve) de un material del suelo: 'hielo', 'arena', 'goma', 'nieve' o 'piedra'.
-// Un material desconocido se dibuja como piedra. Devuelve { map, normalMap }
-const SURFACE_MAPS = { piedra: stoneMaps, hielo: iceMaps, nieve: snowMaps, goma: rubberMaps, arena: sandMaps };
-export const surfaceMaps = (material) => (SURFACE_MAPS[material] ?? stoneMaps)();
+// Superficie (color + relieve) de un aspecto del suelo o de una pared: 'hielo', 'arena', 'goma',
+// 'nieve', 'piedra' o 'losas', y del prompt 15 'adoquines', 'tablones' y 'alfombra'. Lo desconocido
+// se dibuja como losas de piedra. Devuelve { map, normalMap }
+const SURFACE_MAPS = {
+  piedra: stoneMaps,
+  losas: stoneMaps,
+  hielo: iceMaps,
+  nieve: snowMaps,
+  goma: rubberMaps,
+  arena: sandMaps,
+  adoquines: cobbleMaps,
+  tablones: floorPlankMaps,
+  madera: floorPlankMaps,
+  alfombra: carpetMaps,
+};
+export const surfaceMaps = (look, theme) => (SURFACE_MAPS[look] ?? stoneMaps)(theme);
 
 // Flechas del acelerador: chevrones amarillos sobre fondo transparente, apuntando "arriba" de la
 // textura (hacia el norte de la placa). El cliente la desplaza para que parezcan avanzar.
