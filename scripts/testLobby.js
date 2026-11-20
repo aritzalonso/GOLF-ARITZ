@@ -19,6 +19,8 @@ import { COURSES, COURSE_THEMES, courseStats, isCourseAvailable } from '../share
 import { defaultLobbySettings } from '../shared/lobbySettings.js';
 
 const PORT = 3198;
+// Un recorrido que aún no tiene hoyos ("próximamente"): elegirlo tiene que fallar
+const EMPTY_COURSE = Object.values(COURSES).find((course) => !isCourseAvailable(course))?.id;
 const RECONNECT_MS = 400;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -107,7 +109,7 @@ await waitFor(() => C.lobby?.jugadores.length === 3);
   B.socket.emit(C2S.START);
   await sleep(300);
   if (B.lobby.estado !== 'sala') problems.push('un no-anfitrión ha empezado la partida');
-  for (const bad of [{ maxStrokes: 50 }, { maxStrokes: 4 }, { holeTime: 61 }, { resetPenalty: 'sí' }, { course: 'lab' }, { course: 'fortaleza' }, { trampa: 1 }]) {
+  for (const bad of [{ maxStrokes: 50 }, { maxStrokes: 4 }, { holeTime: 61 }, { resetPenalty: 'sí' }, { course: 'lab' }, { course: EMPTY_COURSE }, { trampa: 1 }]) {
     const result = await request(A, C2S.SETTINGS, bad);
     if (result.ok) problems.push(`se ha aceptado un ajuste no válido: ${JSON.stringify(bad)}`);
   }

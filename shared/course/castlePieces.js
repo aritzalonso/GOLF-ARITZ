@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { TILE_SIZE } from '../constants.js';
 import { polygon, block, tubeAlong, pushQuad, pushTriangle, geometryFromPositions } from './geometry.js';
 import { HALF, FLAT, SQUARE, bottomPlate, sideWalls, mergeParts } from './pieceKit.js';
+import { addWallCap, skirtTag } from './wallStyles.js';
 
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
@@ -228,12 +229,42 @@ const hueco = {
       block({ x0: -HALF, x1: -HALF + t, z0: -HALF, z1: HALF, bottom, top: -0.002, withTop: false }),
       block({ x0: HALF - t, x1: HALF, z0: -HALF, z1: HALF, bottom, top: -0.002, withTop: false }),
     ];
-    const parts = { base: skirts };
+    // Faldones de piedra si las paredes son de piedra (como el zócalo de los muros), de tierra si no
+    const parts = { [skirtTag(ctx.wallStyle)]: skirts };
     if (water) parts.agua = [polygon(SQUARE, [], -depth)];
     return { parts };
   },
 };
 
-export const CASTLE_PIECES = { puente, arco, tunel, hueco };
+// --- muralla (prompt 16a) ---
+// Lienzo de muralla: un bloque macizo de piedra a su `nivel`, con almenas por arriba, que NO conecta
+// con nada. Las casillas de juego de al lado llevan pared contra él, sin aviso (es a propósito:
+// `wallBlock`). Es inalcanzable: todo él es "pared" (si la bola se para encima, está fuera). Debajo
+// lleva soporte de muralla (si la pieza no pide otro). Entre dos murallas seguidas no hay almenas.
+const murallaPiece = {
+  sides: [null, null, null, null],
+  wallBlock: true,
+  defaultSupport: 'muralla',
+  build(ctx) {
+    const block_ = block({ x0: -HALF, x1: HALF, z0: -HALF, z1: HALF, bottom: ctx.bottom, top: 0, withBottom: false });
+    const parts = { macizo: [block_] };
+    const style = ctx.wallStyle === 'madera' ? 'almena' : ctx.wallStyle;
+    const inset = HALF - 0.075; // las almenas, por el borde
+    const edges = [
+      [{ x: -HALF, y: 0, z: -inset }, { x: HALF, y: 0, z: -inset }], // N
+      [{ x: inset, y: 0, z: -HALF }, { x: inset, y: 0, z: HALF }], // E
+      [{ x: -HALF, y: 0, z: inset }, { x: HALF, y: 0, z: inset }], // S
+      [{ x: -inset, y: 0, z: -HALF }, { x: -inset, y: 0, z: HALF }], // O
+    ];
+    edges.forEach((line, side) => {
+      const next = ctx.neighbor(side);
+      if (next?.type?.wallBlock && next.level === (ctx.params.nivel ?? 0)) return; // sigue la muralla
+      addWallCap(parts, line, style);
+    });
+    return { parts };
+  },
+};
+
+export const CASTLE_PIECES = { puente, arco, tunel, hueco, muralla: murallaPiece };
 // Piezas sin soportes debajo (supports.js): el puente cuelga y el hueco no tiene suelo
 export const NO_SUPPORT_PIECES = ['puente', 'hueco'];

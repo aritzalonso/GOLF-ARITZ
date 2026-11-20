@@ -30,7 +30,7 @@ const TYPES = {
   grassTuft: { model: grassTuftGeometry, margin: 0.5, scale: [0.7, 1.4], sink: 0, maxSlope: 0.7, shore: 0.35, shadow: false, doubleSided: true },
   // Castillo (prompt 15): las torres, lejos del recorrido (son grandes y taparían la cámara)
   tower: { model: towerGeometry, margin: 7, scale: [0.8, 1.25], sink: 0.02, maxSlope: 0.3, shore: 0.8, shadow: true },
-  banner: { model: bannerGeometry, margin: 1.4, scale: [0.9, 1.15], sink: 0, maxSlope: 0.5, shore: 0.5, shadow: true, doubleSided: true },
+  banner: { model: bannerGeometry, margin: 3, scale: [0.9, 1.15], sink: 0, maxSlope: 0.5, shore: 0.5, shadow: true, doubleSided: true },
   barrel: { model: barrelGeometry, margin: 1, scale: [0.85, 1.15], sink: 0, maxSlope: 0.4, shore: 0.4, shadow: true },
   crate: { model: crateGeometry, margin: 1, scale: [0.8, 1.3], sink: 0, maxSlope: 0.4, shore: 0.4, shadow: true },
 };

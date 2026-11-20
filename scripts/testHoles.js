@@ -36,7 +36,7 @@ import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';
 import { createHoleRules } from '../shared/rules/holeRules.js';
 import { HOLES, getHole } from '../shared/holes/index.js';
-import { COURSES } from '../shared/courses/index.js';
+import { COURSES, isCourseAvailable } from '../shared/courses/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { BALL_RADIUS, CUP_RADIUS, CUP_DEPTH } from '../shared/constants.js';
 import { playShots, describeShot, jumpWindow, randomHoleInOnes, directionOf, aimShot, rollingBounces, hasMovingObstacles, inMoment } from './holeRoutes.js';
@@ -364,7 +364,8 @@ function testSmoothJoins(holeId) {
 
 // --- D. Flujo real de la partida ---
 
-async function testRealFlow(goodShots) {
+// courseId: el recorrido que se juega (el anfitrión lo elige en la sala antes de empezar)
+async function testRealFlow(goodShots, courseId) {
   const port = 3180;
   // Escala 0,5: un hoyo de 3 min dura 90 s (tiempo de sobra para jugar la ruta entera)
   const server = spawn(process.execPath, ['server/index.js', '--port', String(port), '--silencioso', '--escala-tiempo', '0.5'], {
@@ -393,8 +394,10 @@ async function testRealFlow(goodShots) {
     const reply = await new Promise((resolve) => socket.emit(C2S.JOIN, { nombre: 'Prueba', color: 'rojo', llave: 'llave-test-holes' }, resolve));
     client.you = reply.you;
     const me = () => client.players.find((p) => p.id === reply.you);
+    const chosen = await new Promise((resolve) => socket.emit(C2S.SETTINGS, { course: courseId }, resolve));
+    if (!chosen?.ok) throw new Error(`no se puede elegir el recorrido "${courseId}": ${JSON.stringify(chosen)}`);
     socket.emit(C2S.START);
-    const holes = COURSES[client.game?.recorrido]?.hoyos ?? Object.values(COURSES)[0].hoyos;
+    const holes = COURSES[courseId].hoyos;
     for (let index = 0; index < holes.length; index++) {
       if (!(await waitFor(() => client.game?.estado === 'jugando' && client.game.hoyo === index, 15000))) {
         problems.push(`no empieza el hoyo ${index + 1}`);
@@ -511,7 +514,10 @@ if (runFlow) {
     if (!goodShots.has(holeId) && !getHole(holeId).rutaPrueba) goodShots.set(holeId, testPutts(holeId).goodShot);
   }
   console.log('\nFlujo real de la partida');
-  report('D. Embocar en cada hoyo del recorrido, uno detrás de otro', await testRealFlow(goodShots));
+  // Cada recorrido que se puede jugar, entero, en su propio servidor
+  for (const course of Object.values(COURSES).filter(isCourseAvailable)) {
+    report(`D. ${course.nombre}: embocar en cada hoyo del recorrido, uno detrás de otro`, await testRealFlow(goodShots, course.id));
+  }
 }
 
 console.log(`\n${total - failures} de ${total} pruebas OK${warnings ? ` · ${warnings} aviso(s)` : ''}\n`);

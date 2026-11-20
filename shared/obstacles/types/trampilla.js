@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { TILE_SIZE } from '../../constants.js';
 import { createBody, addCollider, addDecoration, axisRotation } from '../parts.js';
 import { hingeCycle, planksDecoration } from './hinge.js';
+import { SINK, EDGE_ROUND } from './puenteLevadizo.js';
 
 const HALF = TILE_SIZE / 2;
 const LEAF = 0.06; // grosor de cada hoja
@@ -39,7 +40,8 @@ export default {
     // Cada hoja tiene su origen en su bisagra; 'este' se extiende hacia −X y 'oeste' hacia +X
     for (const [name, sign] of [['este', -1], ['oeste', 1]]) {
       const hoja = createBody(true);
-      addCollider(hoja, { size: [width, LEAF, depth], at: [(sign * width) / 2, -LEAF / 2, 0], surface: 'suelo', material: 'madera' });
+      // Cantos redondeados y 2 mm bajo el suelo, como el puente levadizo (si no, sus esquinas lanzan la bola)
+      addCollider(hoja, { size: [width, LEAF, depth], at: [(sign * width) / 2, -LEAF / 2 - SINK, 0], surface: 'suelo', material: 'madera', round: EDGE_ROUND });
       planksDecoration(THREE, addDecoration, hoja, { width, depth, thick: LEAF, cx: (sign * width) / 2 });
       addDecoration(hoja, { geometry: new THREE.TorusGeometry(0.05, 0.012, 6, 12).rotateX(Math.PI / 2), at: [sign * (width - 0.12), 0.006, 0], tag: 'hierro' });
       cuerpos[name] = hoja;

@@ -18,6 +18,8 @@ const HALF = TILE_SIZE / 2;
 const DECK = 0.1; // grosor del tablero
 const POST_X = HALF + WALL_THICKNESS / 2;
 const POST_HEIGHT = 1.4;
+export const SINK = 0.002; // el tablero, un pelo más bajo que el suelo
+export const EDGE_ROUND = 0.03; // cantos redondeados
 
 export const bridgeAngle = (p, t) =>
   ((p.angulo * Math.PI) / 180) * hingeCycle(t, { closed: p.tiempoAbajo, open: p.tiempoArriba, move: p.duracion });
@@ -41,7 +43,10 @@ export default {
 
     // El tablero: su origen es la bisagra (borde sur, a ras de suelo); se extiende hacia el norte
     const tablero = createBody(true);
-    addCollider(tablero, { size: [p.ancho, DECK, TILE_SIZE], at: [0, -DECK / 2, -HALF], surface: 'suelo', material: 'madera' });
+    // El tablero es un colisionador aparte del suelo: su canto, a ras del suelo, era una esquina viva
+    // y lanzaba la bola por el aire al entrar (medio metro). Con los cantos redondeados y 2 mm más
+    // bajo que el suelo, la bola pasa rodando
+    addCollider(tablero, { size: [p.ancho, DECK, TILE_SIZE], at: [0, -DECK / 2 - SINK, -HALF], surface: 'suelo', material: 'madera', round: EDGE_ROUND });
     planksDecoration(THREE, addDecoration, tablero, { width: p.ancho, depth: TILE_SIZE, thick: DECK, cz: -HALF, alongX: true });
     // Argollas de las cadenas en la punta
     for (const sign of [-1, 1]) {

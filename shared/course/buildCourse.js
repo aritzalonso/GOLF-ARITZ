@@ -125,6 +125,7 @@ export function buildCourse(holeData) {
         geometry.applyMatrix4(matrix);
         if (tag === 'pared') addWall(piece.wallMaterial, geometry, piece.wallStyle);
         else if (tag === 'techo') addWall('piedra', geometry, 'techo');
+        else if (tag === 'macizo') addWall('piedra', geometry, 'piedra'); // lienzo de muralla (castlePieces.js)
         else if (tag === 'baranda') addWall('madera', geometry, 'madera');
         else if (byTag[tag]) byTag[tag].push(geometry);
         else throw new Error(`La pieza "${piece.tipo}" devuelve un tag desconocido: "${tag}"`);

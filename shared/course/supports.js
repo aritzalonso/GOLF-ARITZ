@@ -148,7 +148,7 @@ function styleOf(piece, holeData, height, region) {
   const own = piece.params.soportes;
   if (own === undefined && NO_SUPPORT_PIECES.includes(piece.tipo)) return 'ninguno';
   if (piece.tipo === 'hueco') return 'ninguno'; // sin suelo, nunca lleva soporte
-  const chosen = own ?? holeData.soportes ?? 'auto';
+  const chosen = own ?? piece.type?.defaultSupport ?? holeData.soportes ?? 'auto'; // el lienzo de muralla, sobre muralla
   if (chosen === 'roca' || chosen === 'madera' || chosen === 'muralla') return chosen;
   if (NARROW[piece.tipo]) return 'madera';
   if (height < LOW) return 'roca';

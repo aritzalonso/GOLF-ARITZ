@@ -27,7 +27,7 @@ export const COURSES = {
     descripcion: 'El castillo visto desde fuera: murallas, torres y puentes sobre el foso.',
     tema: 'castillo',
     dificultad: 3,
-    hoyos: [],
+    hoyos: ['fortaleza1', 'fortaleza2', 'fortaleza3'], // prompt 16a: los 3 primeros
   },
   mazmorras: {
     id: 'mazmorras',
