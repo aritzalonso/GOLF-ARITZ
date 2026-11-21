@@ -1,0 +1,95 @@
+/* Menú de opciones (prompt 19): ventana encima del menú de pausa o de la sala */
+.options {
+  position: fixed;
+  inset: 0;
+  z-index: 60; /* encima del menú (50) y por debajo del panel F1 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 12, 22, 0.55);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: menu-in 0.2s ease-out;
+}
+
+.options__card {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.4vh, 14px);
+  width: min(560px, 92vw);
+  padding: clamp(16px, 2.4vh, 26px) clamp(18px, 2vw, 30px);
+  border-radius: var(--radius-l);
+  background: var(--panel-strong);
+}
+
+.options__title {
+  align-self: center;
+  font-size: var(--fs-l);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.options__row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  font-size: var(--fs-s);
+  cursor: default;
+}
+
+.options__label {
+  flex: 1;
+  color: var(--text);
+}
+
+.options__value {
+  min-width: 3.4em;
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.options__hint {
+  margin-top: -4px;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+.options input[type='range'] {
+  width: 38%;
+  accent-color: var(--gold);
+}
+
+.options input[type='checkbox'] {
+  width: 1.3em;
+  height: 1.3em;
+  accent-color: var(--green);
+}
+
+.options__choice {
+  display: inline-flex;
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+}
+
+.options__choice button {
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 0.35em 0.9em;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.04);
+  border: 0;
+  cursor: pointer;
+}
+
+.options__choice button.is-selected {
+  color: var(--ink);
+  background: var(--gold);
+}
+
+.options__close {
+  align-self: center;
+  margin-top: 6px;
+}

@@ -35,6 +35,9 @@ import { handleGameEvent } from './gameEvents.js';
 import { createNameTags } from './nameTags.js';
 import { createMatchView } from './matchView.js';
 import { createSpectator } from './spectator.js';
+import { createFreeCamera } from './freeCamera.js'; // prompt 19
+import { preferences, savePreferences as saveOptions } from './preferences.js';
+import { createOptions } from './ui/options.js';
 import { applyIntroCamera } from './introCamera.js';
 import { createFpsCounter } from './ui/fpsCounter.js';
 import { createHud } from './ui/hud.js';
@@ -43,7 +46,7 @@ import { createConnectionNotice } from './ui/connection.js';
 import { createEntryScreen } from './ui/entry.js';
 import { createLobbyScreen } from './ui/lobby.js';
 import { createChat } from './ui/chat.js';
-import { showSideNotice } from './ui/notices.js';
+import { showSideNotice, showBigNotice } from './ui/notices.js';
 import { GAME_NAME } from './gameInfo.js';
 import { THEMES } from './themes/index.js';
 
@@ -70,7 +73,12 @@ const menu = createMenu({
   onPlay: () => input.requestLock(),
   onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY),
   onEndHole: () => network.send(C2S.END_HOLE),
+  onOptions: () => options.open(),
+  getStrokeMode: () => preferences.modoGolpe,
 });
+// Prompt 19: menú de opciones (pausa y sala) y cámara libre (V)
+const options = createOptions({ onQuality: (name) => changeQuality(name), getQuality: () => settings.QUALITY });
+const freeCamera = createFreeCamera(camera);
 const connection = createConnectionNotice();
 const fps = createFpsCounter();
 const nameTags = createNameTags();
@@ -89,6 +97,7 @@ const entry = createEntryScreen({ onSubmit: (choice) => joinRoom(choice), initia
 const lobbyScreen = createLobbyScreen({
   onChange: (changes) => network.request(C2S.SETTINGS, changes),
   onStart: () => network.send(C2S.START),
+  onOptions: () => options.open(),
 });
 const chat = createChat({
   onSend: (texto) => network.request(C2S.CHAT, { texto }),
@@ -168,6 +177,8 @@ function setScreen(name) {
   if (name !== 'juego') {
     world?.putter.cancel();
     spectator.hide();
+    freeCamera.exit();
+    hud.setFreeCamera(false);
     if (input.locked) document.exitPointerLock();
   }
 }
@@ -281,6 +292,10 @@ function ensureWorld(holeData) {
       // El máximo que acepta el servidor (si en el panel se cambia, se usa el nuevo)
       getMaxShotSpeed: () => panel.physicsParams.MAX_SHOT_SPEED ?? MAX_SHOT_SPEED,
       canAim: () => canAim(),
+      // Prompt 19: modo de golpe y sensibilidad del palo de las opciones; la fuerza dada, un momento
+      getMode: () => preferences.modoGolpe,
+      getClubSensitivity: () => preferences.sensPalo,
+      onShot: (percent) => preferences.mostrarFuerza && hud.showShotPower(percent),
     },
   });
   if (me) world.readyRing.setColor(colorOf(me.id));
@@ -337,7 +352,8 @@ function canAim() {
       mePlaying?.status === 'jugando' &&
       !mePlaying.respawning &&
       !shotPending &&
-      !debugCamera.active,
+      !debugCamera.active &&
+      !freeCamera.active, // prompt 19: en la cámara libre no se golpea
   );
 }
 
@@ -362,6 +378,7 @@ const panel = createDebugPanel({
 // El antialias no se puede cambiar sin recargar la página
 function changeQuality(name) {
   const preset = QUALITY_PRESETS[name];
+  settings.QUALITY = name;
   world?.applyQuality(preset);
   setTextureSize(preset.textureSize); // redibuja las texturas ya generadas, en el mismo objeto
   saveQuality(name);
@@ -479,6 +496,18 @@ function updateGame(delta) {
   if (input.keyPressed('KeyR')) resetBall(); // si está en espera (1 s), el servidor lo ignora
   if (input.keyPressed('KeyH')) hud.toggleHelp();
   if (input.keyPressed('F4')) toggleDebugCamera();
+  // Prompt 19: V = cámara libre (también como espectador). Al salir, vuelve a tu bola
+  if (input.keyPressed('KeyV') && !chat.isOpen && !debugCamera.active) {
+    const on = freeCamera.toggle();
+    hud.setFreeCamera(on);
+    if (on) world.putter.cancel();
+    else world.followCamera.snap();
+  }
+  // La primera vez que se juega en clásico, un aviso corto con el gesto
+  if (input.locked && preferences.modoGolpe === 'clasico' && !preferences.ayudaClasicoVista && gameState() === 'jugando') {
+    showBigNotice('Golpe clásico', 'Mantén clic, lleva el ratón hacia ti y empújalo hacia delante: la fuerza es la velocidad del palo', 'blue');
+    saveOptions({ ayudaClasicoVista: true });
+  }
   if (!chat.isOpen && (input.keyPressed('KeyT') || input.keyPressed('Enter'))) openChat();
 
   // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor.
@@ -527,6 +556,7 @@ function updateGame(delta) {
   const myPosition = world.ballsView.getPosition(me.id);
   if (debugCamera.active) debugCamera.update();
   else if (introProgress !== null) applyIntroCamera(camera, world.course, world.holeData, introProgress);
+  else if (freeCamera.active) freeCamera.update(delta, input);
   else if (estado === 'resultados' || (watching.active && !watching.targetId)) {
     lobbyTime += delta;
     orbitCamera(camera, world.course.bounds, lobbyTime); // vista general del hoyo

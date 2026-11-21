@@ -548,7 +548,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles` (25 pruebas; la 25, del 18b: en valle5 la bola que entra en el trigo vuelve con
+- `npm run test:obstacles` (26 pruebas; la 26, del 19: la esclusa en diagonal de valle6 llega junto a
+  una bola que espera en el canal sin tocarla; la 25, del 18b: en valle5 la bola que entra en el trigo vuelve con
   "zona-fuera" y la del sendero no; la 23 y la 24, del prompt 18a: la noria de valle3 sube la bola y la
   saca arriba, igual dos veces, y el aspa del molino grande empuja sin aplastar; la 19 compara también los aspectos `runas` y `railes` (17b); la
   22, del prompt 16b: la bala de paja casi no rebota, en
@@ -873,7 +874,10 @@ GOLF/
 │   │                     #   charcos de luz bajo las antorchas (17a)
 │   ├── themes/           # Temas visuales (pradera, valle, castillo, mazmorras) y getTheme()
 │   ├── flag.js           # Bandera a rayas con banderín que ondea y número del hoyo
-│   ├── putter.js         # Lógica del golpe con el ratón (estados del palo)
+│   ├── putter.js         # El palo: modo alternativo (tirar y soltar) y clásico (prompt 19)
+│   ├── classicStroke.js  # Golpe clásico sin navegador: velocidad del palo con eventos en bruto (19)
+│   ├── freeCamera.js     # Cámara libre (V): WASD, Q/E, Shift (prompt 19)
+│   ├── preferences.js    # Opciones del jugador en el navegador: modo de golpe, sensibilidades… (19)
 │   ├── putterModel.js    # Modelo 3D del putter (pala biselada, varilla cromada, empuñadura)
 │   ├── aimArrow.js       # Chevrones animados de apuntar sobre el suelo
 │   ├── ballTextures.js   # Hoyuelos (mapa de normales), dibujo de la bola y anillo suave
@@ -888,7 +892,7 @@ GOLF/
 │   ├── debugPanel.js     # Panel lil-gui, F1 (red, física y reglas del servidor…)
 │   └── ui/               # theme.css, icons.js, logo, HUD, avisos, menú, conexión, entry
 │                         #   (entrada), lobby (sala), courseCards y courseThemes (tarjetas de recorrido), chat, holeIntro,
-│                         #   scoreboard, finalScreen
+│                         #   scoreboard, finalScreen; options (menú de opciones, prompt 19)
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── checkThemes.js    # Todos los temas tienen todas las claves y colores (npm run check:themes)
@@ -900,6 +904,7 @@ GOLF/
 │   ├── testLobby.js      # Pruebas de la sala (npm run test:lobby)
 │   ├── testGame.js       # Pruebas de la partida completa (npm run test:game)
 │   ├── testHoles.js      # ¿Se puede embocar en todos los hoyos? Rutas, saltos… (test:holes)
+│   ├── testClassicStroke.js # Golpe clásico: mismo gesto = misma fuerza a 30/60/144 FPS (test:stroke)
 │   └── holeRoutes.js     # Jugar rutas, ventanas de saltos, atajos y botes (para test:holes)
 └── shared/
     ├── constants.js
@@ -1144,7 +1149,7 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
 
 Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y abre el menú.
 
-- **Modo clásico** (por defecto, el del palo):
+- **Modo clásico** (por defecto, el del palo) — **implementado en el prompt 19**:
   - Mover el ratón **gira la cámara** alrededor de tu bola. Se apunta hacia donde mira la cámara,
     solo en horizontal.
   - **Mantener clic izquierdo**: aparece el palo detrás de la bola y la cámara se congela.
@@ -1153,6 +1158,20 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
   - Al **cruzar la bola**, la fuerza es la **velocidad del palo** en ese momento, suavizada con
     los últimos fotogramas y limitada al máximo.
   - Soltar el clic antes de tocar la bola cancela el golpe.
+  - **Independiente de los FPS**: `client/classicStroke.js` (sin navegador; `npm run test:stroke`) calcula
+    el golpe con los eventos del ratón EN BRUTO (`movementY` y `event.timeStamp`), en cuanto llegan
+    (`input.onRawMove`/`onRawButton`; Chrome junta los eventos de cada fotograma y los de verdad salen de
+    `getCoalescedEvents()`). La velocidad del palo es (posición hace `CLASSIC_WINDOW_MS` − posición en
+    el cruce) / ventana, interpolando las muestras; el cruce se interpola dentro del evento. Velocidad de
+    la bola = palo × `CLASSIC_SPEED_FACTOR`, hasta `MAX_SHOT_SPEED`; por debajo de `CLASSIC_MIN_SPEED`
+    la cabeza solo toca la bola y se queda ahí. El fotograma solo dibuja el palo (suavizado de
+    `CLASSIC_SMOOTHING_MS`) y envía el golpe. Constantes en `client/settings.js` (F1 → "Golpe clásico"):
+    `CLASSIC_MAX_BACK` 0,6 m, `CLASSIC_METERS_PER_PIXEL` 0,0012 (× sensibilidad del palo), factor 1,25,
+    mínimo 0,25 m/s y ventana de 40 ms: un gesto rápido (~1.100 px en 0,15 s) llega al máximo, uno medio
+    (~500 px en 0,26 s) da ~4,3 m/s y uno suave (~160 px en 0,3 s) ~0,9 m/s.
+  - Sin barra de fuerza: los chevrones solo marcan la dirección. Tras cada golpe (en los dos modos) sale
+    un momento la fuerza dada ("62 %", `hud.showShotPower`), si la opción está activada.
+  - La primera vez que alguien juega en clásico, un aviso explica el gesto (se recuerda que se vio).
 - **Modo alternativo** (más fácil) — **implementado en el prompt 4**:
   - Sin cursor bloqueado se ve el **menú** (logotipo, botón "Jugar"/"Continuar" y controles);
     el botón bloquea el cursor (`unadjustedMovement` si el navegador lo soporta). **Esc**
@@ -1173,9 +1192,17 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - **T**: abrir el chat (Enter envía, Esc cierra).
 - **H**: ocultar o mostrar la ayuda de teclas de abajo (se recuerda en el navegador).
 - **Tab** (mantener): marcador (implementado en el prompt 10).
-- **V**: cámara libre para mirar el hoyo.
+- **V**: cámara libre para mirar el hoyo (prompt 19, `client/freeCamera.js`): ratón para mirar, WASD
+  para moverse en horizontal según hacia dónde se mira, Q/E bajar/subir, Shift el triple de rápido.
+  Empieza donde estaba la cámara; no se puede golpear; V otra vez vuelve a tu bola (o al que sigues
+  como espectador). Etiqueta "Cámara libre · V para volver" en el HUD.
 - **Espectador**: clic izquierdo para cambiar de jugador observado (prompt 10).
-- Sensibilidad del ratón y modo de golpe configurables en el menú de opciones.
+- **Menú de opciones** (prompt 19, `ui/options.js` + `options.css`; botón "Opciones" en el menú de pausa
+  y en la sala): modo de golpe (clásico / alternativo), sensibilidad de la cámara y del palo (0,25–3 ×),
+  invertir el eje vertical de la cámara, mostrar la fuerza tras el golpe y calidad gráfica. Se guarda en
+  el navegador por jugador (`client/preferences.js`, `localStorage` con try/catch; la calidad, en
+  `quality.js` como antes). Cada cambio se aplica al momento. La lista de controles del menú cambia según
+  el modo de golpe.
 
 Depuración (solo desarrollo):
 - **F1**: panel de ajustes (lil-gui, empieza cerrado; con él abierto se ven los FPS y los draw
@@ -1364,6 +1391,9 @@ Depuración (solo desarrollo):
 - `npm run test:game`: pruebas de la partida completa (OK/FALLO).
 - `npm run test:holes`: ¿se puede embocar en todos los hoyos? Putts, copa, rutas de prueba,
   ventanas de los saltos, atajos y uniones (OK/FALLO/AVISO). `-- hole01`: solo ese hoyo.
+- `npm run test:stroke`: pruebas del golpe clásico (prompt 19): el mismo gesto a 30, 60 y 144 FPS da
+  exactamente la misma velocidad, gestos rápido/suave, cancelar, tope hacia atrás, mínimo y ratón a
+  1000 Hz frente a 125 Hz.
 - `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
 - `npm run check:themes`: comprobar que todos los temas tienen todas las claves de `pradera.js` y un
   color para cada tag de los obstáculos (con todos sus aspectos).
@@ -1414,15 +1444,16 @@ decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortale
 "16b" del usuario: La Fortaleza, hoyos 4 a 6, y "17a" del usuario: Las Mazmorras, hoyos 1 a 3, y
 "17b" del usuario: Las Mazmorras, hoyos 4 a 6, y la regla de momento, y "18a" del usuario: arreglar
 Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3, y "18b" del usuario: Valle de los
-Molinos, hoyos 4 a 6.
+Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), opciones y cámara libre
+(parte del 13).
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "18b" del usuario (Valle de los Molinos, hoyos 4 a 6: "El granero", "Los campos de
-  trigo" y "La presa") terminado. Siguiente: Las Cascadas o El Torneo.
+- Prompt actual: "19" del usuario (golpe clásico, menú de opciones, cámara libre con V y "La presa"
+  endurecida) terminado. Siguiente: Las Cascadas, El Torneo o la colisión entre bolas.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1551,6 +1582,10 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
   - "18b" del usuario: hoyos 4 a 6 del Valle (6 hoyos, par 27); piezas `trigal` y `sendero` (zona-fuera),
     aspecto de suelo `tierra`, `medio-tubo` con `sube: 2`, aspectos `grano`, `compuerta`, `molinillo` y
     `esclusa`, decoración `granero` y trigo automático en los trigales; `test:obstacles` con 25 pruebas.
+  - "19" del usuario: golpe CLÁSICO por defecto (`classicStroke.js`, independiente de los FPS, con
+    `npm run test:stroke`), menú de opciones (`ui/options.js`, `preferences.js`), cámara libre con V
+    (`freeCamera.js`), la fuerza dada tras el golpe, y valle6 con esclusas en diagonal sobre pozos de agua
+    (`test:obstacles` con 26 pruebas).
 - Notas:
   - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
     el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):
@@ -1652,11 +1687,19 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       largo con los molinillos apagados (momento 2,5–4 de 6; tiempo 48 %; J 82,5–100 %), 90° 5 m/s al verde
       (J 30–85 %) y putt: 4. Atajo: 270° 3,9 m/s para quedarse en el cruce (2,5 %) y 0° 7 m/s por la senda
       con su molinillo apagado (tiempo 45 %) y putt: 3.
-    - `valle6` "La presa" (par 5, 18b): coronación a 4 m con el embalse detrás, compuerta (abierta 3,5 s de
-      10), esclusa 1 (n8→n4), canal entre agua, esclusa 2 (n4→n0) y el verde al pie. Ruta: 90° 4 m/s por
+    - `valle6` "La presa" (par 5, 18b; endurecido en el 19): coronación a 4 m con el embalse detrás,
+      compuerta (abierta 3,5 s de 10), esclusa 1, canal entre agua, esclusa 2 y el verde al pie. Prompt 19:
+      las esclusas bajan EN DIAGONAL (n8 → n4 y una casilla al sur; n4 → n0 y otra al sur) y sus dos
+      casillas son pozos con agua: si llegas cuando no está, al agua. Esclusa 1: pausa 4 s, baja en 1 s,
+      desfase −0,5. Ruta: 90° 4,5 m/s (momento 0–1,5 de 10; tiempo 30 %; J 37,5–77,5 %), 180° 4 m/s con la
+      esclusa abajo (momento 5,5–8; tiempo 50 %; J 40–100 %), 270° 3 m/s a la esclusa 2 arriba (momento
+      4,5–6,5; tiempo 33 %; J 15–35 %), 180° 4 m/s (momento 0,5–2,5; tiempo 33 %; J 40–72,5 %) y putt: 5.
+      Comparado con valle3 (ventana mínima de fuerza 20 %, de tiempo 85 %, un golpe con momento), valle6
+      tiene cuatro golpes con momento, la ventana de tiempo más estrecha en el 30 % y agua si fallas.
+      Antes del 19 (esclusas verticales): Ruta: 90° 4 m/s por
       la compuerta a la esclusa 1 (momento 0–1,5 de 10; tiempo 38 %; J 40–77,5 %), 180° 5,5 m/s por el canal
       (J 47,5–100 %), 270° 3 m/s a la esclusa 2 (J 5–70 %), 180° 4 m/s al verde (J 5–72,5 %) y putt: 5. Las
-      esclusas casi no castigan: si están abajo, la bola cae encima (tiempo 100 %). Atajo: 270° 3 m/s a la
+      esclusas casi no castigan: si están abajo, la bola cae encima (tiempo 100 %). Atajo (igual en el 19): 270° 3 m/s a la
       casilla del aliviadero y, cuando su compuerta se abre (1,2 s de cada 10), 180° 3 m/s por el medio tubo
       que baja 4 m hasta la paja del verde (tiempo ~16 %) y putt: 3.
   - **Las Mazmorras** (prompt 17a; tema `mazmorras`; "J" = ventana de cada golpe del camino seguro):

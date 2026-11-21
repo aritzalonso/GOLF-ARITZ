@@ -19,6 +19,7 @@ import labCastillo from '../shared/holes/labCastillo.js';
 import fortaleza5 from '../shared/holes/fortaleza5.js';
 import valle3 from '../shared/holes/valle3.js';
 import valle5 from '../shared/holes/valle5.js';
+import valle6 from '../shared/holes/valle6.js';
 import { playShots, tileOf } from './holeRoutes.js';
 
 await RAPIER.init();
@@ -668,6 +669,24 @@ test('25. Trigal: la bola que entra en el trigo vuelve ("zona-fuera"); la del se
   if (intoWheat !== 'zona-fuera') problems.push(`hacia el trigo: ${intoWheat ?? 'no sale'}`);
   if (alongPath) problems.push(`por el sendero sale "${alongPath}"`);
   return { problems, info: `trigo: ${intoWheat}; sendero: ${alongPath ?? 'sigue en juego'}` };
+});
+
+// Prompt 19: las esclusas de valle6 bajan en diagonal (n8 → n4 y una casilla al sur). Una bola parada
+// en el canal, pegada al borde por donde llega la esclusa, no puede quedar aplastada ni meterse en el suelo
+test('26. Esclusa en diagonal (valle6): no aplasta la bola que espera junto a su llegada', () => {
+  const course = buildCourse(valle6);
+  const world = createPhysics(RAPIER, course);
+  world.addBall('p', { x: 8, y: 2 + BALL_RADIUS, z: 3.12 }); // canal (4, 2), a 12 cm del borde norte
+  let lowest = Infinity;
+  runUntil(world, 20, () => {
+    const ball = world.getBallState('p');
+    if (ball) lowest = Math.min(lowest, ball.position.y);
+  });
+  const end = world.getBallState('p');
+  world.dispose();
+  const problems = [];
+  if (lowest < 2 + BALL_RADIUS - 0.03) problems.push(`la bola baja a y = ${lowest.toFixed(3)} (el canal está a 2)`);
+  return { problems, info: `y mínima ${lowest.toFixed(3)}; acaba en (${end.position.x.toFixed(2)}, ${end.position.y.toFixed(2)}, ${end.position.z.toFixed(2)})` };
 });
 
 let failures = 0;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { preferences } from './preferences.js';
 import { settings } from './settings.js';
 
 const DEG = Math.PI / 180;
@@ -55,8 +56,10 @@ export function createFollowCamera(camera, course) {
   function update(dt, input, ballPosition) {
     // Girar con el ratón (solo con el cursor bloqueado y sin estar apuntando)
     if (input.locked && !view.frozen) {
-      view.yaw -= input.mouseDelta.x * settings.MOUSE_SENSITIVITY;
-      view.pitch += input.mouseDelta.y * settings.MOUSE_SENSITIVITY;
+      // Prompt 19: sensibilidad y eje vertical invertido de las opciones del jugador
+      const sensitivity = settings.MOUSE_SENSITIVITY * preferences.sensCamara;
+      view.yaw -= input.mouseDelta.x * sensitivity;
+      view.pitch += input.mouseDelta.y * sensitivity * (preferences.invertirY ? -1 : 1);
     }
     view.pitch = THREE.MathUtils.clamp(
       view.pitch,

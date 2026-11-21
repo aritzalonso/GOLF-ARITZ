@@ -42,19 +42,22 @@ export default {
     { tipo: 'salida', x: 1, z: 0, nivel: N8 },
     { tipo: 'suelo', x: 2, z: 0, nivel: N8, ...LOSAS },
     { tipo: 'suelo', x: 3, z: 0, nivel: N8, ...LOSAS, abierto: ['E'], pared: ['S'] }, // al este, la esclusa 1
-    { tipo: 'hueco', x: 4, z: 0, nivel: N4, pared: ['O', 'N'] }, // pozo de la esclusa 1
+    // Esclusa 1 (prompt 19): arriba en (4, 0) a n8, abajo en (4, 1) a n4. Sus dos casillas son pozos con
+    // agua: si llegas cuando no está, al agua
+    { tipo: 'hueco', x: 4, z: 0, nivel: N8, fondo: 'agua', profundidad: 2, abierto: ['S'], pared: ['N'] },
     ...[0, 1, 2, 3, 4].map((x) => W(x, -1, N8, x === 4 ? { pared: ['S'] } : {})),
     // El muro de la presa
     ...[1, 2].flatMap((x) => [{ tipo: 'muralla', x, z: 1, nivel: N8 }, { tipo: 'muralla', x, z: 2, nivel: N8 }]),
     // Abajo de la esclusa 1: el canal hasta la esquina, con agua a los dos lados
-    { tipo: 'suelo', x: 4, z: 1, nivel: N4, ...LOSAS },
+    { tipo: 'hueco', x: 4, z: 1, nivel: N4, fondo: 'agua', profundidad: 1, abierto: ['N'] },
     { tipo: 'suelo', x: 4, z: 2, nivel: N4, ...LOSAS },
     { tipo: 'suelo', x: 4, z: 3, nivel: N4, ...LOSAS, abierto: ['O'] }, // al oeste, la esclusa 2
     W(3, 1, N4, { pared: ['N'] }),
     W(3, 2, N4, { pared: ['S'] }),
     W(5, 1, N4),
     W(5, 2, N4),
-    { tipo: 'hueco', x: 3, z: 3, nivel: N0, pared: ['N', 'E'] }, // pozo de la esclusa 2
+    // Esclusa 2: arriba en (3, 3) a n4, abajo en (3, 4) a n0, junto al verde; pozos con agua
+    { tipo: 'hueco', x: 3, z: 3, nivel: N4, fondo: 'agua', profundidad: 2, abierto: ['S'] },
     // El aliviadero: compuerta y medio tubo que baja 4 m
     { tipo: 'medio-tubo', x: 0, z: 1, nivel: N6, sube: 2 },
     { tipo: 'medio-tubo', x: 0, z: 2, nivel: N4, sube: 2 },
@@ -66,7 +69,7 @@ export default {
     { tipo: 'hoyo', x: 2, z: 5, nivel: N0 },
     { tipo: 'suelo', x: 3, z: 5, nivel: N0 },
     { tipo: 'suelo', x: 2, z: 4, nivel: N0 },
-    { tipo: 'suelo', x: 3, z: 4, nivel: N0 },
+    { tipo: 'hueco', x: 3, z: 4, nivel: N0, fondo: 'agua', profundidad: 0.3, abierto: ['N'] },
   ],
   obstaculos: [
     // Compuerta de la coronación (ciclo de 10 s: abierta de 0 a 3,5 s)
@@ -75,9 +78,9 @@ export default {
     // (en el borde entre la coronación y el medio tubo: cierra la bajada)
     { tipo: 'puerta', x: 0, z: 0.5, nivel: N8, aspecto: 'compuerta', tiempoAbierta: 1.2, tiempoCerrada: 6.8, velocidad: 0.46, desfase: -3 },
     // Esclusa 1: arriba de 0 a 3 s, baja, abajo de 5 a 8 s, sube (ciclo 10 s). Baranda al este
-    { tipo: 'plataforma', x: 4, z: 0, nivel: N8, destino: { x: 0, z: 0, nivel: -4 }, duracion: 2, pausa: 3, aspecto: 'esclusa', material: 'arena', barandas: ['E'] },
+    { tipo: 'plataforma', x: 4, z: 0, nivel: N8, destino: { x: 0, z: 1, nivel: -4 }, duracion: 1, pausa: 4, aspecto: 'esclusa', material: 'arena', barandas: ['E'], desfase: -0.5 },
     // Esclusa 2: igual, desfasada; baranda al oeste
-    { tipo: 'plataforma', x: 3, z: 3, nivel: N4, destino: { x: 0, z: 0, nivel: -4 }, duracion: 2, pausa: 3, aspecto: 'esclusa', material: 'arena', barandas: ['O'], desfase: -5 },
+    { tipo: 'plataforma', x: 3, z: 3, nivel: N4, destino: { x: 0, z: 1, nivel: -4 }, duracion: 2, pausa: 3, aspecto: 'esclusa', material: 'arena', barandas: ['O'], desfase: -5 },
     // Paja al final del aliviadero: lo frena junto al verde (sin ella rebotaba y volvía al tubo)
     { tipo: 'paja', x: 0, z: 5.35, nivel: N0, largo: 1.8, fondo: 0.45 },
     // Paja de la esquina del canal
@@ -91,14 +94,14 @@ export default {
     { tipo: 'vaca', x: -2.5, z: 3, rot: 100, color: 1 },
   ],
   rutaPrueba: [
-    // Por la compuerta abierta a la esclusa 1 cuando está arriba
-    { angulo: 90, velocidad: 4, momento: { periodo: 10, desde: 0, hasta: 1.5 } },
-    // Con la esclusa abajo, al sur por el canal hasta la paja
-    { angulo: 180, velocidad: 5.5, momento: { periodo: 10, desde: 5, hasta: 7 } },
-    // A la esclusa 2 cuando está arriba
-    { angulo: 270, velocidad: 3, momento: { periodo: 10, desde: 4, hasta: 6 } },
-    // Abajo, al sur, al verde
-    { angulo: 180, velocidad: 4, momento: { periodo: 10, desde: 0, hasta: 2 } },
+    // Por la compuerta abierta a la esclusa 1 cuando está arriba (si no está, al agua del pozo)
+    { angulo: 90, velocidad: 4.5, momento: { periodo: 10, desde: 0, hasta: 1.5 } },
+    // Con la esclusa abajo (junto al canal), al sur hasta la paja de la esquina
+    { angulo: 180, velocidad: 4, momento: { periodo: 10, desde: 5.5, hasta: 8 } },
+    // A la esclusa 2 cuando está arriba (si no, al agua de su pozo)
+    { angulo: 270, velocidad: 3, momento: { periodo: 10, desde: 4.5, hasta: 6.5 } },
+    // Abajo, junto al verde: al sur, al verde
+    { angulo: 180, velocidad: 4, momento: { periodo: 10, desde: 0.5, hasta: 2.5 } },
     { objetivo: 'hoyo' },
   ],
   // Atajo: a la casilla del aliviadero y, cuando su compuerta se abre (1,2 s de cada 10), al sur por el

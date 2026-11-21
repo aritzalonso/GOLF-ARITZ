@@ -244,3 +244,51 @@
   align-items: center;
   gap: 0.45em;
 }
+
+/* Prompt 19: fuerza dada tras el golpe (un momento, encima de la mira) */
+.hud-shot-power {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  font-size: var(--fs-l);
+  font-weight: 700;
+  color: var(--gold);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hud-shot-power.is-showing {
+  animation: hud-shot-power 1.4s ease-out forwards;
+}
+
+@keyframes hud-shot-power {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -80%);
+  }
+}
+
+/* Prompt 19: etiqueta de la cámara libre */
+.hud-free-camera {
+  position: fixed;
+  left: 50%;
+  top: clamp(70px, 11vh, 110px);
+  transform: translateX(-50%);
+  padding: 0.4em 1em;
+  border-radius: var(--radius-m);
+  font-size: var(--fs-s);
+  pointer-events: none;
+  z-index: 20;
+}

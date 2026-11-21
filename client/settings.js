@@ -34,4 +34,13 @@ export const settings = {
   // Las bolas se dibujan este tiempo "en el pasado" (ms) para poder interpolar entre dos
   // instantáneas del servidor. Más alto = más suave con mala red, pero con más retraso
   INTERP_DELAY: 50,
+
+  // Golpe CLÁSICO (prompt 19, client/classicStroke.js): el ratón mueve el palo y la fuerza es la
+  // velocidad del palo al cruzar la bola
+  CLASSIC_MAX_BACK: 0.6, // lo más atrás que puede ir el palo (m)
+  CLASSIC_METERS_PER_PIXEL: 0.0012, // metros de palo por píxel de ratón (500 px = 0,6 m)
+  CLASSIC_SPEED_FACTOR: 1.25, // velocidad de la bola = velocidad del palo × esto (hasta MAX_SHOT_SPEED)
+  CLASSIC_MIN_SPEED: 0.25, // por debajo (m/s de bola), el palo solo toca la bola: no hay golpe
+  CLASSIC_WINDOW_MS: 40, // ventana para medir la velocidad del palo (ms, hacia atrás desde el cruce)
+  CLASSIC_SMOOTHING_MS: 15, // suavizado del dibujo del palo (no afecta a la fuerza)
 };

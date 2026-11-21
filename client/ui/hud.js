@@ -69,6 +69,7 @@ export function createHud() {
   const help = element('help-bar ui-panel');
   help.innerHTML = [
     ['R', 'Reiniciar bola'],
+    ['V', 'Cámara libre'],
     ['Tab', 'Marcador'],
     ['T', 'Chat'],
     ['Esc', 'Menú'],
@@ -114,7 +115,25 @@ export function createHud() {
     saveHelpHidden(help.hidden);
   }
 
-  return { update, setHole, setTimer, toggleHelp };
+  // --- Prompt 19: la fuerza dada, un momento tras cada golpe ("62 %"), y la cámara libre ---
+  const shotPower = element('hud-shot-power outlined');
+  shotPower.hidden = true;
+  let shotPowerTimer = null;
+  function showShotPower(percent) {
+    shotPower.textContent = `${percent} %`;
+    shotPower.hidden = false;
+    shotPower.classList.remove('is-showing');
+    void shotPower.offsetWidth; // reinicia la animación
+    shotPower.classList.add('is-showing');
+    clearTimeout(shotPowerTimer);
+    shotPowerTimer = setTimeout(() => (shotPower.hidden = true), 1400);
+  }
+  const freeCamLabel = element('hud-free-camera ui-panel');
+  freeCamLabel.innerHTML = 'Cámara libre · <span class="kbd">V</span> para volver · <span class="kbd">WASD</span> <span class="kbd">Q</span> <span class="kbd">E</span> <span class="kbd">Shift</span>';
+  freeCamLabel.hidden = true;
+  const setFreeCamera = (active) => (freeCamLabel.hidden = !active);
+
+  return { update, setHole, setTimer, toggleHelp, showShotPower, setFreeCamera };
 }
 
 function loadHelpHidden() {

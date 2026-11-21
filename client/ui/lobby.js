@@ -18,7 +18,8 @@ const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 
 // onChange(cambios): el anfitrión cambia un ajuste (promesa con la respuesta del servidor)
 // onStart(): el anfitrión pulsa "Empezar"
-export function createLobbyScreen({ onChange, onStart }) {
+// onOptions(): abrir el menú de opciones (prompt 19)
+export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
   const root = document.createElement('div');
   root.className = 'lobby';
   root.hidden = true;
@@ -39,6 +40,7 @@ export function createLobbyScreen({ onChange, onStart }) {
       <div class="lobby__panel-title">AJUSTES <span class="lobby__who"></span></div>
       <div class="lobby__rows"></div>
       <div class="lobby__error" hidden></div>
+      <button class="menu__lobby lobby__options" type="button">Opciones</button>
     </div>
     <div class="lobby__bottom">
       <div class="lobby__courses"></div>
@@ -58,6 +60,7 @@ export function createLobbyScreen({ onChange, onStart }) {
   root.querySelector('.lobby__courses').appendChild(cards.element);
   const waiting = root.querySelector('.lobby__waiting');
   startButton.addEventListener('click', () => onStart());
+  root.querySelector('.lobby__options').addEventListener('click', () => onOptions());
 
   let current = null; // último estado de la sala
   let amHost = false;

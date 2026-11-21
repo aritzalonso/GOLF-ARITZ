@@ -1,5 +1,11 @@
-// Golpe en modo alternativo, con el palo visible.
+// Golpe con el palo visible: modo ALTERNATIVO (tirar y soltar) y, desde el prompt 19, modo CLÁSICO
+// (el palo sigue al ratón y la fuerza es su velocidad al cruzar la bola: client/classicStroke.js).
 //
+// Modo clásico: estados idle → classic → followThrough → idle. El golpe se decide con los eventos del
+// ratón en bruto (input.onRawMove), no por fotogramas; el fotograma solo dibuja el palo (suavizado
+// muy corto) y envía el golpe en cuanto hay resultado.
+//
+// Modo alternativo:
 // Estados: idle → aiming → striking → followThrough → idle
 // - idle: nada. Con clic izquierdo (cursor bloqueado y bola parada) se empieza a apuntar.
 // - aiming: la cámara se congela; tirar del ratón hacia atrás aleja el palo y sube la fuerza.
@@ -12,6 +18,8 @@ import { MOUSE_LEFT, MOUSE_RIGHT } from './input.js';
 import { createPutterModel, HEAD_HEIGHT } from './putterModel.js';
 import { createAimArrow } from './aimArrow.js';
 import { sendShot } from './actions.js';
+import { createClassicStroke, REST } from './classicStroke.js';
+import { settings } from './settings.js';
 
 // Parámetros del golpe, modificables en vivo desde el panel (F1)
 export const shotParams = { PULL_MAX, PULL_MIN, POWER_CURVE };
@@ -38,7 +46,9 @@ export function forceFromPull(pull) {
 // canAim() → false si ahora no se puede apuntar (por ejemplo, con la cámara de depuración)
 // envMap: mapa de entorno para los reflejos del metal (opcional)
 // arrowGlow (prompt 17a): theme.visibility.arrowGlow, la flecha más visible en temas oscuros
-export function createPutter({ scene, input, followCamera, getBall, getMaxShotSpeed, canAim, envMap = null, arrowGlow = 0 }) {
+// getMode() → 'clasico' | 'alternativo'; getClubSensitivity() → multiplicador del palo (opciones);
+// onShot(percent): tras cada golpe (para enseñar la fuerza dada)
+export function createPutter({ scene, input, followCamera, getBall, getMaxShotSpeed, canAim, envMap = null, arrowGlow = 0, getMode = () => 'alternativo', getClubSensitivity = () => 1, onShot = () => {} }) {
   const model = createPutterModel({ envMap });
   model.object.visible = false;
   scene.add(model.object);
@@ -50,6 +60,25 @@ export function createPutter({ scene, input, followCamera, getBall, getMaxShotSp
   let direction = { x: 0, z: -1 };
   let origin = null; // posición de la bola al empezar a apuntar
   let strike = null; // datos del golpe en curso: { force, speed, duration, startBack, follow }
+  let drawnBack = REST; // modo clásico: dónde se dibuja el palo (sigue al de verdad con un suavizado)
+
+  // --- Modo clásico: el golpe se calcula con los eventos en bruto, en cuanto llegan ---
+  const stroke = createClassicStroke({ params: settings, getMaxSpeed: getMaxShotSpeed, getSensitivity: () => getClubSensitivity() });
+  input.onRawButton((button, down, t) => {
+    if (button === MOUSE_LEFT && down && state === 'idle' && getMode() === 'clasico') {
+      const ball = getBall();
+      if (!canStartAiming(ball)) return;
+      startAiming(ball);
+      state = 'classic';
+      stroke.begin(t);
+      drawnBack = REST;
+    } else if (state === 'classic' && !stroke.result && ((button === MOUSE_LEFT && !down) || (button === MOUSE_RIGHT && down))) {
+      cancel(); // soltar antes de tocar la bola, o clic derecho
+    }
+  });
+  input.onRawMove((dy, t) => {
+    if (state === 'classic') stroke.move(dy, t);
+  });
 
   function canStartAiming(ball) {
     return input.locked && ball && ball.stopped && !ball.holed && canAim();
@@ -66,6 +95,7 @@ export function createPutter({ scene, input, followCamera, getBall, getMaxShotSp
   }
 
   function cancel() {
+    stroke.cancel();
     state = 'idle';
     followCamera.frozen = false;
     model.object.visible = false;
@@ -109,7 +139,35 @@ export function createPutter({ scene, input, followCamera, getBall, getMaxShotSp
     const ball = getBall();
 
     switch (state) {
+      case 'classic': {
+        const lostControl = !input.locked || !ball || !ball.stopped || ball.holed || !canAim();
+        if (lostControl && !stroke.result) {
+          cancel();
+          break;
+        }
+        if (stroke.result) {
+          // Ya ha golpeado (lo decidió el evento del ratón): se envía y el palo sigue de largo
+          const { speed, percent } = stroke.result;
+          sendShot(direction, speed);
+          onShot(percent);
+          strike = { follow: Math.min(FOLLOW_MAX_DISTANCE, speed * FOLLOW_TIME * 0.5) };
+          followCamera.frozen = false;
+          arrow.hide();
+          state = 'followThrough';
+          time = 0;
+          stroke.cancel();
+          break;
+        }
+        // Dibujo: el palo sigue al de verdad con un suavizado muy corto (no cambia la fuerza)
+        const k = 1 - Math.exp((-dt * 1000) / settings.CLASSIC_SMOOTHING_MS);
+        drawnBack += (stroke.back - drawnBack) * k;
+        placeModel(drawnBack);
+        arrow.update(origin, direction, 0.25); // solo la dirección (sin barra de fuerza)
+        break;
+      }
+
       case 'idle':
+        if (getMode() === 'clasico') break; // en clásico se empieza con el evento en bruto
         if (input.pressed(MOUSE_LEFT) && canStartAiming(ball)) startAiming(ball);
         if (state !== 'aiming') break;
       // Si acabamos de empezar a apuntar, seguimos en este mismo fotograma
@@ -127,6 +185,7 @@ export function createPutter({ scene, input, followCamera, getBall, getMaxShotSp
           else startStrike();
           break;
         }
+        // (modo alternativo)
         placeModel(HEAD_REST_GAP + headBack());
         arrow.update(origin, direction, forceFromPull(pull));
         break;
@@ -139,6 +198,7 @@ export function createPutter({ scene, input, followCamera, getBall, getMaxShotSp
         placeModel((HEAD_REST_GAP + strike.startBack) * (1 - progress * progress));
         if (progress >= 1) {
           sendShot(direction, strike.speed); // justo cuando la cabeza toca la bola
+          onShot(Math.round(strike.force * 100));
           followCamera.frozen = false;
           state = 'followThrough';
           time = 0;

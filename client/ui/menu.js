@@ -7,10 +7,16 @@ import './menu.css';
 import { icons } from './icons.js';
 import { logoHtml } from './logo.js';
 
+// La línea del golpe cambia con el modo (prompt 19); se rellena en update
+const STROKE_TEXT = {
+  clasico: 'Mantén clic, lleva el ratón hacia ti y empújalo: golpear (la fuerza es la velocidad del palo)',
+  alternativo: 'Mantén clic izquierdo, tira hacia atrás y suelta: golpear',
+};
 const CONTROLS = [
   [icons.mouseMove, 'Mover el ratón: girar la cámara'],
-  [icons.mouseLeft, 'Mantén clic izquierdo y tira hacia atrás: golpear'],
+  [icons.mouseLeft, '<span class="menu__stroke-text"></span>'],
   [icons.mouseRight, 'Clic derecho: cancelar el golpe'],
+  ['<span class="kbd">V</span>', 'Cámara libre (WASD, Q/E, Shift)'],
   [icons.mouseWheel, 'Rueda: acercar o alejar'],
   ['<span class="kbd">R</span>', 'Reiniciar la bola'],
   ['<span class="kbd">T</span>', 'Chat (Enter envía, Esc cierra)'],
@@ -24,7 +30,8 @@ const CONTROLS = [
 // onPlay(): intenta bloquear el cursor; devuelve (o promete) true si lo ha conseguido
 // onBackToLobby(): el anfitrión pulsa "Volver a la sala"
 // onEndHole(): el anfitrión confirma "Terminar hoyo"
-export function createMenu({ onPlay, onBackToLobby, onEndHole }) {
+// onOptions(): abrir el menú de opciones (prompt 19); getStrokeMode(): 'clasico' | 'alternativo'
+export function createMenu({ onPlay, onBackToLobby, onEndHole, onOptions = () => {}, getStrokeMode = () => 'clasico' }) {
   const menu = document.createElement('div');
   menu.className = 'menu';
   menu.innerHTML = `
@@ -35,6 +42,7 @@ export function createMenu({ onPlay, onBackToLobby, onEndHole }) {
         <span class="menu__play-text">Jugar</span>
       </button>
       <div class="menu__hint" hidden>Espera un segundo y vuelve a pulsar</div>
+      <button class="menu__lobby menu__options" type="button">Opciones</button>
       <div class="menu__host">
         <button class="menu__lobby" type="button" hidden>Volver a la sala (para todos)</button>
         <button class="menu__lobby menu__end-hole" type="button" hidden>Terminar hoyo (para todos)</button>
@@ -60,7 +68,9 @@ export function createMenu({ onPlay, onBackToLobby, onEndHole }) {
   const button = menu.querySelector('.menu__play');
   const buttonText = menu.querySelector('.menu__play-text');
   const hint = menu.querySelector('.menu__hint');
-  const lobbyButton = menu.querySelector('.menu__lobby');
+  const lobbyButton = menu.querySelector('.menu__lobby:not(.menu__options)');
+  menu.querySelector('.menu__options').addEventListener('click', () => onOptions());
+  const strokeText = menu.querySelector('.menu__stroke-text');
   lobbyButton.addEventListener('click', () => onBackToLobby?.());
   const endHoleButton = menu.querySelector('.menu__end-hole');
   const confirm = menu.querySelector('.menu__confirm');
@@ -82,6 +92,7 @@ export function createMenu({ onPlay, onBackToLobby, onEndHole }) {
   // visible: si se debe mostrar (cursor libre y sin cámara de depuración); host: si eres el anfitrión;
   // canEndHole: si ahora se puede terminar el hoyo (partida, durante un hoyo)
   function update({ visible, host = false, canEndHole = false }) {
+    strokeText.textContent = STROKE_TEXT[getStrokeMode()] ?? STROKE_TEXT.clasico;
     lobbyButton.hidden = !host;
     endHoleButton.hidden = !(host && canEndHole);
     if (endHoleButton.hidden || !visible) confirm.hidden = true;

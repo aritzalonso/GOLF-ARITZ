@@ -44,6 +44,16 @@ const SHOT_RANGES = {
   POWER_CURVE: [0.5, 3, 0.05],
 };
 
+// Prompt 19: golpe clásico (en settings.js)
+const CLASSIC_RANGES = {
+  CLASSIC_MAX_BACK: [0.2, 1.2, 0.01],
+  CLASSIC_METERS_PER_PIXEL: [0.0002, 0.004, 0.0001],
+  CLASSIC_SPEED_FACTOR: [0.3, 3, 0.05],
+  CLASSIC_MIN_SPEED: [0, 1, 0.05],
+  CLASSIC_WINDOW_MS: [10, 120, 5],
+  CLASSIC_SMOOTHING_MS: [0, 80, 1],
+};
+
 // (QUALITY no va aquí: tiene su propio selector arriba del panel)
 const SETTINGS_RANGES = {
   MOUSE_SENSITIVITY: [0.0005, 0.01, 0.0001],
@@ -106,6 +116,9 @@ export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityCha
   const shotFolder = gui.addFolder('Golpe');
   addAll(shotFolder, shotParams, SHOT_RANGES);
   shotFolder.close();
+  const classicFolder = gui.addFolder('Golpe clásico');
+  addAll(classicFolder, settings, CLASSIC_RANGES);
+  classicFolder.close();
 
   // --- Cámara y ratón ---
   const cameraFolder = gui.addFolder('Cámara y ratón');

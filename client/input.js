@@ -31,15 +31,30 @@ export function createInput(canvas) {
     pending.dy += event.movementY;
   });
 
+  // Prompt 19 (golpe clásico): los movimientos del ratón EN BRUTO, cada uno con su instante, en cuanto
+  // llegan (no por fotogramas). Chrome junta en un solo evento los de cada fotograma; los de verdad
+  // se recuperan con getCoalescedEvents(). Así la fuerza del golpe no depende de los FPS
+  const rawMoveListeners = new Set();
+  const rawButtonListeners = new Set();
+  document.addEventListener('pointermove', (event) => {
+    if (!isLocked() || rawMoveListeners.size === 0) return;
+    const list = event.getCoalescedEvents?.() ?? [];
+    for (const raw of list.length ? list : [event]) {
+      for (const listener of rawMoveListeners) listener(raw.movementY, raw.timeStamp);
+    }
+  });
+
   document.addEventListener('mousedown', (event) => {
     if (!isLocked()) return;
     buttonsDown.add(event.button);
     pending.pressedButtons.add(event.button);
+    for (const listener of rawButtonListeners) listener(event.button, true, event.timeStamp);
   });
 
   document.addEventListener('mouseup', (event) => {
     if (!buttonsDown.delete(event.button)) return;
     pending.releasedButtons.add(event.button);
+    for (const listener of rawButtonListeners) listener(event.button, false, event.timeStamp);
   });
 
   // La rueda funciona siempre, salvo encima del panel de ajustes
@@ -131,6 +146,16 @@ export function createInput(canvas) {
     },
     get wheelSteps() {
       return frame.wheel;
+    },
+    // Prompt 19: avisos en bruto. onRawMove(fn(dy, t)) y onRawButton(fn(botón, pulsado, t)); devuelven
+    // una función para darse de baja
+    onRawMove(listener) {
+      rawMoveListeners.add(listener);
+      return () => rawMoveListeners.delete(listener);
+    },
+    onRawButton(listener) {
+      rawButtonListeners.add(listener);
+      return () => rawButtonListeners.delete(listener);
     },
     isDown: (button) => buttonsDown.has(button),
     pressed: (button) => frame.pressedButtons.has(button),
