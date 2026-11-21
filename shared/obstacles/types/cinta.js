@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { TILE_SIZE } from '../../constants.js';
-import { createBody, addBox, addDecoration } from '../parts.js';
+import { createBody, addBox, addCollider, addDecoration } from '../parts.js';
 
 const TOP = 0.003;
 const THICKNESS = 0.06;
@@ -20,18 +20,25 @@ export default {
     arrastre: { default: 4, min: 0.5, max: 30 }, // m/s²: lo deprisa que coge la bola su velocidad
     ancho: { default: 1.9, min: 0.4, max: TILE_SIZE * 3 },
     largo: { default: 1.9, min: 0.4, max: TILE_SIZE * 4 },
+    // Prompt 17b: 'railes' = vía de vagoneta de la mina (mazmorras): grava, traviesas, dos raíles de
+    // hierro y una cadena de arrastre en el centro que avanza. Choca igual (test:obstacles 19)
+    aspecto: { default: 'cinta', options: ['cinta', 'railes'] },
   },
 
   build(p) {
     const cinta = createBody(false);
-    addBox(cinta, {
+    const box = {
       size: [p.ancho, THICKNESS, p.largo],
       at: [0, TOP - THICKNESS / 2, 0],
-      tag: 'cinta',
       material: 'goma',
       surface: 'suelo',
       conveyor: { speed: p.velocidadCinta, drag: p.arrastre },
-    });
+    };
+    if (p.aspecto === 'railes') {
+      buildRails(cinta, p, box);
+      return { cuerpos: { cinta } };
+    }
+    addBox(cinta, { ...box, tag: 'cinta' });
     // Rodillos en los dos extremos (solo se ven, a ras de la cinta)
     for (const z of [-p.largo / 2, p.largo / 2]) {
       addDecoration(cinta, {
@@ -47,3 +54,20 @@ export default {
     return {};
   },
 };
+
+// Vía de vagoneta: el MISMO colisionador que la cinta (sin dibujo) y, encima, solo decoración: un lecho
+// de grava oscura, traviesas de madera cada 40 cm, dos raíles de hierro y la cadena de arrastre del
+// centro (tag 'cinta', con la textura que avanza: la anima obstacleEffects.js como la cinta)
+function buildRails(body, p, box) {
+  addCollider(body, { size: box.size, at: box.at, material: box.material, surface: box.surface, conveyor: box.conveyor });
+  addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho, 0.01, p.largo), at: [0, TOP - 0.004, 0], tag: 'maderaOscura' });
+  const sleepers = Math.max(2, Math.round(p.largo / 0.4));
+  for (let i = 0; i < sleepers; i++) {
+    const z = -p.largo / 2 + (p.largo / sleepers) * (i + 0.5);
+    addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho * 0.8, 0.02, 0.12), at: [0, TOP + 0.002, z], tag: 'madera' });
+  }
+  for (const sign of [-1, 1]) {
+    addDecoration(body, { geometry: new THREE.BoxGeometry(0.04, 0.03, p.largo), at: [sign * p.ancho * 0.3, TOP + 0.015, 0], tag: 'hierro' });
+  }
+  addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho * 0.22, 0.008, p.largo), at: [0, TOP + 0.006, 0], tag: 'cinta' });
+}

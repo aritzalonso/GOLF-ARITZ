@@ -76,8 +76,8 @@ export default {
     ...[[1, -2], [1, -3], [2, -3], [3, -3], [3, -2], [3, -1]].map(([x, z]) => ({ tipo: 'muralla', x, z, nivel: 8, material: 'piedra', estiloPared: 'almena' })),
   ],
   obstaculos: [
-    // El ascensor: sube de n3 a n7 (2 m) en 3 s y espera 2 s arriba y abajo (ciclo de 10 s)
-    { tipo: 'plataforma', x: 2, z: -1, nivel: N3, destino: { x: 0, z: 0, nivel: 4 }, duracion: 3, pausa: 2, material: 'piedra', barandas: ['E'] },
+    // El ascensor: sube de n3 a n7 (2 m) en 2,5 s y espera 2,5 s arriba y abajo (ciclo de 10 s)
+    { tipo: 'plataforma', x: 2, z: -1, nivel: N3, destino: { x: 0, z: 0, nivel: 4 }, duracion: 2.5, pausa: 2.5, material: 'piedra', barandas: ['E'] },
     // El trampolín del final de la pasarela: lanza siempre hacia el norte, por encima de la torre hasta la cima
     { tipo: 'trampolin', x: 2, z: 1.3, nivel: N2, direccion: 'fija', angulo: 65, fuerza: 11, ancho: 0.7, largo: 0.8 },
   ],
@@ -97,10 +97,10 @@ export default {
     { angulo: 90, velocidad: 8.5 }, // lado sur hasta la curva peraltada SE
     { objetivo: { x: 4, z: -4 }, velocidad: 7.5 }, // lado este (pasarela estrecha) y curva NE
     { objetivo: { x: 0, z: -4.4 }, velocidad: 7 }, // lado norte por fuera de la curva NO y bajada al rellano
-    // Al ascensor cuando está abajo (abajo de 0 a 2 s de cada 10)
-    { objetivo: { x: 2, z: -1 }, velocidad: 4, momento: { periodo: 10, desde: 0, hasta: 0.6 } },
-    // Arriba (de 5 a 7 s): putt a la cima
-    { objetivo: 'hoyo', momento: { periodo: 10, desde: 5.2, hasta: 6.6 } },
+    // Al ascensor cuando está abajo (abajo de 0 a 2,5 s de cada 10)
+    { objetivo: { x: 2, z: -1 }, velocidad: 4, momento: { periodo: 10, desde: 0, hasta: 1.5 } },
+    // Arriba (de 5 a 7,5 s): putt a la cima
+    { objetivo: 'hoyo', momento: { periodo: 10, desde: 4.75, hasta: 7.5 } },
   ],
   // Atajo: a la casilla del trampolín, por la pasarela estrecha al trampolín, que la deja en la cima
   rutaAtajo: [

@@ -506,18 +506,21 @@ const collidersOf = (data) => {
   const [obstacle] = buildObstacles({ obstaculos: [{ x: 0, z: 0, ...data }] }, () => {});
   return JSON.stringify(Object.fromEntries(obstacle.bodies.map((b) => [b.name, b.colliders])));
 };
-test('19. Rastrillo, noria y catapulta chocan igual que la puerta, el molino y el cañón', () => {
+test('19. Rastrillo, noria, catapulta, runas y raíles chocan igual que la puerta, el molino, el cañón, el portal y la cinta', () => {
   const problems = [];
   const pairs = [
     [{ tipo: 'puerta' }, { tipo: 'puerta', aspecto: 'rastrillo' }],
     [{ tipo: 'molino' }, { tipo: 'molino', aspecto: 'noria' }],
     [{ tipo: 'canon' }, { tipo: 'canon', aspecto: 'catapulta' }],
+    // Prompt 17b
+    [{ tipo: 'teletransporte', nombre: 'A', destino: 'B' }, { tipo: 'teletransporte', nombre: 'A', destino: 'B', aspecto: 'runas' }],
+    [{ tipo: 'cinta', velocidadCinta: 3, largo: 4 }, { tipo: 'cinta', velocidadCinta: 3, largo: 4, aspecto: 'railes' }],
   ];
   for (const [normal, skin] of pairs) {
     // Los tags de color de los colisionadores no cuentan (no existen: el tag es 'pared' o 'suelo')
     if (collidersOf(normal) !== collidersOf(skin)) problems.push(`${skin.tipo} con aspecto "${skin.aspecto}" choca distinto`);
   }
-  return { problems, info: 'mismos colisionadores en los 3' };
+  return { problems, info: `mismos colisionadores en los ${pairs.length}` };
 });
 
 test('20. Catapulta: dos disparos dan exactamente la misma trayectoria y aterriza al otro lado', () => {

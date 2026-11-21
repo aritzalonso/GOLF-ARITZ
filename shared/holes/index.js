@@ -17,8 +17,14 @@ import fortaleza6 from './fortaleza6.js';
 import mazmorras1 from './mazmorras1.js'; // Las Mazmorras (prompt 17a)
 import mazmorras2 from './mazmorras2.js';
 import mazmorras3 from './mazmorras3.js';
+import mazmorras4 from './mazmorras4.js'; // prompt 17b
+import mazmorras5 from './mazmorras5.js';
+import mazmorras6 from './mazmorras6.js';
 
 export const HOLES = {
+  [mazmorras6.id]: mazmorras6,
+  [mazmorras5.id]: mazmorras5,
+  [mazmorras4.id]: mazmorras4,
   [mazmorras1.id]: mazmorras1,
   [mazmorras2.id]: mazmorras2,
   [mazmorras3.id]: mazmorras3, [hole01.id]: hole01, [hole02.id]: hole02, [hole03.id]: hole03, [lab.id]: lab, [prueba.id]: prueba, [labCastillo.id]: labCastillo, [fortaleza1.id]: fortaleza1, [fortaleza2.id]: fortaleza2, [fortaleza3.id]: fortaleza3, [fortaleza4.id]: fortaleza4, [fortaleza5.id]: fortaleza5, [fortaleza6.id]: fortaleza6 };

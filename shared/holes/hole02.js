@@ -63,28 +63,28 @@ export default {
     { tipo: 'suelo', x: -1, z: -6, nivel: N0 },
   ],
   obstaculos: [
-    { tipo: 'barra', x: 0, z: 0, nivel: N0, velocidad: 0.15, largo: 1.4 },
+    { tipo: 'barra', x: 0, z: 0, nivel: N0, velocidad: 0.08, largo: 1.2 }, // 17b: más lenta y corta (momento ≥ 25 %)
     { tipo: 'molino', x: 0, z: -4, nivel: N1, velocidad: 0.2, aspas: 4 }, // túnel de sur a norte
-    { tipo: 'pendulo', x: 5, z: -4, nivel: N1, amplitud: 50, periodo: 2.5, cabeza: 'martillo' },
+    { tipo: 'pendulo', x: 5, z: -4, nivel: N1, amplitud: 50, periodo: 10, cabeza: 'martillo' }, // 17b: más lento (va a la par del ciclo de 10 s)
     // Todo se repite cada 10 s: la puerta está abierta justo antes y mientras el ascensor espera abajo
-    { tipo: 'puerta', x: 5, z: -5, nivel: N1, tiempoAbierta: 4, tiempoCerrada: 5, velocidad: 0.92, desfase: 1.5 },
-    { tipo: 'plataforma', x: 5, z: -6, nivel: N1, destino: { x: 0, z: 0, nivel: 2 }, duracion: 2.5, pausa: 2.5, barandas: ['E', 'N'] }, // se sale por el oeste, arriba
+    { tipo: 'puerta', x: 5, z: -5, nivel: N1, tiempoAbierta: 5.5, tiempoCerrada: 3.5, velocidad: 0.92, desfase: 1.5 }, // 17b: abierta más rato
+    { tipo: 'plataforma', x: 5, z: -6, nivel: N1, destino: { x: 0, z: 0, nivel: 2 }, duracion: 1.5, pausa: 3.5, barandas: ['E', 'N'] }, // se sale por el oeste, arriba (17b: espera 3,5 s)
   ],
   // Ruta de prueba (npm run test:holes). "momento": se golpea cuando el tiempo del hoyo (módulo
   // periodo) está entre desde y hasta, como un jugador que espera a la barra, el molino o el ascensor
   rutaPrueba: [
     // Por el lado de la barra (en el centro está su poste), cuando no está en medio
-    { angulo: 12, velocidad: 5.5, momento: { periodo: 10 / 3, desde: 1.42, hasta: 1.62 } },
+    { angulo: 16, velocidad: 5.5, momento: { periodo: 6.25, desde: 2.1, hasta: 4.6 } },
     { objetivo: { x: 3, z: -2 }, velocidad: 7.5, salto: { nombre: 'Salto del cruce', zona: { x0: 4, x1: 5, z0: -4, z1: -2, nivel: N1 } } },
     // Péndulo y puerta hasta el ascensor, cuando está abajo (todo se repite cada 10 s)
-    { angulo: 0, velocidad: 6, momento: { periodo: 10, desde: 8.7, hasta: 9.1 } },
+    { angulo: 0, velocidad: 6, momento: { periodo: 10, desde: 0, hasta: 2.8 } },
     // Con el ascensor arriba: al oeste, por el canal en U y los tubos
-    { objetivo: { x: 3, z: -6 }, velocidad: 4, momento: { periodo: 10, desde: 5.3, hasta: 7 } },
+    { objetivo: { x: 3, z: -6 }, velocidad: 4, momento: { periodo: 10, desde: 5, hasta: 8.5 } },
     { objetivo: 'hoyo' },
   ],
   // El atajo: por el túnel del molino cuando no pasa un aspa (cada 1,25 s pasa una)
   rutaAtajo: [
-    { angulo: 12, velocidad: 5.5, momento: { periodo: 10 / 3, desde: 1.42, hasta: 1.62 } },
+    { angulo: 16, velocidad: 5.5, momento: { periodo: 6.25, desde: 2.1, hasta: 4.6 } },
     {
       objetivo: { x: 0, z: -4 },
       velocidad: 5.5,

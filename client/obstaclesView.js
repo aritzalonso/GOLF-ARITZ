@@ -12,6 +12,7 @@ import { arrowsTexture, beltTexture } from './textures.js';
 
 const ROUGHNESS = { metal: 0.35, acento: 0.45, peligro: 0.5, rojo: 0.5, ventana: 0.2, trampolin: 0.6, tubo: 0.4, hierro: 0.45, cadena: 0.4, hoja: 0.25, sillar: 0.95 };
 const METALLIC = ['metal', 'tubo', 'hierro', 'cadena', 'hoja'];
+const GLOWING = ['runa']; // se dibujan sin luz (brillan)
 
 // Materiales especiales: se crean de nuevo para cada obstáculo
 const SPECIAL = {
@@ -27,6 +28,10 @@ export function createObstaclesView(obstacles, theme) {
   const shared = new Map();
   const materialFor = (tag) => {
     if (SPECIAL[tag]) return SPECIAL[tag]();
+    if (!shared.has(tag) && GLOWING.includes(tag)) {
+      // Prompt 17b: las runas de los portales brillan solas (sin luz: se ven igual en la oscuridad)
+      shared.set(tag, new THREE.MeshBasicMaterial({ color: colors[tag] ?? 0xff00ff, toneMapped: false }));
+    }
     if (!shared.has(tag)) {
       const color = colors[tag] ?? 0xff00ff; // magenta: falta el color en el tema
       const material = new THREE.MeshStandardMaterial({ color, roughness: ROUGHNESS[tag] ?? 0.8, metalness: METALLIC.includes(tag) ? (tag === 'hoja' ? 0.75 : 0.5) : 0 });

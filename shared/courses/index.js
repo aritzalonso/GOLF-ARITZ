@@ -35,7 +35,7 @@ export const COURSES = {
     descripcion: 'Pasillos oscuros, antorchas y trampas bajo el castillo.',
     tema: 'mazmorras',
     dificultad: 4,
-    hoyos: ['mazmorras1', 'mazmorras2', 'mazmorras3'], // prompt 17a: los 3 primeros
+    hoyos: ['mazmorras1', 'mazmorras2', 'mazmorras3', 'mazmorras4', 'mazmorras5', 'mazmorras6'], // 17a: 1-3; 17b: 4-6
   },
   valle: {
     id: 'valle',

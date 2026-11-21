@@ -24,6 +24,9 @@
 //      atajo declarado en el hoyo (atajos: [{ nombre, angulo: [a, b], fuerza: [f1, f2] }]).
 //   H. (laboratorio) Uniones limpias: la bola rueda a 3 y 4 m/s por los carriles de la joroba, la
 //      curva peraltada, la pasarela, el medio tubo y el tubo sin dar ni un bote.
+//   J. (con un hoyo elegido o con --ventanas) Ventanas del camino seguro: la de FUERZA de cada golpe
+//      (prompt 16b; AVISO si < 15 %) y la de TIEMPO de cada golpe con momento (prompt 17b: se golpea
+//      en 40 instantes del ciclo; FALLO si el tramo seguido bueno mide < 25 % del ciclo).
 // Y además:
 //   D. El flujo real de la partida (servidor + cliente falso), en los hoyos del recorrido uno
 //      detrás de otro: si el hoyo tiene ruta de prueba, se juega entera (cada golpe al ver la bola
@@ -62,6 +65,7 @@ const runFlow = onlyFlow || chosen.length === 0;
 // J (ventanas de cada golpe del camino seguro) es lenta: solo con un hoyo elegido o con --ventanas
 const runShotWindows = !onlyFlow && (chosen.length > 0 || args.includes('--ventanas'));
 const SAFE_WINDOW = 15; // regla del prompt 16b: cada golpe del camino seguro, ventana ≥ 15 %
+const SAFE_TIME = 25; // regla del prompt 17b: con momento, ventana de tiempo ≥ 25 % del ciclo
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(condition, timeout = 8000) {
@@ -334,7 +338,51 @@ function testShotWindows(holeId) {
     lines.push(text);
     if (width < SAFE_WINDOW) warnings.push(`J. ${text}: menos del ${SAFE_WINDOW} % (camino seguro)`);
   });
-  return { lines, warnings };
+  return { lines, warnings, timing: testShotTiming(data, route) };
+}
+
+// --- J de tiempo (prompt 17b) ---
+// Para cada golpe con `momento`, con la fuerza de la ruta, se prueba a golpear en TIME_STEPS
+// instantes del ciclo (en vez de en el tramo de la ruta): vale si la ruta sigue embocando en par o
+// menos. La ventana es el tramo seguido de instantes buenos que contiene el inicio del momento de la
+// ruta (el ciclo da la vuelta). FALLA si mide menos del 25 % del ciclo.
+const TIME_STEPS = 40;
+function testShotTiming(data, route) {
+  const lines = [];
+  const problems = [];
+  route.forEach((shot, index) => {
+    if (!shot.momento) return;
+    const { periodo, desde } = shot.momento;
+    const ok = [];
+    for (let k = 0; k < TIME_STEPS; k++) {
+      const d = (k / TIME_STEPS) * periodo;
+      const shots = route.map((s, j) => (j === index ? { ...s, momento: { periodo, desde: d, hasta: d + periodo / TIME_STEPS / 4 } } : s));
+      const r = playShots(data, shots);
+      ok.push(r.holedAt !== null && r.strokes <= data.par);
+    }
+    const start = Math.round((desde / periodo) * TIME_STEPS) % TIME_STEPS;
+    let count = 0;
+    let first = start;
+    if (ok[start]) {
+      count = 1;
+      let last = start;
+      while (count < TIME_STEPS && ok[(first - 1 + TIME_STEPS) % TIME_STEPS]) {
+        first = (first - 1 + TIME_STEPS) % TIME_STEPS;
+        count++;
+      }
+      while (count < TIME_STEPS && ok[(last + 1) % TIME_STEPS]) {
+        last = (last + 1) % TIME_STEPS;
+        count++;
+      }
+    }
+    const seconds = (count * periodo) / TIME_STEPS;
+    const percent = Math.round((100 * count) / TIME_STEPS);
+    const from = ((first * periodo) / TIME_STEPS).toFixed(2);
+    const text = `golpe ${index + 1}: ${count ? `desde ${from} s, ` : ''}${seconds.toFixed(2)} s de ${Number(periodo.toFixed(2))} s (${percent} %)`;
+    lines.push(text);
+    if (percent < SAFE_TIME) problems.push(`${text}: menos del ${SAFE_TIME} % del ciclo (camino seguro)`);
+  });
+  return { lines, problems, info: lines.length ? `${lines.length} golpe(s) con momento` : 'sin golpes con momento' };
 }
 
 function testJumpWindows(holeId) {
@@ -545,6 +593,8 @@ for (const holeId of onlyFlow ? [] : holeIds) {
     const shotWindows = testShotWindows(holeId);
     for (const line of shotWindows.lines) console.log(`  ·      J. ${line}`);
     for (const warning of shotWindows.warnings) warn(warning);
+    for (const line of shotWindows.timing.lines) console.log(`  ·      J. tiempo, ${line}`);
+    if (shotWindows.timing.lines.length) report(`J. Ventanas de tiempo del camino seguro (≥ ${SAFE_TIME} % del ciclo)`, shotWindows.timing);
   }
   const shortcuts = randomHoleInOnes(data);
   if (shortcuts.length === 0) console.log('  ·      G. Atajos: ningún golpe al azar desde la salida emboca de un golpe (400 probados)');

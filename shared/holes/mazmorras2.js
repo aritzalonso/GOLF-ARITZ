@@ -1,5 +1,5 @@
 // Las Mazmorras, hoyo 2: "El pasillo de las cuchillas". Par 4. Una "U" de pasillos de piedra con
-// péndulos (cuchillas y hachas) que cruzan el camino a ritmos distintos. Un tubo estrecho que corta
+// péndulos (cuchillas y hachas) que cruzan el camino en ola (todos cada 6 s). Un tubo estrecho que corta
 // la "U" es el atajo.
 //
 // Vista desde arriba (el norte, -Z, queda arriba). n = nivel (0,5 m); · = vacío:
@@ -24,9 +24,13 @@ const N3 = 3;
 
 const losa = { material: 'piedra' };
 const tubo = { material: 'piedra' };
-// Todos los péndulos van a la par cada 6 s (periodos de 2 y 3 s)
-const cuchilla = { tipo: 'pendulo', aspecto: 'cuchilla', nivel: N3 };
-const hacha = { tipo: 'pendulo', aspecto: 'hacha', nivel: N3 };
+// Prompt 17b: todos los péndulos con el mismo periodo (6 s; las hachas oscilan menos que las
+// cuchillas) y "en ola": cada uno va retrasado lo que tarda la bola en llegar a él desde el anterior
+// (a 8 m/s). Así, los momentos en que cada uno cruza el centro del pasillo coinciden para la bola y
+// queda un hueco de unos 2,5 s de cada 3 para pasar (regla del 25 % del ciclo)
+const PERIODO = 6;
+const cuchilla = { tipo: 'pendulo', aspecto: 'cuchilla', nivel: N3, periodo: PERIODO, amplitud: 55 };
+const hacha = { tipo: 'pendulo', aspecto: 'hacha', nivel: N3, periodo: PERIODO, amplitud: 40 };
 
 export default {
   id: 'mazmorras2',
@@ -61,12 +65,12 @@ export default {
   ],
   obstaculos: [
     // Pasillo oeste (de sur a norte, se balancean de oeste a este)
-    { ...cuchilla, x: 0, z: -1, periodo: 2 },
-    { ...hacha, x: 0, z: -4, periodo: 3 },
+    { ...cuchilla, x: 0, z: -1 },
+    { ...hacha, x: 0, z: -4, desfase: -0.85 },
     // Pasillo norte (de oeste a este: rot 90, se balancean de norte a sur)
-    { ...cuchilla, x: 1, z: -5, rot: 90, periodo: 2 },
-    { ...hacha, x: 2, z: -5, rot: 90, periodo: 3, desfase: 0.5 },
-    { ...cuchilla, x: 3, z: -5, rot: 90, periodo: 2, desfase: 1 },
+    { ...cuchilla, x: 1, z: -5, rot: 90 },
+    { ...hacha, x: 2, z: -5, rot: 90, desfase: -0.27 },
+    { ...cuchilla, x: 3, z: -5, rot: 90, desfase: -0.55 },
     // Jergones de paja en las esquinas: paran la bola en seco
     { tipo: 'paja', x: 0, z: -5.4, nivel: N3, largo: 1.7, fondo: 0.4 },
     { tipo: 'paja', x: 5.4, z: -5, nivel: N3, rot: 90, largo: 1.7, fondo: 0.4 },
@@ -88,8 +92,8 @@ export default {
   ],
   // Camino seguro (cada golpe ≥ 15 %, prueba J). Péndulos: ciclo común de 6 s
   rutaPrueba: [
-    { angulo: 0, velocidad: 8, momento: { periodo: 6, desde: 2.2, hasta: 2.5 } }, // pasillo oeste a la paja NO
-    { angulo: 90, velocidad: 8, momento: { periodo: 6, desde: 2.4, hasta: 2.7 } }, // pasillo norte a la paja NE
+    { angulo: 0, velocidad: 8, momento: { periodo: 6, desde: 0.3, hasta: 2.2 } }, // pasillo oeste a la paja NO
+    { angulo: 90, velocidad: 8, momento: { periodo: 6, desde: 0.1, hasta: 2.6 } }, // pasillo norte a la paja NE
     { angulo: 180, velocidad: 4.25, salto: { nombre: 'Caída al pasillo este', zona: { x0: 5, x1: 5, z0: -3, z1: 0, nivel: N2 } } },
     { objetivo: 'hoyo' },
   ],

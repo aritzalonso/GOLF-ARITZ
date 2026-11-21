@@ -3,19 +3,20 @@
 //
 // Vista desde arriba (el norte, -Z, queda arriba). n = nivel (0,5 m); · = vacío (caer es "fuera"):
 //
-//   z= 0  [SALIDA n8][ n8 ][caída→ n8][caída→ n7][curva-p n6]   tramo 1 (hacia el este), bajando
-//   z=-1  [SALTO↑ n8]   ·       ·        ·    [rampa↓ n6→5]     el atajo sale de la salida, al norte
-//   z=-2  [curva-p n3][rampa← n4→3][ n4 ][caída← n5][curva-p n5] tramo 2 (hacia el oeste), bajando
+//   z= 0        ·     [SALIDA n8][caída→ n8][caída→ n7][curva-p n6]   tramo 1 (hacia el este), bajando
+//   z=-1        ·     [SALTO↑ n8]   ·        ·    [rampa↓ n6→5]     el atajo sale de la salida, al norte
+//   z=-2  [curva-p n3][rampa← n4→3][ n4 ][caída← n5][curva-p n5]     tramo 2 (hacia el oeste), bajando
 //   z=-3  [rampa↓ n3→2]  ·          ·        ·      ·
-//   z=-4  [ n2 ][ n2 ][HOYO n2]                                la sala de abajo
+//   z=-4  [ n2 ][ n2 ][HOYO n2]                                    la sala de abajo
 //          x=0        1       2        3        4
 //
 // Camino seguro (par 4): 1. tramo 1 por las dos caídas, la curva, la rampa abajo y la curva del tramo
 // 2 (se queda al principio del tramo 2); 2. tramo 2 por la caída, la rampa, la curva y la rampa abajo
 // a la sala (la pared norte la para); 3 y 4. putt (unos 4 m).
-// Atajo: desde la salida, recto al norte por la rampa de salto fuerte: vuela por encima del vacío y del
-// tramo 2, se salta todos los escalones y cae en la esquina de la sala. Corto, al vacío; largo, por
-// encima del muro del fondo.
+// Atajo (17b: más exigente que el camino seguro): desde la salida, recto al norte por la rampa de salto
+// fuerte: vuela por encima del vacío, cae en el tramo 2 (en la rampa que baja al oeste) y sigue rodando
+// por la curva y la rampa hasta la sala, saltándose el tramo 1. Solo con la fuerza justa (41–51 %);
+// corto, al vacío; largo, se pasa del tramo 2 y cae al vacío.
 
 const N2 = 2;
 const N3 = 3;
@@ -36,8 +37,8 @@ export default {
   soportes: 'muralla',
   piezas: [
     // Tramo 1, hacia el este
-    { tipo: 'salida', x: 0, z: 0, nivel: N8, ...losa },
-    { tipo: 'suelo', x: 1, z: 0, nivel: N8, ...losa },
+    { tipo: 'salida', x: 1, z: 0, nivel: N8, ...losa },
+
     { tipo: 'caida', x: 2, z: 0, nivel: N8, rot: 90, ...losa }, // cae al este
     { tipo: 'caida', x: 3, z: 0, nivel: N7, rot: 90, ...losa },
     { tipo: 'curva-peraltada', x: 4, z: 0, nivel: N6, rot: 180, ...losa }, // entra por el O y sale al N
@@ -54,13 +55,13 @@ export default {
     { tipo: 'suelo', x: 1, z: -4, nivel: N2, ...losa },
     { tipo: 'hoyo', x: 2, z: -4, nivel: N2, ...losa },
     // El atajo: rampa de salto hacia el norte
-    { tipo: 'rampa-salto', x: 0, z: -1, nivel: N8, inclinacion: 'fuerte', ...losa },
+    { tipo: 'rampa-salto', x: 1, z: -1, nivel: N8, inclinacion: 'fuerte', ...losa },
   ],
   obstaculos: [],
   // Antorchas a lo largo de la bajada (con su charco de luz), rejas de celda, cadenas que cuelgan
   // sobre el vacío desde la oscuridad y barriles en la sala de abajo
   decoracion: [
-    { tipo: 'antorcha', x: -0.65, z: 0.3, nivel: N8 },
+    { tipo: 'antorcha', x: 0.35, z: 0.3, nivel: N8 },
     { tipo: 'antorcha', x: 2.5, z: 0.62, nivel: N7 },
     { tipo: 'antorcha', x: 4.65, z: -0.5, nivel: N6 },
     { tipo: 'antorcha', x: 2, z: -2.62, nivel: N4 },
@@ -77,14 +78,14 @@ export default {
   ],
   // Camino seguro (cada golpe ≥ 15 %, prueba J). El segundo putt es el margen del par
   rutaPrueba: [
-    { angulo: 90, velocidad: 8.5 }, // tramo 1: dos caídas, la curva, rampa abajo y la curva del tramo 2
+    { angulo: 90, velocidad: 6.25 }, // tramo 1: dos caídas, la curva, rampa abajo y la curva del tramo 2
     { angulo: 270, velocidad: 5.5 }, // tramo 2: caída, rampa, curva y rampa abajo a la sala
     { objetivo: 'hoyo' },
     { objetivo: 'hoyo' },
   ],
   // Atajo: desde la salida, la rampa de salto hacia el norte, por encima de todo, a la sala de abajo
   rutaAtajo: [
-    { angulo: 0, velocidad: 5.5, salto: { nombre: 'Salto del atajo', zona: { x0: 0, x1: 2, z0: -4, z1: -4, nivel: N2 } } },
+    { angulo: 0, velocidad: 4.6, salto: { nombre: 'Salto del atajo', zona: { x0: 0, x1: 2, z0: -4, z1: -4, nivel: N2 } } },
     { objetivo: 'hoyo' },
     { objetivo: 'hoyo' },
   ],
@@ -96,6 +97,6 @@ export default {
     { x: 4, z: -2, nivel: N5 },
     { x: 4, z: 0, nivel: N6 },
     { x: 2, z: 0, nivel: N8 },
-    { x: 0, z: 0, nivel: N8 },
+    { x: 1, z: 0, nivel: N8 },
   ],
 };

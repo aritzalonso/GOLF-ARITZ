@@ -226,7 +226,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     son a propósito (la prueba de atajos no avisa de ellos);
   - `decoracion: [{ tipo: 'torre' | 'estandarte' | 'antorcha' | 'reja' | 'cadena' | 'barril', x, z, nivel?, y?,
     rot?, escala?, color?, alto? }]` (prompt 16a; `reja`, `cadena` —`alto` m hacia arriba— y `barril`, del
-    17a): decoración puesta a mano, solo visual (el servidor no la lee y la cámara no choca: lo alto, como
+    17a; `luz` —haz de luz cálida de fuera que baja desde `alto` m, con un charco claro en el suelo—, del
+    17b): decoración puesta a mano, solo visual (el servidor no la lee y la cámara no choca: lo alto, como
     las rejas, lejos de los pasillos, o tapa la cámara que sigue a la bola).
     x, z en casillas; la altura con `y` (m), `nivel` o, sin ninguno, el terreno. La dibuja
     `client/holeDecor.js` (un InstancedMesh por tipo; las llamas, con `torches.js`). Va FUERA de las
@@ -429,13 +430,17 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     local), y le quita el giro (el salto es siempre el mismo);
   - `cinta`: suelo fijo con `conveyor` (velocidad de arrastre); la rodadura lleva la bola a la
     velocidad de la cinta con `arrastre` y, al contrario que en una plataforma, **nunca** cuenta
-    como parada encima (la arrastra hasta sacarla);
+    como parada encima (la arrastra hasta sacarla). Prompt 17b: `aspecto: 'railes'` = vía de vagoneta
+    (grava, traviesas, dos raíles de hierro y una cadena central que avanza), con el mismo colisionador
+    (`addCollider` admite ya `conveyor` y `action`);
   - `ventilador`: aspas (`pose(t)`) y zona de viento con aceleración
     `fuerza × (1 − distancia/alcance)`; `encendido`/`apagado` según t (`fanIsOn`); despierta a una
     bola parada si puede con la rodadura;
   - `teletransporte`: portales enlazados por `nombre`/`destino`; sale por el otro con la misma
-    velocidad en los ejes del portal (o `velocidadSalida`), 35 cm por delante, +1 al contador de
-    teletransportes y espera común de 0,6 s;
+    velocidad en los ejes del portal (o `velocidadSalida`, que se pone en el portal de ENTRADA), 35 cm
+    por delante, +1 al contador de teletransportes y espera común de 0,6 s. Prompt 17b: `aspecto:
+    'runas'` = arco de piedra con runas que brillan (tag `runa`, material sin luz en `obstaclesView.js`),
+    con los mismos postes que chocan; un portal puede flotar (nivel decimal) y se cruza en el aire;
   - `canon`: búnker con boca (`boca`, `ancho`) que atrapa la bola (oculta, sin colisionador ni
     gravedad: `ball.captured`); tras `espera` sale desde la punta con el vector fijo `fuerza` ·
     (`angulo`, `inclinacion`). R funciona normal (`placeBall` deshace la captura).
@@ -505,7 +510,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles` (22 pruebas; la 22, del prompt 16b: la bala de paja casi no rebota, en
+- `npm run test:obstacles` (22 pruebas; la 19 compara también los aspectos `runas` y `railes` (17b); la
+  22, del prompt 16b: la bala de paja casi no rebota, en
   el hoyo 5 de La Fortaleza; las 16–21, del prompt 15, en el laboratorio del castillo:
   puente levadizo —bajado se cruza, una bola parada encima se suelta al subir, subido cae al foso—,
   trampilla, ariete que empuja sin meter la bola en el suelo, rastrillo/noria/catapulta con los
@@ -633,8 +639,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   ('pradera' | 'castillo' | 'mazmorras' | 'mezcla': solo elige el color e icono de la tarjeta),
   dificultad (1-5), hoyos }. Hay 6: **Pradera** (hole01–03, par 15, dificultad 3; la primera y la de
   por defecto), **La Fortaleza** (prompts 16a y 16b: `fortaleza1`–`6`, par 27, dificultad 4, el
-  castillo por fuera; ver "La Fortaleza" en Notas), **Las Mazmorras** (prompt 17a: `mazmorras1`–`3`, par
-  13, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas) y, vacíos y con `hoyos: []`,
+  castillo por fuera; ver "La Fortaleza" en Notas), **Las Mazmorras** (prompts 17a y 17b: `mazmorras1`–`6`,
+  par 27, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas) y, vacíos y con `hoyos: []`,
   **Valle de los Molinos** (pradera), **Las Cascadas** (pradera) y **El
   Torneo** (mezcla), que se irán rellenando. `courseStats(curso)` da `{ hoyos, par }` e
   `isCourseAvailable(curso)` dice si se puede jugar (tiene hoyos y todos existen). Un recorrido no
@@ -701,7 +707,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   y los túneles sin botar. J. (prompt 16b; solo con un hoyo elegido o con `-- --ventanas`, porque es
   lenta) ventana de CADA golpe del camino seguro: se barre su fuerza del 5 al 100 % en pasos del
   2,5 % (con el resto de la ruta igual) y vale si la ruta sigue embocando en par o menos; AVISO si
-  < 15 %. En F, un salto que emboca con ese mismo golpe cuenta como bueno (antes contaba como fallo).
+  < 15 %. Prompt 17b: también la ventana de TIEMPO de cada golpe con `momento` (se golpea en 40
+  instantes del ciclo con la fuerza de la ruta; el tramo seguido que contiene el momento de la ruta):
+  **FALLO** si mide < 25 % del ciclo. En F, un salto que emboca con ese mismo golpe cuenta como bueno.
   D. el flujo real, para CADA recorrido que se puede jugar (Pradera, La Fortaleza y Las Mazmorras; el anfitrión
   lo elige en la sala): servidor + cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
   instantáneas, y en los golpes con `momento`, esperando al `ht` de las instantáneas); en los
@@ -893,7 +901,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, fortaleza1–6, mazmorras1–3, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # hole01–03, fortaleza1–6, mazmorras1–6, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js e index.js
 ```
 
@@ -923,6 +931,26 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
     el 15 %**. Si un salto es obligatorio en el camino seguro, que sea generoso;
   - el **atajo** puede ser muy exigente (ventana de hasta el 4 %, o depender del momento de un obstáculo
     o de una puntería fina), porque es opcional.
+- **Regla del prompt 17b, de MOMENTO** (la prueba J la mide y FALLA si no se cumple): en el camino
+  seguro, un golpe que dependa de un obstáculo móvil tiene que poder darse en al menos el **25 % de su
+  ciclo** (≥ 1,5 s de 6 s). Para conseguirlo: aberturas más largas, obstáculos más lentos o desfasados.
+  El atajo puede tener ventanas de tiempo estrechas.
+- **El atajo nunca puede ser más fácil que el camino seguro**: su ventana de fuerza (o de tiempo, o de
+  puntería) más estrecha que la de cualquier golpe del camino seguro, o un castigo claro si fallas.
+- **Cómo conseguir ventanas de tiempo anchas** (17b):
+  - varios péndulos seguidos: el MISMO periodo y "en ola", cada uno retrasado lo que tarda la bola en
+    llegar a él (desfase = −tiempo de viaje); así sus momentos peligrosos coinciden para la bola;
+  - con el mismo periodo, la variedad sale de la amplitud;
+  - un péndulo que se cruza dos veces por periodo deja como mucho medio periodo libre: si hace falta
+    más, más lento (`pendulo.periodo` admite hasta 12 s);
+  - una barra giratoria tapa siempre la misma fracción de su vuelta: no ayuda ralentizarla, sino pasar
+    más lejos del poste;
+  - un ascensor o una puerta: más pausa en el extremo que importa.
+- **Trampas del 17b**: `pared: TODOS` en todas las piezas tapa también los errores (una pieza a un
+  nivel equivocado deja de avisar): ponerla solo en los lados que de verdad son a propósito. Un borde
+  abierto hacia el vacío junto al camino recibe bolas perdidas (hoyos en uno de rebote): protegerlo
+  con paja dejando solo un hueco. La "boca" de un tubo es un muro con un agujero de 0,6 m: la bola tiene
+  que llegar centrada (una bala de paja más gruesa la deja en la línea).
 - **Cómo conseguir ventanas anchas** (aprendido en el 16b): que cada golpe acabe en un **sitio de
   parada fiable**: una bala de paja contra la pared de una esquina, una rampa de bajada hacia una pared
   (la bola rueda sola al fondo) o la pared de enfrente al subir una rampa. Si la bola acaba cada vez en
@@ -1243,7 +1271,7 @@ Depuración (solo desarrollo):
   la piscina salía blanca de espuma) y en el océano la profundidad real del terreno bajo el nivel del
   mar. Con ella, el agua es más clara junto a las orillas y más oscura al centro, y hace espuma en
   costas, paredes y pilares de la pasarela.
-- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
+- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
 - Sin modelos 3D externos: todo con geometrías de Three.js.
 - Estela del color del jugador detrás de la bola (pendiente).
 
@@ -1309,16 +1337,17 @@ usuario: reposo idéntico, soportes y hole02/hole03 nuevos (no es el 13 de esta 
 usuario: recorridos preparados, texturas con relieve, agua y guía de diseño (los 5 recorridos nuevos
 se rellenarán en los siguientes prompts), y "15" del usuario: tema castillo medieval (temas, piezas,
 decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortaleza, hoyos 1 a 3, y
-"16b" del usuario: La Fortaleza, hoyos 4 a 6, y "17a" del usuario: Las Mazmorras, hoyos 1 a 3.
+"16b" del usuario: La Fortaleza, hoyos 4 a 6, y "17a" del usuario: Las Mazmorras, hoyos 1 a 3, y
+"17b" del usuario: Las Mazmorras, hoyos 4 a 6, y la regla de momento.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "17a" del usuario (Las Mazmorras, hoyos 1 a 3: "La bajada", "El pasillo de las
-  cuchillas" y "El abismo de las cadenas", y que todo se vea bien en la oscuridad) terminado.
-  Siguiente: más hoyos de Las Mazmorras u otro recorrido.
+- Prompt actual: "17b" del usuario (Las Mazmorras, hoyos 4 a 6: "Los calabozos", "El pozo" y "La
+  salida secreta"; regla de momento y arreglos en hoyos antiguos) terminado. Siguiente: otro
+  recorrido (Valle de los Molinos, Las Cascadas o El Torneo).
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1435,6 +1464,10 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     más visibles, bordes peligrosos en ámbar con el tag `borde`, charcos de luz bajo las antorchas y
     metal de los obstáculos con brillo), decoración `reja`, `cadena` y `barril`, `cadenas` en la
     plataforma, y FPS medidos.
+  - "17b" del usuario: hoyos 4 a 6 de Las Mazmorras (6 hoyos, par 27); regla de MOMENTO (≥ 25 % del
+    ciclo) y "el atajo nunca más fácil que el camino seguro" en la Guía; J mide también el tiempo (FALLO
+    si < 25 %); arreglados hole02, mazmorras1, mazmorras2 y fortaleza4 (ver Notas); aspectos `runas`
+    (teletransporte) y `railes` (cinta), decoración `luz`, y `pendulo.periodo` hasta 12 s.
 - Notas:
   - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
     el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):
@@ -1495,16 +1528,20 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       conseguir ventanas anchas" en la Guía (topes de paja, curvas, pozos de ascensor).
   - **Las Mazmorras** (prompt 17a; tema `mazmorras`; "J" = ventana de cada golpe del camino seguro):
     - `mazmorras1` "La bajada" (par 4, el más suave): zigzag que baja 3 m (n8 → n2) en tres tramos con
-      caídas, rampas y curvas peraltadas en las esquinas, hasta una sala. Ruta: 90° 8,5 m/s (el tramo 1,
-      gira y se queda al principio del tramo 2; J 67,5–87,5 %), 270° 5,5 m/s (tramo 2 y rampa abajo a la
-      sala, la pared norte la para; J 27,5–80 %) y putt de ~4 m. Atajo: desde la salida, recto al norte
-      por una rampa de salto fuerte que vuela por encima de todo hasta la esquina de la sala (43–66 %;
-      corto, al vacío; largo, por encima del muro) y putt: 2–3. La sala acaba en una esquina normal: con
-      una curva peraltada, el salto llegaba a embocar desde la salida (hoyo en uno al azar).
-    - `mazmorras2` "El pasillo de las cuchillas" (par 4): "U" de pasillos con cinco péndulos (cuchillas
-      de 2 s y hachas de 3 s: ciclo común de 6 s), jergones de paja en las esquinas y una caída al verde
-      (abierto al sur: pasarse = caerse). Ruta: 0° 8 m/s (momento 2,2–2,5 s de 6; J 55–100 %), 90° 8 m/s
-      (momento 2,4–2,7 s; J 52,5–100 %), 180° 4,25 m/s la caída (F 29–55 %) y putt. Atajo: justo al este
+      caídas, rampas y curvas peraltadas en las esquinas, hasta una sala. 17b: la salida pasa a (1, 0) y
+      la rampa de salto a (1, −1), porque el atajo era más fácil que el camino seguro (43–66 % frente al
+      22,5 % del golpe 1). Ruta: 90° 6,25 m/s (el tramo 1, gira y se queda al principio del tramo 2; J
+      47,5–67,5 %), 270° 5,5 m/s (tramo 2 y rampa abajo a la sala, la pared norte la para; J 25–77,5 %) y
+      putt de ~4 m. Atajo: desde la salida, recto al norte por la rampa de salto fuerte: cae en la rampa
+      del tramo 2 y sigue rodando hasta la sala (41–51 %, el 11 %; corto o largo, al vacío) y putt: 2–3.
+      La sala acaba en una esquina normal: con una curva peraltada, el salto llegaba a embocar desde la
+      salida (hoyo en uno al azar).
+    - `mazmorras2` "El pasillo de las cuchillas" (par 4): "U" de pasillos con cinco péndulos, jergones de
+      paja en las esquinas y una caída al verde (abierto al sur: pasarse = caerse). 17b: los péndulos
+      (antes de 2 y 3 s, con ventanas de tiempo del 13 y el 10 %) tienen todos un periodo de 6 s (hachas
+      de 40° y cuchillas de 55°) y van "en ola" (desfases de −0,85 s en el pasillo oeste y −0,27 / −0,55 s
+      en el norte). Ruta: 0° 8 m/s (momento 0,3–2,2 s de 6; tiempo 2,25 s = 38 %; J 52,5–100 %), 90° 8 m/s
+      (momento 0,1–2,6 s; tiempo 3,15 s = 53 %; J 52,5–100 %), 180° 4,25 m/s la caída (F 29–55 %) y putt. Atajo: justo al este
       (±2°) por un tablón de 0,6 m hasta un tubo que baja un nivel y deja la bola junto al hoyo (40–70 %;
       flojo, se queda en el tubo; fuerte, rebota) y putt: 2. Al entrar en diagonal en un tubo, la bola
       rebota en sus paredes y se queda dentro: los tubos se embocan de frente.
@@ -1516,8 +1553,31 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       rellano (momento 0–0,5 s; J 32,5–100 %), 0° 4 m/s la caída (F 23–58 %) y putt. Atajo: justo al
       oeste (±3,5°) por 4 m de tablón de 0,5 m hasta un trampolín fijo (45°, 10,75 m/s) que la lanza por
       encima del pozo hasta la otra punta del verde (una bala de paja la para) y putt: 2–3.
+    - `mazmorras4` "Los calabozos" (par 4, 17b): cuadrícula de celdas unidas por pasillos con rastrillos
+      que abren en ola (ciclo de 8 s: abiertos 3,5 s; el segundo de cada ola, 0,8 s después). El hoyo está
+      en la celda del centro, más baja, con dos caídas: por el oeste (C1 → C4 → C7 → C8) o por el este
+      (C1 → C2 → C3 → C6). Ruta (oeste): 0° 7 m/s por dos rastrillos a la paja de C7 (momento 0–2,6 s de
+      8; tiempo 3,8 s = 48 %; J 45–92,5 %), 90° 5 m/s a la paja de C8 (tiempo 4 s = 50 %; J 22,5–100 %), al
+      hoyo 4,5 m/s por la caída (F 29–57 %; a veces emboca) y putt. Atajo: 3 m/s hasta C2 y, por una
+      grieta (tablón de 0,5 m, ±3° de puntería), al hoyo (30–48 %, muchas veces emboca): 2.
+    - `mazmorras5` "El pozo" (par 5, 17b): pozo cuadrado de 4 × 4; se baja en espiral por el anillo desde
+      5 m (rampa, caídas, tubo, rampa, medio tubo), de paja en paja en las esquinas, hasta el fondo (2 × 2,
+      a 1 m). Ruta: 0° 5 m/s (J 27,5–55 %), 90° 5,5 m/s por el tubo (J 22,5–82,5 %), 180° 5 m/s (J
+      20–100 %), hacia la curva peraltada SO 6,5 m/s (que la mete rampa abajo en el fondo; J 35–85 %) y
+      putt. Atajo: muy suave (1,75 m/s, 15–20 %) para pararse en la caída del lado oeste y tirarse al pozo
+      por el hueco del brocal de paja (2,25 m/s, F 15–33 %) y putt: 3. Sin el brocal, la salida rebotaba
+      bolas al pozo (hoyos en uno al azar); paja también en las paredes de la salida.
+    - `mazmorras6` "La salida secreta" (par 5, 17b, el gran final): cripta con un rastrillo (ciclo de 6 s,
+      abierto 3 s) → portal de runas A → portal B en la mina → vía de vagoneta (`cinta` con aspecto
+      `railes`) → caída → pasillo de la salida con la luz de fuera (decoración `luz`) y el hoyo. Ruta:
+      90° 6,5 m/s (momento 0–2,2 s de 6; tiempo 3,45 s = 58 %; J 45–100 %), 90° 4 m/s a los raíles (J
+      15–75 %), 0° 4 m/s la caída (F 24–52 %), al hoyo 5 m/s (J 5–100 %; a veces emboca) y putt. Atajo:
+      casi a tope (88–100 %) al sur por una rampa de salto, a través del portal C que flota sobre el
+      vacío (nivel 5,25): sale despacio por el portal D, a 3,5 m del hoyo, y putt: 2–3.
     - Lecciones: una plataforma no puede llevar baranda en el lado por el que se sale de ella; para que
       la bola se pare encima, suelo de `arena` y una baranda en el lado de enfrente de por donde llega.
+      `velocidadSalida` se pone en el portal de entrada. Un hoyo con un portal o un tubo que deja la bola
+      cerca del hoyo: que la suelte despacio (si no, emboca de un golpe).
   - hole01: el salto 1 decide el camino. Corto (~65 %), la bola queda en línea con la pasarela
     (camino seguro); largo (~75 %), queda delante del salto del atajo. Ventanas medidas: salto 1
     64–81 %, salto 2 63–100 % (desde el 75 % sigue por la curva hasta el tramo de arriba), atajo
@@ -1528,8 +1588,11 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     todo sincronizado cada 10 s (puerta abierta = ascensor abajo); hole03 va de isla en isla
     (salto desde el acantilado → orilla → medio tubo → pasarela de 0,8 m → islote alto → cinta y
     cañón al verde; atajo: rebote rasante por el agua hasta la isla del verde, en L).
-  - Ventanas de hole02: salto del cruce 71–92 %, atajo del molino 48–60 % (y con el momento: la
-    barra, cada 10/3 s, y las aspas, cada 1,25 s). hole03: salto del acantilado 53–60 %, pasarela
+  - Ventanas de hole02: salto del cruce 71–92 %, atajo del molino 48–60 % (y con el momento: las
+    aspas, cada 1,25 s). 17b (regla de momento; antes 18 % la barra y 10 % el péndulo y la puerta):
+    barra a 0,08 vueltas/s y 1,2 m (se pasa a 16°, más lejos del poste: 3 s de 6,25 = 48 %), péndulo de
+    10 s, puerta abierta 5,5 s y ascensor con pausas de 3,5 s (golpe 3: 3,25 s de 10 = 33 %; golpe 4:
+    4 s = 40 %). fortaleza4: el ascensor espera 2,5 s (antes 2) para tener margen (30 % y 32,5 %). hole03: salto del acantilado 53–60 %, pasarela
     al islote 69–78 % (con el 80 % sigue por la cinta y el cañón), atajo por el agua 84–100 %
     apuntando a 319° ± 2°. Desde la arena el putt necesita más fuerza (la ruta usa 4,2 m/s).
   - Física de los saltos: con la amortiguación de la bola, un tramo largo de césped come mucha

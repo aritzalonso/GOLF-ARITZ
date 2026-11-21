@@ -17,7 +17,7 @@ const LENGTH = 1.6; // del eje al centro de la cabeza (que pasa a 2 cm del suelo
 export default {
   params: {
     amplitud: { default: 55, min: 10, max: 80 }, // grados hacia cada lado
-    periodo: { default: 2.4, min: 0.8, max: 8 }, // segundos de una oscilación completa
+    periodo: { default: 2.4, min: 0.8, max: 12 }, // segundos de una oscilación completa (17b: hasta 12)
     cabeza: { default: 'bola', options: ['bola', 'martillo'] },
     // Prompt 15: 'hacha' (hacha de doble hoja) o 'cuchilla' (media luna), con pórtico de piedra y
     // cadena. Con ellas no se usa 'cabeza'

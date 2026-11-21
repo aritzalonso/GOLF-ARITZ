@@ -57,6 +57,45 @@ function poolTexture() {
   return texture;
 }
 
+// Haz de luz de fuera (prompt 17b, decoración 'luz': la salida de las mazmorras): un cono abierto de
+// luz cálida que baja desde `alto` metros (mezcla aditiva, más intenso abajo y que se pierde arriba)
+// y un charco claro en el suelo. Sin luces de verdad ni sombras: no baja los FPS
+const DAYLIGHT = 0xffdb9a; // cálida: con blanco puro parecía una columna de cristal gris
+function shaftTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 128); // arriba (v = 1) → abajo (v = 0)
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.35)');
+  g.addColorStop(0.85, 'rgba(255,255,255,0.5)');
+  g.addColorStop(1, 'rgba(255,255,255,0.2)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+function createDaylight(x, y, z, height) {
+  const light = new THREE.Group();
+  light.name = 'decoracion-luz';
+  const cone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.7, 1.7, height, 24, 1, true).translate(0, height / 2, 0),
+    new THREE.MeshBasicMaterial({ map: shaftTexture(), color: DAYLIGHT, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, toneMapped: false }),
+  );
+  cone.renderOrder = 2;
+  const pool = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 4.4).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: poolTexture(), color: DAYLIGHT, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3 }),
+  );
+  pool.position.y = 0.02;
+  pool.renderOrder = 1;
+  light.add(cone, pool);
+  light.position.set(x, y, z);
+  return light;
+}
+
 export function createHoleDecor(holeData, course, theme) {
   const group = new THREE.Group();
   const items = holeData.decoracion ?? [];
@@ -93,8 +132,14 @@ export function createHoleDecor(holeData, course, theme) {
     mesh.name = `decoracion-${tipo}`;
     group.add(mesh);
   }
+  // Prompt 17b: haces de luz de fuera ('luz'), sueltos (habrá uno o dos por hoyo)
+  for (const item of items.filter((i) => i.tipo === 'luz')) {
+    const x = item.x * TILE_SIZE;
+    const z = item.z * TILE_SIZE;
+    group.add(createDaylight(x, heightOf(item, x, z), z, item.alto ?? 9));
+  }
   // Avisa de tipos desconocidos (una falta de ortografía en el hoyo)
-  for (const item of items) if (!MODELS[item.tipo]) console.warn(`Decoración "${item.tipo}" desconocida en ${holeData.id}`);
+  for (const item of items) if (!MODELS[item.tipo] && item.tipo !== 'luz') console.warn(`Decoración "${item.tipo}" desconocida en ${holeData.id}`);
 
   const torches = createTorches(flames, { glowSize: 1.6 });
   group.add(torches.object);

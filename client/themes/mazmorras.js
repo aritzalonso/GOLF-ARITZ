@@ -67,6 +67,7 @@ export default {
     sillar: 0x868a80,
     maderaOscura: 0x4a3220,
     hoja: 0xdde4ec,
+    runa: 0xffb347, // runas de los portales (prompt 17b): brillan solas
     paja: 0xb89a4a, // balas de paja (prompt 16b)
     cuerdaPaja: 0x5e4626,
   },
