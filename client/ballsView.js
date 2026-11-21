@@ -31,9 +31,51 @@ export function createGolfBallMesh({ color = 0xffffff, envMap = null } = {}) {
   return mesh;
 }
 
-export function createBallsView(parent, { envMap = null, getBallColor = () => 0xffffff } = {}) {
+// Textura del halo (prompt 17a): un punto blanco muy suave que se tiñe del color de la bola
+let haloTexture = null;
+function getHaloTexture() {
+  if (haloTexture) return haloTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  // Acaba en el mismo blanco con opacidad 0 (con negro transparente salían halos grises)
+  g.addColorStop(0, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.3, 'rgba(255,255,255,0.35)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  haloTexture = new THREE.CanvasTexture(canvas);
+  haloTexture.colorSpace = THREE.SRGBColorSpace;
+  return haloTexture;
+}
+
+const HALO_SIZE = 0.75; // m: el halo es pequeño, que no parezca otra cosa
+
+const disposeBall = (mesh) => {
+  mesh.material.dispose();
+  mesh.userData.halo?.material.dispose();
+};
+
+// visibility (prompt 17a, del tema): { ballGlow, ballHalo }. En temas oscuros la bola brilla un poco
+// con su propio color y lleva un halo suave alrededor; con 0 se ve como siempre
+export function createBallsView(parent, { envMap = null, getBallColor = () => 0xffffff, visibility = {} } = {}) {
+  const glow = visibility.ballGlow ?? 0;
+  const haloStrength = visibility.ballHalo ?? 0;
   const meshes = new Map(); // id → malla
-  const createBallMesh = () => createGolfBallMesh({ envMap, color: 0xffffff });
+  const createBallMesh = () => {
+    const mesh = createGolfBallMesh({ envMap, color: 0xffffff });
+    if (haloStrength > 0) {
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: getHaloTexture(), transparent: true, opacity: haloStrength, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      );
+      halo.scale.setScalar(HALO_SIZE);
+      halo.renderOrder = 2;
+      mesh.add(halo);
+      mesh.userData.halo = halo;
+    }
+    return mesh;
+  };
 
   // balls: Map id → { position, quaternion, oculta, … } (de snapshotBuffer.sample)
   function update(balls) {
@@ -51,6 +93,8 @@ export function createBallsView(parent, { envMap = null, getBallColor = () => 0x
       const color = getBallColor(id);
       if (mesh.userData.color !== color) {
         mesh.material.color.setHex(color);
+        mesh.material.emissive.setHex(color).multiplyScalar(glow);
+        mesh.userData.halo?.material.color.setHex(color);
         mesh.userData.color = color;
       }
     }
@@ -58,7 +102,7 @@ export function createBallsView(parent, { envMap = null, getBallColor = () => 0x
     for (const [id, mesh] of meshes) {
       if (!balls.has(id)) {
         parent.remove(mesh);
-        mesh.material.dispose();
+        disposeBall(mesh);
         meshes.delete(id);
       }
     }
@@ -73,7 +117,7 @@ export function createBallsView(parent, { envMap = null, getBallColor = () => 0x
   function clear() {
     for (const mesh of meshes.values()) {
       parent.remove(mesh);
-      mesh.material.dispose();
+      disposeBall(mesh);
     }
     meshes.clear();
   }

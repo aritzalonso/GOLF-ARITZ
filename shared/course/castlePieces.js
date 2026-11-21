@@ -13,6 +13,7 @@ import { TILE_SIZE } from '../constants.js';
 import { polygon, block, tubeAlong, pushQuad, pushTriangle, geometryFromPositions } from './geometry.js';
 import { HALF, FLAT, SQUARE, bottomPlate, sideWalls, mergeParts } from './pieceKit.js';
 import { addWallCap, skirtTag } from './wallStyles.js';
+import { edgeStrips } from './bankedPieces.js';
 
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
@@ -49,6 +50,8 @@ const puente = {
         ...[-1, 1].map((s) => block({ x0: s * (w - 0.12) - 0.05, x1: s * (w - 0.12) + 0.05, z0: -HALF, z1: HALF, bottom: -DECK - 0.1, top: -DECK })),
       ],
     };
+    // Prompt 17a: sin baranda baja (la única que para la bola), sus lados son bordes peligrosos
+    if (railing !== 'baja') parts.borde = edgeStrips(w);
     if (railing === 'ninguna') return { parts };
 
     // Postes por FUERA del tablero, metidos 2 cm desde los bordes N y S (no rozan la casilla vecina)

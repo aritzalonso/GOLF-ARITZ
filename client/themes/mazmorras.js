@@ -62,11 +62,11 @@ export default {
     portalMarco: 0x7a4fb8,
     piedra: 0x6b6a62,
     tubo: 0x2a2d33,
-    hierro: 0x3e4248,
-    cadena: 0x4b5058,
+    hierro: 0x6a7078, // prompt 17a: más claros que en el 15, para que se lean a oscuras
+    cadena: 0x6e747c,
     sillar: 0x868a80,
     maderaOscura: 0x4a3220,
-    hoja: 0xb8c0c8,
+    hoja: 0xdde4ec,
     paja: 0xb89a4a, // balas de paja (prompt 16b)
     cuerdaPaja: 0x5e4626,
   },
@@ -133,4 +133,14 @@ export default {
   // Muros altos alrededor del hoyo (margin m de los límites del recorrido) con una antorcha cada
   // torchEvery metros
   enclosure: { height: 7, margin: 4, torchEvery: 5 },
+
+  // Prompt 17a: ayudas para ver en la oscuridad.
+  // - ballGlow: brillo propio de la bola, de su color (0 = ninguno);
+  // - ballHalo: halo suave de su color alrededor de la bola;
+  // - ringOpacity: opacidad del anillo de "lista";
+  // - arrowGlow: contorno brillante bajo los chevrones de la flecha de apuntar;
+  // - edges: color de los bordes peligrosos (caídas, huecos, pasarelas…); null = no se dibujan;
+  // - torchPools: charcos de luz en el suelo bajo las antorchas del hoyo;
+  // - obstacleGlow: brillo extra del hierro, las cadenas y las hojas de los obstáculos
+  visibility: { ballGlow: 0.35, ballHalo: 0.55, ringOpacity: 1, arrowGlow: 0.6, edges: 0xd9a040, torchPools: 1, obstacleGlow: 0.15 },
 };

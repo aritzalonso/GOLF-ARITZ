@@ -94,3 +94,30 @@ export function crateGeometry() {
   }
   return merge(parts);
 }
+
+// Prompt 17a, mazmorras. Reja de celda (1,6 m de ancho y 1,8 m de alto, de cara a +Z): barrotes de
+// hierro y dos travesaños, dentro de un marco de piedra. Se pone contra un muro, fuera del camino
+export function gateGeometry() {
+  const parts = [];
+  for (let i = 0; i < 9; i++) {
+    parts.push(paint(new THREE.CylinderGeometry(0.022, 0.022, 1.7, 5).translate(-0.7 + i * 0.175, 0.9, 0), IRON));
+  }
+  for (const y of [0.35, 1.5]) parts.push(paint(new THREE.BoxGeometry(1.5, 0.05, 0.05).translate(0, y, 0), IRON));
+  parts.push(paint(new THREE.BoxGeometry(0.16, 1.9, 0.2).translate(-0.83, 0.95, 0), STONE));
+  parts.push(paint(new THREE.BoxGeometry(0.16, 1.9, 0.2).translate(0.83, 0.95, 0), STONE));
+  parts.push(paint(new THREE.BoxGeometry(1.82, 0.18, 0.2).translate(0, 1.9, 0), STONE));
+  return merge(parts);
+}
+
+// Cadena que cuelga (1 m de largo, de y = 0 hacia ARRIBA; se estira en y con la escala): eslabones
+// alternados, con un grillete abajo
+export function hangingChainGeometry() {
+  const parts = [];
+  for (let i = 0; i < 14; i++) {
+    const link = new THREE.TorusGeometry(0.03, 0.009, 4, 8).scale(1, 1.5, 1);
+    if (i % 2) link.rotateY(Math.PI / 2);
+    parts.push(paint(link.translate(0, 0.04 + i * 0.07, 0), IRON));
+  }
+  parts.push(paint(new THREE.TorusGeometry(0.06, 0.014, 5, 10, Math.PI).rotateZ(Math.PI).translate(0, 0.02, 0), IRON));
+  return merge(parts);
+}

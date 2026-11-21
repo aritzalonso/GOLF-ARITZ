@@ -109,6 +109,21 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
     // Preparados para piezas futuras
     agua: () => ({ material: sunDirection ? createPoolWaterMaterial(theme, sunDirection, createPoolShoreMap(course)) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) }),
     'zona-fuera': () => ({ material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) }),
+    // Prompt 17a: bordes peligrosos, solo en los temas que los piden (theme.visibility.edges). Brillan
+    // un poco (emisivos) para que se lean en la oscuridad; sin color, no se dibujan
+    borde:
+      theme.visibility?.edges == null
+        ? undefined
+        : () => ({
+            material: new THREE.MeshStandardMaterial({
+              color: theme.visibility.edges,
+              emissive: theme.visibility.edges,
+              emissiveIntensity: 0.55,
+              roughness: 0.6,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+            }),
+          }),
   };
   const built = {};
   const lookOf = (tag) => (built[tag] ??= factories[tag]?.());

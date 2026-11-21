@@ -37,11 +37,12 @@ export function forceFromPull(pull) {
 // getBall() → { position, stopped, holed } de la bola propia (posición tal y como se dibuja)
 // canAim() → false si ahora no se puede apuntar (por ejemplo, con la cámara de depuración)
 // envMap: mapa de entorno para los reflejos del metal (opcional)
-export function createPutter({ scene, input, followCamera, getBall, getMaxShotSpeed, canAim, envMap = null }) {
+// arrowGlow (prompt 17a): theme.visibility.arrowGlow, la flecha más visible en temas oscuros
+export function createPutter({ scene, input, followCamera, getBall, getMaxShotSpeed, canAim, envMap = null, arrowGlow = 0 }) {
   const model = createPutterModel({ envMap });
   model.object.visible = false;
   scene.add(model.object);
-  const arrow = createAimArrow(scene);
+  const arrow = createAimArrow(scene, { glow: arrowGlow });
 
   let state = 'idle';
   let pull = 0;

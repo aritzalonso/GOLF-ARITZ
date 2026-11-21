@@ -1,5 +1,6 @@
 // Decoración puesta a mano en un hoyo (prompt 16a): campo `decoracion` de los datos del hoyo.
-//   decoracion: [{ tipo: 'torre' | 'estandarte' | 'antorcha', x, z, nivel?, y?, rot?, escala?, color? }]
+//   decoracion: [{ tipo: 'torre' | 'estandarte' | 'antorcha' | 'reja' | 'cadena' | 'barril', x, z, nivel?,
+//                  y?, rot?, escala?, color?, alto? (cadena) }]
 // - x, z en casillas (se permiten decimales); la altura: `y` en metros, o `nivel` (× RAMP_RISE), o, sin
 //   ninguno de los dos, el terreno de la isla en ese punto (las torres "salen" del suelo);
 // - rot en grados (horario, como las piezas); escala (1 por defecto);
@@ -11,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILE_SIZE, RAMP_RISE } from '@shared/constants.js';
-import { towerGeometry, bannerGeometry } from './castleModels.js';
+import { towerGeometry, bannerGeometry, barrelGeometry, gateGeometry, hangingChainGeometry } from './castleModels.js';
 import { createTorches } from './torches.js';
 
 const TORCH_STAKE = 1.1; // alto del palo de la antorcha
@@ -34,7 +35,27 @@ function torchStakeGeometry() {
   ]);
 }
 
-const MODELS = { torre: towerGeometry, estandarte: bannerGeometry, antorcha: torchStakeGeometry };
+// Prompt 17a (mazmorras): reja de celda, cadena que cuelga (`alto`: metros, de su `y`/`nivel` hacia
+// arriba) y barril
+const MODELS = { torre: towerGeometry, estandarte: bannerGeometry, antorcha: torchStakeGeometry, reja: gateGeometry, cadena: hangingChainGeometry, barril: barrelGeometry };
+
+// Charco de luz bajo una antorcha (prompt 17a, theme.visibility.torchPools): disco naranja suave, de
+// mezcla aditiva, a ras del suelo. Sin luces de verdad: no baja los FPS
+const POOL_RADIUS = 2.4;
+function poolTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,170,90,0.55)');
+  g.addColorStop(0.45, 'rgba(255,150,70,0.22)');
+  g.addColorStop(1, 'rgba(255,140,60,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 export function createHoleDecor(holeData, course, theme) {
   const group = new THREE.Group();
@@ -44,6 +65,7 @@ export function createHoleDecor(holeData, course, theme) {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const flames = [];
+  const pools = []; // bases de las antorchas (charcos de luz)
 
   for (const [tipo, model] of Object.entries(MODELS)) {
     const list = items.filter((item) => item.tipo === tipo);
@@ -57,6 +79,8 @@ export function createHoleDecor(holeData, course, theme) {
       dummy.position.set(x, y, z);
       dummy.rotation.set(0, -(item.rot ?? 0) * DEG, 0);
       dummy.scale.setScalar(scale);
+      if (tipo === 'cadena') dummy.scale.y = item.alto ?? 3; // la cadena mide 1 m: se estira
+      if (tipo === 'antorcha') pools.push({ x, y, z });
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       const colors = theme.decoration.banner.colors ?? [0xffffff];
@@ -74,5 +98,32 @@ export function createHoleDecor(holeData, course, theme) {
 
   const torches = createTorches(flames, { glowSize: 1.6 });
   group.add(torches.object);
+
+  // Charcos de luz (un solo InstancedMesh): solo en los temas oscuros
+  const poolStrength = theme.visibility?.torchPools ?? 0;
+  if (poolStrength > 0 && pools.length > 0) {
+    const poolMaterial = new THREE.MeshBasicMaterial({
+      map: poolTexture(),
+      transparent: true,
+      opacity: poolStrength,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      polygonOffset: true, // por delante del suelo, para que no parpadee
+      polygonOffsetFactor: -3,
+    });
+    const disc = new THREE.PlaneGeometry(POOL_RADIUS * 2, POOL_RADIUS * 2).rotateX(-Math.PI / 2);
+    const poolMesh = new THREE.InstancedMesh(disc, poolMaterial, pools.length);
+    pools.forEach((p, i) => {
+      dummy.position.set(p.x, p.y + 0.02, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      poolMesh.setMatrixAt(i, dummy.matrix);
+    });
+    poolMesh.renderOrder = 1;
+    poolMesh.name = 'decoracion-charcos-de-luz';
+    group.add(poolMesh);
+  }
   return { object: group, update: (time) => torches.update(time) };
 }

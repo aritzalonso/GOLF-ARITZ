@@ -9,7 +9,8 @@ const SIZE = 0.62; // lado del cuadrado donde se dibuja el anillo (m)
 const MAX_OPACITY = 0.7;
 const FADE_SPEED = 6; // rapidez del fundido (por segundo)
 
-export function createReadyRing(scene) {
+// opacity (prompt 17a): la del tema (theme.visibility.ringOpacity); en los oscuros, más visible
+export function createReadyRing(scene, { opacity = MAX_OPACITY } = {}) {
   const material = new THREE.MeshBasicMaterial({
     map: softRingTexture(),
     transparent: true,
@@ -37,7 +38,7 @@ export function createReadyRing(scene) {
     ring.position.set(ballPosition.x, ballPosition.y - BALL_RADIUS + 0.004, ballPosition.z);
     const pulse = (Math.sin(time * 2.6) + 1) / 2; // 0..1, despacio
     ring.scale.setScalar(0.92 + pulse * 0.12);
-    material.opacity = strength * MAX_OPACITY * (0.55 + pulse * 0.45);
+    material.opacity = strength * opacity * (0.55 + pulse * 0.45);
   }
 
   // Del color de tu bola

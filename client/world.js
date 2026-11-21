@@ -59,10 +59,12 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
   environment.applyQuality(quality);
 
   // Bolas, anillo, cámara y palo
-  const ballsView = createBallsView(root, { envMap, getBallColor });
-  const readyRing = createReadyRing(root);
+  // Prompt 17a: en los temas oscuros, la bola brilla, el anillo y la flecha se ven más (theme.visibility)
+  const { visibility } = theme;
+  const ballsView = createBallsView(root, { envMap, getBallColor, visibility });
+  const readyRing = createReadyRing(root, { opacity: visibility.ringOpacity });
   const followCamera = createFollowCamera(camera, course);
-  const putter = createPutter({ scene: root, followCamera, envMap, ...putterOptions });
+  const putter = createPutter({ scene: root, followCamera, envMap, arrowGlow: visibility.arrowGlow, ...putterOptions });
   const colliders = createColliderView(course);
   root.add(colliders.object);
 

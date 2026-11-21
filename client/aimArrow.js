@@ -18,12 +18,15 @@ export function powerColor(force, target = new THREE.Color()) {
   return target.setHSL(((1 - force) * 120) / 360, 0.85, 0.5);
 }
 
-export function createAimArrow(scene) {
+// glow (prompt 17a, theme.visibility.arrowGlow): en temas oscuros, un rastro de fondo más fuerte y
+// chevrones más claros, para que se lean sobre suelo oscuro. Con 0, como siempre
+export function createAimArrow(scene, { glow = 0 } = {}) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color() },
       uLength: { value: 1 },
       uTime: { value: 0 },
+      uGlow: { value: glow },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -36,6 +39,7 @@ export function createAimArrow(scene) {
       uniform vec3 uColor;
       uniform float uLength;
       uniform float uTime;
+      uniform float uGlow;
       varying vec2 vUv;
       void main() {
         float along = vUv.x * uLength; // metros desde el inicio de la tira
@@ -48,9 +52,11 @@ export function createAimArrow(scene) {
         float sides = 1.0 - smoothstep(0.7, 1.0, side);
         float ends = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
         // Un rastro suave de fondo para que la dirección se lea aunque se vea poco el chevron
-        float glow = (1.0 - side) * 0.18;
+        float glow = (1.0 - side) * (0.18 + uGlow * 0.3);
         float alpha = max(stroke * sides, glow) * ends;
-        gl_FragColor = vec4(uColor, alpha * 0.95);
+        // Con uGlow, los chevrones se aclaran un poco hacia el blanco
+        vec3 color = mix(uColor, vec3(1.0), stroke * sides * uGlow * 0.35);
+        gl_FragColor = vec4(color, alpha * 0.95);
         #include <colorspace_fragment>
       }
     `,

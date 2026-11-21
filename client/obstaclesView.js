@@ -29,7 +29,12 @@ export function createObstaclesView(obstacles, theme) {
     if (SPECIAL[tag]) return SPECIAL[tag]();
     if (!shared.has(tag)) {
       const color = colors[tag] ?? 0xff00ff; // magenta: falta el color en el tema
-      shared.set(tag, new THREE.MeshStandardMaterial({ color, roughness: ROUGHNESS[tag] ?? 0.8, metalness: METALLIC.includes(tag) ? (tag === 'hoja' ? 0.75 : 0.5) : 0 }));
+      const material = new THREE.MeshStandardMaterial({ color, roughness: ROUGHNESS[tag] ?? 0.8, metalness: METALLIC.includes(tag) ? (tag === 'hoja' ? 0.75 : 0.5) : 0 });
+      // Prompt 17a: en los temas oscuros, el metal brilla un poco por sí mismo (cuchillas, hachas,
+      // cadenas, rejas): sin entorno que reflejar, el metal se veía negro
+      const glow = theme.visibility?.obstacleGlow ?? 0;
+      if (glow > 0 && METALLIC.includes(tag)) material.emissive.setHex(color).multiplyScalar(glow * (tag === 'hoja' ? 1.6 : 1));
+      shared.set(tag, material);
     }
     return shared.get(tag);
   };

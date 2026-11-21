@@ -70,6 +70,10 @@ export const TAGS = [
   'cuerda', // cuerdas y cadenas del puente
   'cadena',
   'zocalo', // faldón de piedra bajo las paredes de piedra y almenas
+  // Prompt 17a, solo se ve: franja fina a ras del suelo en los bordes peligrosos (caídas, lados
+  // abiertos, junto a un hueco, lados de pasarelas y puentes). El cliente solo la dibuja en los temas
+  // que la piden (theme.visibility.edges)
+  'borde',
 ];
 
 // Aspectos del suelo (cómo se ve; la física es la del material). Sin `aspecto`, el del material
@@ -147,6 +151,7 @@ export function buildCourse(holeData) {
   const walls = buildWalls(grid, pieces, warn);
   for (const { material, style, geometry } of walls.pared) addWall(material, geometry, style);
   byTag.base.push(...walls.base);
+  byTag.borde.push(...walls.borde);
   for (const [tag, geometries] of Object.entries(walls.caps)) byTag[tag].push(...geometries);
   byTag.base.push(...buildWaterRims(grid, pieces));
   // Soportes de roca, madera o muralla bajo cada pieza, hasta el terreno

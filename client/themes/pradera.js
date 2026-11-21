@@ -135,4 +135,7 @@ export default {
 
   // Recinto de muros altos alrededor del hoyo (prompt 15, solo las mazmorras): null = sin recinto
   enclosure: null,
+
+  // Prompt 17a: ayudas para ver en la oscuridad (ver mazmorras.js). Aquí, apagadas: se ve como siempre
+  visibility: { ballGlow: 0, ballHalo: 0, ringOpacity: 0.7, arrowGlow: 0, edges: null, torchPools: 0, obstacleGlow: 0 },
 };

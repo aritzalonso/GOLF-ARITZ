@@ -25,7 +25,7 @@ const HALF = TILE_SIZE / 2;
 // En caps van también los faldones de las paredes de piedra (tag 'zocalo')
 // caps: lo de encima de las paredes según su estilo (remate de madera o albardilla y almenas)
 export function buildWalls(grid, pieces, warn) {
-  const { walls, openEdges } = findWalls(grid, pieces, warn);
+  const { walls, openEdges, dangerEdges } = findWalls(grid, pieces, warn);
   const pared = [];
   const base = [];
   const caps = {};
@@ -54,8 +54,20 @@ export function buildWalls(grid, pieces, warn) {
     base.push(block({ ...footprint, bottom: edge.y - BASE_RIM, top: edge.y - 0.002, withTop: false }));
   }
 
-  return { pared, base, caps, walls };
+  // Prompt 17a: franjas de borde peligroso (tag 'borde', solo se ven) a ras del suelo, por dentro del
+  // borde: en los lados abiertos y de caída, y donde la casilla linda con un hueco. La rampa de salto
+  // no: su labio está más alto que el borde y ya lleva sus franjas de aviso
+  const borde = [];
+  for (const edge of [...openEdges, ...dangerEdges]) {
+    if (edge.piece.tipo === 'rampa-salto') continue;
+    borde.push(block({ ...insideStrip(edge, EDGE_WIDTH), bottom: edge.y, top: edge.y + EDGE_LIFT, withBottom: false }));
+  }
+
+  return { pared, base, caps, walls, borde };
 }
+
+const EDGE_WIDTH = 0.07; // ancho de la franja de borde peligroso
+const EDGE_LIFT = 0.004; // un pelo por encima del suelo
 
 // Bordes del agua: donde una pieza de agua linda con un suelo normal, el agua queda WATER_DROP más
 // baja y se vería un hueco. Ponemos una franja vertical (tag "base", solo visual) por dentro del
@@ -90,9 +102,11 @@ function capLine({ x0, x1, z0, z1 }, y) {
 // Decide qué bordes llevan pared. Devuelve:
 // - walls: Map "x,z,lado" → { piece, side, y }
 // - openEdges: [{ piece, side, y }] bordes sin vecino que la pieza pide dejar abiertos
+// - dangerEdges: [{ piece, side, y }] bordes de un suelo que linda con un hueco (prompt 17a)
 function findWalls(grid, pieces, warn) {
   const walls = new Map();
   const openEdges = [];
+  const dangerEdges = [];
   for (const piece of pieces) {
     for (let side = 0; side < 4; side++) {
       const edge = pieceSide(piece, side);
@@ -105,7 +119,11 @@ function findWalls(grid, pieces, warn) {
         const back = pieceSide(neighbor, oppositeSide(side));
         const here = piece.level + edge.height;
         const there = back ? neighbor.level + back.height : null;
-        if (back && there === here) continue; // conectan
+        if (back && there === here) {
+          // Conectan. Si la de al lado es un hueco (sin suelo), este borde es peligroso
+          if (neighbor.tipo === 'hueco' && piece.tipo !== 'hueco') dangerEdges.push({ piece, side, y });
+          continue;
+        }
         // Caída: esta pieza baja a la de al lado (faldón), o la de al lado baja a esta (nada)
         if (back && edge.drop && there < here) {
           openEdges.push({ piece, side, y });
@@ -138,7 +156,7 @@ function findWalls(grid, pieces, warn) {
       walls.set(wallKey(piece.x, piece.z, side), { piece, side, y });
     }
   }
-  return { walls, openEdges };
+  return { walls, openEdges, dangerEdges };
 }
 
 function wallKey(x, z, side) {
@@ -168,10 +186,10 @@ function wallFootprint({ piece, side }) {
   }
 }
 
-// Franja fina pegada por DENTRO al borde de la casilla (para el faldón de un lado abierto)
-function insideStrip({ piece, side }) {
+// Franja fina pegada por DENTRO al borde de la casilla (para el faldón de un lado abierto), de
+// grosor t
+function insideStrip({ piece, side }, t = 0.02) {
   const e = cellEdges(piece.x, piece.z);
-  const t = 0.02;
   switch (SIDE_NAMES[side]) {
     case 'N':
       return { x0: e.minX, x1: e.maxX, z0: e.minZ, z1: e.minZ + t };

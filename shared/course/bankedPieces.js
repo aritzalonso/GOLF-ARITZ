@@ -90,9 +90,16 @@ const pasarela = {
       parts: {
         suelo: [polygon(deck)],
         remate: [plank],
+        borde: edgeStrips(w), // prompt 17a: sus dos lados son bordes peligrosos
       },
     };
   },
 };
+
+// Prompt 17a: franjas de borde peligroso (tag 'borde', solo se ven) a lo largo de los dos lados de
+// un tablón de medio ancho w (pasarela, puente), por dentro y a ras del suelo
+export function edgeStrips(w, width = 0.07) {
+  return [-1, 1].map((s) => block({ x0: s > 0 ? w - width : -w, x1: s > 0 ? w : -w + width, z0: -HALF, z1: HALF, bottom: 0, top: 0.004, withBottom: false }));
+}
 
 export const BANKED_PIECES = { 'curva-peraltada': curvaPeraltada, pasarela };

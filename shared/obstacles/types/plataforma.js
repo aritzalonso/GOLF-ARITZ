@@ -14,6 +14,7 @@ import { createBody, addBox, addDecoration, ease } from '../parts.js';
 const THICKNESS = 0.14;
 const RAIL = { height: 0.22, thickness: 0.06 };
 const FLOOR_MATERIALS = Object.keys(SURFACES).filter((name) => name !== 'copa');
+const CHAIN_LINK = 0.1; // separación de los eslabones de las cadenas (m)
 
 // Cuánto se ha desplazado hacia el destino (0 = en su sitio, 1 = en el destino) en el instante t
 export function platformProgress(p, t) {
@@ -34,6 +35,9 @@ export default {
     largo: { default: 1.9, min: 0.5, max: TILE_SIZE * 3 }, // en z (m)
     barandas: { default: [], sides: true }, // lados con baranda, p. ej. ['E', 'O']
     material: { default: 'cesped', options: FLOOR_MATERIALS },
+    // Prompt 17a: metros de cadena que suben desde sus cuatro esquinas (0 = sin cadenas). Solo se
+    // ven y se mueven con ella: plataformas "colgadas" que se pierden en la oscuridad de arriba
+    cadenas: { default: 0, min: 0, max: 20 },
   },
 
   build(p) {
@@ -59,6 +63,22 @@ export default {
       O: { size: [RAIL.thickness, RAIL.height, p.largo], at: [-p.ancho / 2 + RAIL.thickness / 2, RAIL.height / 2, 0] },
     };
     for (const side of p.barandas) addBox(losa, { ...rails[side], tag: 'madera', round: 0.02 });
+    if (p.cadenas > 0) {
+      // Eslabones cada 10 cm, alternados, desde un poco dentro de cada esquina hacia arriba
+      const links = Math.round(p.cadenas / CHAIN_LINK);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const cx = sx * (p.ancho / 2 - 0.08);
+          const cz = sz * (p.largo / 2 - 0.08);
+          addDecoration(losa, { geometry: new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8), at: [cx, 0.025, cz], tag: 'hierro' }); // anilla
+          for (let i = 0; i < links; i++) {
+            const link = new THREE.TorusGeometry(0.035, 0.01, 4, 8).scale(1, 1.45, 1);
+            if (i % 2) link.rotateY(Math.PI / 2);
+            addDecoration(losa, { geometry: link, at: [cx, 0.08 + i * CHAIN_LINK, cz], tag: 'cadena' });
+          }
+        }
+      }
+    }
     return { cuerpos: { losa } };
   },
 
