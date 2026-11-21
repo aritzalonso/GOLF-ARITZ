@@ -17,6 +17,7 @@ import { woodMaps, floorPlankMaps } from './textures/wood.js';
 import { sillarMaps } from './textures/sillar.js';
 import { cobbleMaps } from './textures/cobble.js';
 import { carpetMaps } from './textures/carpet.js';
+import { dirtMaps, furrowMaps } from './textures/dirt.js';
 
 export { setMaxAnisotropy, setTextureSize, getTextureSize, textureStats } from './textures/textureKit.js';
 export { grassMaps, woodMaps, sillarMaps };
@@ -36,7 +37,9 @@ const SURFACE_MAPS = {
   tablones: floorPlankMaps,
   madera: floorPlankMaps,
   alfombra: carpetMaps,
+  tierra: dirtMaps, // prompt 18b: senderos de los campos de trigo
 };
+export { furrowMaps };
 export const surfaceMaps = (look, theme) => (SURFACE_MAPS[look] ?? stoneMaps)(theme);
 
 // Flechas del acelerador: chevrones amarillos sobre fondo transparente, apuntando "arriba" de la

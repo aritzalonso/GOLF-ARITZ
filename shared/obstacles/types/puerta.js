@@ -35,11 +35,13 @@ export default {
     tiempoCerrada: { default: 2, min: 0.3, max: 20 },
     velocidad: { default: 0.8, min: 0.1, max: 5 }, // m/s al subir y al bajar
     // Prompt 15: 'rastrillo' es una reja de hierro del castillo. Misma física (la misma caja)
-    aspecto: { default: 'puerta', options: ['puerta', 'rastrillo'] },
+    // Prompt 18b: 'compuerta' de la presa (tablones con marco de hierro, guías y torno). Misma física
+    aspecto: { default: 'puerta', options: ['puerta', 'rastrillo', 'compuerta'] },
   },
 
   build(p) {
     if (p.aspecto === 'rastrillo') return buildPortcullis();
+    if (p.aspecto === 'compuerta') return buildSluiceGate();
     // Postes a los lados, sobre las paredes, con una luz arriba (solo decoración)
     const marco = createBody(false);
     for (const sign of [-1, 1]) {
@@ -96,6 +98,30 @@ function buildPortcullis() {
   }
   for (const y of [-0.12, -0.33]) {
     addDecoration(bloque, { geometry: new THREE.BoxGeometry(TILE_SIZE - 0.04, 0.035, THICKNESS * 0.9), at: [0, y, 0], tag: 'hierro' });
+  }
+  return { cuerpos: { marco, bloque } };
+}
+
+// Compuerta de la presa (prompt 18b): tablones de madera con flejes de hierro entre dos guías de piedra,
+// y un torno arriba. Choca EXACTAMENTE como la puerta normal (la misma caja) y sube desde el suelo
+const SLUICE_TOP = 0.9;
+function buildSluiceGate() {
+  const marco = createBody(false);
+  for (const sign of [-1, 1]) {
+    addDecoration(marco, { geometry: new THREE.BoxGeometry(0.16, SLUICE_TOP, 0.4), at: [sign * POST_X, SLUICE_TOP / 2, 0], tag: 'sillar' });
+  }
+  addDecoration(marco, { geometry: new THREE.BoxGeometry(TILE_SIZE + 0.4, 0.12, 0.16), at: [0, SLUICE_TOP + 0.06, 0], tag: 'maderaOscura' });
+  addDecoration(marco, { geometry: new THREE.CylinderGeometry(0.17, 0.17, 0.05, 12).rotateZ(Math.PI / 2), at: [POST_X - 0.05, SLUICE_TOP + 0.3, 0], tag: 'hierro' });
+  addDecoration(marco, { geometry: new THREE.BoxGeometry(0.04, 0.3, 0.04), at: [POST_X - 0.08, SLUICE_TOP + 0.15, 0], tag: 'hierro' });
+  addDecoration(marco, { geometry: new THREE.PlaneGeometry(TILE_SIZE, THICKNESS + 0.04).rotateX(-Math.PI / 2), at: [0, 0.003, 0], tag: 'peligroOscuro' });
+
+  const bloque = createBody(true);
+  addCollider(bloque, { size: [TILE_SIZE, HEIGHT, THICKNESS], at: [0, -HEIGHT / 2, 0], round: 0.02 });
+  for (let i = 0; i < 4; i++) {
+    addDecoration(bloque, { geometry: new THREE.BoxGeometry(TILE_SIZE - 0.02, HEIGHT / 4 - 0.012, THICKNESS), at: [0, -HEIGHT / 8 - (i * HEIGHT) / 4, 0], tag: i % 2 ? 'madera' : 'maderaOscura' });
+  }
+  for (const x of [-0.6, 0, 0.6]) {
+    addDecoration(bloque, { geometry: new THREE.BoxGeometry(0.05, HEIGHT, THICKNESS + 0.02), at: [x, -HEIGHT / 2, 0], tag: 'hierro' });
   }
   return { cuerpos: { marco, bloque } };
 }

@@ -22,7 +22,8 @@ export default {
     largo: { default: 1.9, min: 0.4, max: TILE_SIZE * 4 },
     // Prompt 17b: 'railes' = vía de vagoneta de la mina (mazmorras): grava, traviesas, dos raíles de
     // hierro y una cadena de arrastre en el centro que avanza. Choca igual (test:obstacles 19)
-    aspecto: { default: 'cinta', options: ['cinta', 'railes'] },
+    // Prompt 18b: 'grano' = cinta de lona del granero con grano encima, entre dos tablones
+    aspecto: { default: 'cinta', options: ['cinta', 'railes', 'grano'] },
   },
 
   build(p) {
@@ -36,6 +37,10 @@ export default {
     };
     if (p.aspecto === 'railes') {
       buildRails(cinta, p, box);
+      return { cuerpos: { cinta } };
+    }
+    if (p.aspecto === 'grano') {
+      buildGrainBelt(cinta, p, box);
       return { cuerpos: { cinta } };
     }
     addBox(cinta, { ...box, tag: 'cinta' });
@@ -70,4 +75,23 @@ function buildRails(body, p, box) {
     addDecoration(body, { geometry: new THREE.BoxGeometry(0.04, 0.03, p.largo), at: [sign * p.ancho * 0.3, TOP + 0.015, 0], tag: 'hierro' });
   }
   addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho * 0.22, 0.008, p.largo), at: [0, TOP + 0.006, 0], tag: 'cinta' });
+}
+
+// Cinta de grano (prompt 18b): el MISMO colisionador que la cinta (sin dibujo) y, encima, la lona que
+// avanza (tag 'cinta', la anima obstacleEffects.js) con montoncitos de grano y dos tablones a los lados
+function buildGrainBelt(body, p, box) {
+  addCollider(body, { size: box.size, at: box.at, material: box.material, surface: box.surface, conveyor: box.conveyor });
+  addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho * 0.86, 0.008, p.largo), at: [0, TOP + 0.002, 0], tag: 'cinta' });
+  for (const sign of [-1, 1]) {
+    addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho * 0.07, 0.012, p.largo), at: [sign * p.ancho * 0.465, TOP + 0.004, 0], tag: 'madera' });
+  }
+  const piles = Math.max(2, Math.round(p.largo / 0.35));
+  for (let i = 0; i < piles; i++) {
+    const z = -p.largo / 2 + (p.largo / piles) * (i + 0.5);
+    const x = ((i * 37) % 5) / 5 - 0.4;
+    addDecoration(body, { geometry: new THREE.SphereGeometry(0.06, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 0.25, 1), at: [x * p.ancho * 0.6, TOP + 0.006, z], tag: 'paja' });
+  }
+  for (const z of [-p.largo / 2, p.largo / 2]) {
+    addDecoration(body, { geometry: new THREE.CylinderGeometry(0.035, 0.035, p.ancho, 12).rotateZ(Math.PI / 2), at: [0, TOP - 0.033, z], tag: 'maderaOscura' });
+  }
 }

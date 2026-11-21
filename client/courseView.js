@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CUP_RADIUS } from '@shared/constants.js';
 import { createNoise2D } from '@shared/course/random.js';
-import { grassMaps, woodMaps, sillarMaps, surfaceMaps, createRockMaterial, dirtTexture, matTexture } from './textures.js';
+import { grassMaps, woodMaps, sillarMaps, surfaceMaps, createRockMaterial, dirtTexture, matTexture, furrowMaps } from './textures.js';
 import { createPoolWaterMaterial } from './poolWater.js';
 import { createPoolShoreMap } from './shoreMap.js';
 
@@ -24,6 +24,7 @@ const SPECIAL_LOOKS = {
   adoquines: { roughness: 0.8, normal: 1.3 },
   tablones: { roughness: 0.8, normal: 1.0, tile: 1 }, // la madera cubre 1 × 1 m
   alfombra: { roughness: 1, normal: 0.6 },
+  tierra: { roughness: 1, normal: 1 }, // prompt 18b
 };
 const SILLAR_TILE = 1; // la sillería cubre 1 × 1 m
 
@@ -108,7 +109,9 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
     cadena: () => ({ material: new THREE.MeshStandardMaterial({ color: c.chain, roughness: 0.45, metalness: 0.6 }), castShadow: true }),
     // Preparados para piezas futuras
     agua: () => ({ material: sunDirection ? createPoolWaterMaterial(theme, sunDirection, createPoolShoreMap(course)) : new THREE.MeshStandardMaterial({ color: theme.water.shallow, roughness: 0.2 }) }),
-    'zona-fuera': () => ({ material: new THREE.MeshStandardMaterial({ color: 0xb5523b }) }),
+    // Prompt 18b: la zona-fuera de los trigales es tierra de labranza en surcos (el trigo va encima,
+    // en holeDecor.js)
+    'zona-fuera': () => ({ material: surfaceMaterial(furrowMaps(), { normal: 1, roughness: 1 }), prepare: (g) => worldUV(g, GRASS_TILE) }),
     // Prompt 17a: bordes peligrosos, solo en los temas que los piden (theme.visibility.edges). Brillan
     // un poco (emisivos) para que se lean en la oscuridad; sin color, no se dibujan
     borde:

@@ -106,3 +106,59 @@ export function wheatGeometry() {
   }
   return merge(parts);
 }
+
+// Prompt 18b: mata de trigo baja y con pocos polígonos (los trigales llevan cientos): tres tallos
+export function wheatLowGeometry() {
+  const parts = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const x = Math.cos(a) * 0.07;
+    const z = Math.sin(a) * 0.07;
+    const tilt = 0.15 * (i % 2 ? 1 : -1);
+    parts.push(paint(new THREE.CylinderGeometry(0.01, 0.014, 0.42, 3).translate(0, 0.21, 0).rotateZ(tilt).translate(x, 0, z), STALK));
+    parts.push(paint(new THREE.ConeGeometry(0.03, 0.13, 3).rotateX(Math.PI).translate(0, 0.47, 0).rotateZ(tilt).translate(x, 0, z), WHEAT));
+  }
+  return merge(parts);
+}
+
+// Granero sin tejado (prompt 18b): paredes bajas de tablones (1,8 m), pilares y una viga arriba, y
+// cerchas a la vista cada ~4 m (sin tejado: la cámara ve dentro). Rectángulo de x0…x1 × z0…z1 en metros,
+// a la altura y. Es una sola geometría (una llamada de dibujo)
+export function barnGeometry({ x0, x1, z0, z1, y = 0, wall = 1.8, ridge = 4.2 }) {
+  const parts = [];
+  const PLANKS = 0x9a5a34; // rojo de granero
+  const TRIM = 0xf1e6cf;
+  const BEAM = 0x6e4526;
+  const w = x1 - x0;
+  const l = z1 - z0;
+  // Paredes de tablones (cajas finas) y su remate claro
+  const wallBox = (cx, cz, sx, sz) => {
+    parts.push(paint(new THREE.BoxGeometry(sx, wall, sz).translate(cx, y + wall / 2, cz), PLANKS));
+    parts.push(paint(new THREE.BoxGeometry(sx + 0.04, 0.08, sz + 0.04).translate(cx, y + wall + 0.04, cz), TRIM));
+  };
+  wallBox((x0 + x1) / 2, z0, w, 0.12);
+  wallBox((x0 + x1) / 2, z1, w, 0.12);
+  wallBox(x0, (z0 + z1) / 2, 0.12, l);
+  wallBox(x1, (z0 + z1) / 2, 0.12, l);
+  // Tablas verticales marcadas (listones claros) en las paredes largas
+  for (let x = x0 + 0.5; x < x1; x += 1) {
+    for (const z of [z0, z1]) parts.push(paint(new THREE.BoxGeometry(0.04, wall, 0.14).translate(x, y + wall / 2, z), TRIM));
+  }
+  // Cerchas cada ~4 m a lo ancho (de x0 a x1), con pilares en los extremos (cada 2 m tapaban demasiado)
+  const bays = Math.max(1, Math.round(l / 4));
+  for (let k = 0; k <= bays; k++) {
+    const z = z0 + (l * k) / bays;
+    for (const x of [x0, x1]) parts.push(paint(new THREE.BoxGeometry(0.2, ridge - 0.3, 0.2).translate(x, y + (ridge - 0.3) / 2, z), BEAM));
+    const half = w / 2;
+    const rise = ridge - wall - 0.3;
+    const rafter = Math.hypot(half, rise);
+    const angle = Math.atan2(rise, half);
+    for (const s of [-1, 1]) {
+      parts.push(paint(new THREE.BoxGeometry(rafter, 0.14, 0.14).rotateZ(s * angle).translate((x0 + x1) / 2 - (s * half) / 2, y + wall + 0.3 + rise / 2, z), BEAM));
+    }
+    parts.push(paint(new THREE.BoxGeometry(w, 0.12, 0.12).translate((x0 + x1) / 2, y + wall + 0.3, z), BEAM));
+  }
+  // Cumbrera a lo largo
+  parts.push(paint(new THREE.BoxGeometry(0.16, 0.16, l).translate((x0 + x1) / 2, y + ridge, (z0 + z1) / 2), BEAM));
+  return merge(parts);
+}

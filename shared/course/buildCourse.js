@@ -77,7 +77,7 @@ export const TAGS = [
 ];
 
 // Aspectos del suelo (cómo se ve; la física es la del material). Sin `aspecto`, el del material
-export const FLOOR_LOOKS = ['cesped', 'losas', 'adoquines', 'tablones', 'alfombra'];
+export const FLOOR_LOOKS = ['cesped', 'losas', 'adoquines', 'tablones', 'alfombra', 'tierra']; // 18b: tierra
 const DEFAULT_LOOKS = { cesped: 'cesped', piedra: 'losas', madera: 'tablones', alfombra: 'alfombra' };
 
 export function buildCourse(holeData) {
@@ -265,7 +265,8 @@ function indexPieces(holeData, warn) {
       rot: raw.rot ?? 0,
       level: raw.nivel ?? 0,
       material,
-      look: checkOption(raw.aspecto, FLOOR_LOOKS, DEFAULT_LOOKS[material] ?? material, 'aspecto de suelo'),
+      // El tipo puede tener su aspecto (prompt 18b: el sendero, de tierra)
+      look: checkOption(raw.aspecto, FLOOR_LOOKS, PIECE_TYPES[raw.tipo]?.defaultLook ?? DEFAULT_LOOKS[material] ?? material, 'aspecto de suelo'),
       wallStyle,
       wallMaterial: checkMaterial(raw.materialPared ?? holeData.materialPared, wallStyle === DEFAULT_WALL_STYLE ? DEFAULT_WALL_MATERIAL : wallMaterialFor(wallStyle)),
       open: new Set(), // lados del mundo ('N', 'E', 'S', 'O') que no llevan pared automática

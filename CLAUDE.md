@@ -209,7 +209,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     igual, pero sin el aviso de "no encaja" (un lado que no existe avisa);
   - prompt 15, por pieza o por hoyo (manda la pieza): `estiloPared: 'madera' | 'piedra' | 'almena'`
     (ver "Estilos de pared") y `materialPared`; solo por pieza, `aspecto: 'cesped' | 'losas' |
-    'adoquines' | 'tablones' | 'alfombra'` (cómo se ve el suelo; sin él, el de su material:
+    'adoquines' | 'tablones' | 'alfombra' | 'tierra'` (18b) (cómo se ve el suelo; sin él, el de su material:
     piedra → losas, madera → tablones). `course.lookAt(x, z)` lo da para dibujar;
   - `marcas: [{ x, y, z, texto }]`: marcas de medida en el suelo (las dibuja `holeMarks.js`);
   - `laboratorio: { puntos, caidas }`: solo el laboratorio (sitios para el panel F1);
@@ -236,7 +236,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     que se mueve en `update`), `oveja`, `vaca` (`color` 0 blanca, 1 marrón, 2 negra), `valla` (`largo` m
     a lo largo de su `rot`, en tramos de 2 m), `campo` (trigo en hileras, `ancho` × `largo` m) y `camino`
     (cinta de tierra de `ancho` m por `puntos: [{ x, z }]`, pegada al terreno: solo junto al recorrido,
-    donde el terreno es llano). Modelos en `client/ruralModels.js`.
+    donde el terreno es llano). Prompt 18b: `granero` (paredes bajas de tablones, pilares y cerchas sin
+    tejado alrededor de las casillas `x0…x1 × z0…z1`, con `margen` m). Modelos en `client/ruralModels.js`.
     x, z en casillas; la altura con `y` (m), `nivel` o, sin ninguno, el terreno. La dibuja
     `client/holeDecor.js` (un InstancedMesh por tipo; las llamas, con `torches.js`). Va FUERA de las
     casillas de juego: esquinas, encima de los lienzos de muralla, junto al camino.
@@ -286,7 +287,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     - `joroba` (`altura`, por defecto 0,12 m): bache coseno a lo largo de la pieza, con paredes
       que lo siguen. A más de ~6 m/s la bola despega en la cresta;
     - `medio-tubo` (`sube`): canal en U (fondo de 0,8 m, laterales de 0,45 m) que aparece y
-      desaparece en los primeros y últimos 0,45 m;
+      desaparece en los primeros y últimos 0,45 m. Prompt 18b: `sube: 2` sube (o, al revés, baja) dos
+      niveles en una casilla: el aliviadero empinado de la presa (también vale para `tubo`);
     - `tubo` (`sube`): tubo cerrado de radio 0,3 m a ras del suelo (tag `tubo`, material `tubo`,
       caras hacia dentro), semitransparente con aros (tag `aros`); "boca" (muro con agujero) en
       los extremos sin otro tubo. Un tubo que sube girado 180° baja.
@@ -318,7 +320,15 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
       fuera). Lleva `wallBlock` (las casillas de juego de al lado ponen pared contra él SIN aviso) y
       `defaultSupport: 'muralla'`. Sirve para murallas, torres cuadradas y para separar zonas de
       distinta altura sin el aviso de "no encaja".
-  - Un tipo puede decir su `defaultMaterial` (el puente: `madera`) y su `defaultSupport`.
+  - **Piezas del trigo** (prompt 18b, `fieldPieces.js`): `trigal` (casilla entera de trigo) y `sendero`
+    (camino de tierra de `ancho` —fracción, por defecto 0,5 = 1 m— con trigo a los lados; `forma: 'recto'`
+    de S a N o `'curva'` en L de S a E). El trigo es **zona-fuera** (tocarlo = "Zona prohibida", vuelve al
+    último golpe), 1 cm por debajo del camino (a ras, la bola que rodaba pegada al borde lo rozaba).
+    Conectan por los 4 lados (sin paredes entre camino y trigo). `fieldAt(tipo, datos, x, z)` dice dónde
+    hay trigo: el cliente pone ahí las matas (`holeDecor.js`) y dibuja la zona-fuera como tierra de
+    labranza (`furrowMaps`). El sendero se ve de tierra (`defaultLook: 'tierra'`, textura `textures/dirt.js`).
+  - Un tipo puede decir su `defaultMaterial` (el puente: `madera`), su `defaultLook` (18b: el sendero,
+    `tierra`) y su `defaultSupport`.
 - **Paredes automáticas** (`walls.js`):
   - un borde lleva pared si la pieza conecta por ese lado y NO hay vecino que conecte de
     vuelta a la misma altura absoluta;
@@ -487,6 +497,10 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - `molino` → `noria`: rueda de madera (las palas chocan como las aspas; los aros solo se ven) y
     casa de piedra.
   Tags de color nuevos: `hierro`, `cadena`, `sillar`, `maderaOscura`, `hoja` (todos los temas).
+  Prompt 18b (Valle): `cinta` → `grano` (lona con grano entre dos tablones), `puerta` → `compuerta`
+  (tablones con flejes entre guías de piedra y torno; sube desde el suelo como la puerta), `ventilador` →
+  `molinillo` (molinillo de papel de colores sobre un poste de madera; el mismo viento) y `plataforma` →
+  `esclusa` (tablones mojados y argollas). La prueba 19 compara sus colisionadores.
 - **Obstáculos del castillo** (prompt 15, con `pose(t)` y sin poder aplastar la bola):
   - `puente-levadizo` (`tiempoAbajo`, `tiempoArriba`, `duracion`, `angulo` 80°, `ancho`): tablero
     con bisagra en su borde S sobre una casilla `hueco` (foso); bajado es suelo, subido es una pared
@@ -534,7 +548,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles` (24 pruebas; la 23 y la 24, del prompt 18a: la noria de valle3 sube la bola y la
+- `npm run test:obstacles` (25 pruebas; la 25, del 18b: en valle5 la bola que entra en el trigo vuelve con
+  "zona-fuera" y la del sendero no; la 23 y la 24, del prompt 18a: la noria de valle3 sube la bola y la
   saca arriba, igual dos veces, y el aspa del molino grande empuja sin aplastar; la 19 compara también los aspectos `runas` y `railes` (17b); la
   22, del prompt 16b: la bala de paja casi no rebota, en
   el hoyo 5 de La Fortaleza; las 16–21, del prompt 15, en el laboratorio del castillo:
@@ -663,7 +678,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Recorridos** (`shared/courses/index.js`, prompt 14): `COURSES` = { id, nombre, descripcion, tema
   ('pradera' | 'castillo' | 'mazmorras' | 'mezcla': solo elige el color e icono de la tarjeta),
   dificultad (1-5), hoyos }. Hay 6: **Pradera** (hole01–03, par 15, dificultad 2 desde el 18a: la más
-  asequible; la primera y la de por defecto), **Valle de los Molinos** (prompt 18a: `valle1`–`3`, par 13,
+  asequible; la primera y la de por defecto), **Valle de los Molinos** (prompts 18a y 18b: `valle1`–`6`, par 27,
   dificultad 3; tema `valle`; ver "Valle de los Molinos" en Notas), **La Fortaleza** (prompts 16a y 16b: `fortaleza1`–`6`, par 27, dificultad 4, el
   castillo por fuera; ver "La Fortaleza" en Notas), **Las Mazmorras** (prompts 17a y 17b: `mazmorras1`–`6`,
   par 27, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas) y, vacíos y con `hoyos: []`,
@@ -841,14 +856,16 @@ GOLF/
 │   ├── textures.js       # Fachada de las texturas (+ flechas, cinta, zócalo, alfombrilla, bandera)
 │   ├── textures/         # Superficies con relieve: textureKit (caché, normales), grass, sand, ice,
 │   │                     #   snow, rubber, stone, wood, rock + rockMaterial (triplanar), waterNormal;
-│   │                     #   prompt 15: sillar (sillería), cobble (adoquines), carpet (alfombra)
+│   │                     #   prompt 15: sillar (sillería), cobble (adoquines), carpet (alfombra);
+│   │                     #   18b: dirt (tierra y labranza)
 │   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
 │   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
 │   ├── water.js          # Agua del océano con shader (profundidad real, espuma en la costa)
 │   ├── vegetation.js     # Colocación de árboles, rocas, flores… (InstancedMesh)
 │   ├── vegetationModels.js # Modelos low-poly de la vegetación
 │   ├── castleModels.js   # Torre, estandarte, barril, caja (prompt 15), reja y cadena colgante (17a)
-│   ├── ruralModels.js    # Oveja, vaca, valla, molino de fondo (y sus aspas) y trigo (prompt 18a)
+│   ├── ruralModels.js    # Oveja, vaca, valla, molino de fondo (y sus aspas) y trigo (prompt 18a);
+│   │                     #   mata de trigo baja y granero (18b)
 │   ├── enclosure.js      # Recinto de muros altos con antorchas (mazmorras, prompt 15)
 │   ├── torches.js        # Llamas de antorcha que parpadean y su halo (recinto y decoración)
 │   ├── holeDecor.js      # Decoración puesta a mano (torres, estandartes, antorchas, rejas, cadenas,
@@ -919,6 +936,7 @@ GOLF/
     │   ├── bankedPieces.js # curva-peraltada, pasarela
     │   ├── tubePieces.js # medio-tubo, tubo
     │   ├── castlePieces.js # puente, arco, tunel, hueco (prompt 15) y muralla (16a)
+    │   ├── fieldPieces.js # trigal y sendero (prompt 18b)
     │   ├── walls.js      # Paredes automáticas, postes y remates
     │   ├── wallStyles.js # Estilos de pared: remate de madera, albardilla y almenas (prompt 15)
     │   ├── supports.js   # Soportes bajo el recorrido: roca, madera o muralla, cuál en cada casilla
@@ -929,7 +947,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, valle1–3, fortaleza1–6, mazmorras1–6, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js e index.js
 ```
 
@@ -1063,6 +1081,13 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   hoyo destaque), vallas, campos de trigo y caminos de tierra; todo FUERA de las casillas de juego.
 - Agua: arroyos de piezas `agua` (a 6 cm: se puede rebotar como una piedra, el atajo de valle1) y
   puentes con `fondo: 'agua'` por encima.
+- Trigo (18b): `trigal` y `sendero`; los senderos de 1 m se juegan bien en línea recta y con un tope de paja
+  en cada esquina. Una meseta de trigo más alta (otro nivel) lleva pared contra el trigo de abajo:
+  mejor no poner trigales de distinta altura juntos (salen paredes en medio del campo).
+- Lecciones del 18b: una plataforma que BAJA (esclusa) no castiga si se llega tarde (la bola cae encima);
+  un putt largo en diagonal falla a menudo: que el último golpe deje la bola en línea recta con el hoyo;
+  y un poste de pared en la esquina de un verde (por una casilla que falta) para la bola que sale de
+  un tubo.
 
 **6. Revisión con capturas** (antes de dar un hoyo por bueno)
 - Capturas con `golf.vista(posición, objetivo)` desde varios ángulos: general, salida, cada obstáculo,
@@ -1320,7 +1345,7 @@ Depuración (solo desarrollo):
   la piscina salía blanca de espuma) y en el océano la profundidad real del terreno bajo el nivel del
   mar. Con ella, el agua es más clara junto a las orillas y más oscura al centro, y hace espuma en
   costas, paredes y pilares de la pasarela.
-- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Valle de los Molinos (18a, vista general, 2 pasadas): baja 156–169 / media 112–122 / alta 52–57 FPS (64–103 llamadas de dibujo; el hoyo 3, con el molino grande y la noria, la más alta). Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
+- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Valle de los Molinos (18a, vista general, 2 pasadas): baja 156–169 / media 112–122 / alta 52–57 FPS (64–103 llamadas de dibujo; el hoyo 3, con el molino grande y la noria, la más alta). Hoyos 4–6 del Valle (18b, mismas condiciones, 2 pasadas): baja 114–150 / media 100–106 / alta 41–54 FPS (85–110 llamadas de dibujo; hasta ~183.000 triángulos en alta con los trigales). Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
 - Sin modelos 3D externos: todo con geometrías de Three.js.
 - Estela del color del jugador detrás de la bola (pendiente).
 
@@ -1388,16 +1413,16 @@ se rellenarán en los siguientes prompts), y "15" del usuario: tema castillo med
 decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortaleza, hoyos 1 a 3, y
 "16b" del usuario: La Fortaleza, hoyos 4 a 6, y "17a" del usuario: Las Mazmorras, hoyos 1 a 3, y
 "17b" del usuario: Las Mazmorras, hoyos 4 a 6, y la regla de momento, y "18a" del usuario: arreglar
-Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3.
+Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3, y "18b" del usuario: Valle de los
+Molinos, hoyos 4 a 6.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "18a" del usuario (Pradera arreglada para la regla del 15 % y Valle de los Molinos,
-  hoyos 1 a 3: "El arroyo", "Las colinas" y "El gran molino") terminado. Siguiente: más hoyos del Valle,
-  Las Cascadas o El Torneo.
+- Prompt actual: "18b" del usuario (Valle de los Molinos, hoyos 4 a 6: "El granero", "Los campos de
+  trigo" y "La presa") terminado. Siguiente: Las Cascadas o El Torneo.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1523,6 +1548,9 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     dificultad 3), tema `valle`, obstáculos `molino-grande` y `noria-grande`, `puente` con `fondo: 'agua'`,
     `terreno.colinas`, decoración rural (molinos, ovejas, vacas, vallas, trigo, caminos), `rutaAlternativa`
     en `test:holes` y `test:obstacles` con 24 pruebas.
+  - "18b" del usuario: hoyos 4 a 6 del Valle (6 hoyos, par 27); piezas `trigal` y `sendero` (zona-fuera),
+    aspecto de suelo `tierra`, `medio-tubo` con `sube: 2`, aspectos `grano`, `compuerta`, `molinillo` y
+    `esclusa`, decoración `granero` y trigo automático en los trigales; `test:obstacles` con 25 pruebas.
 - Notas:
   - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
     el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):
@@ -1612,6 +1640,25 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       12), fuera arriba 4 m/s (momento 8,5–10 de 12), por el acueducto 6 m/s y putt: 5 (J 27,5–52,5 %;
       tiempo 43 %). Atajo: desde el prado, 0° 8,1 m/s rampa arriba y salto sobre la balsa en línea con el
       hoyo: emboca (F 77–85 %): 3.
+    - `valle4` "El granero" (par 4, 18b): granero sin tejado; planta baja con dos cintas de grano que
+      llevan la bola a la paja de la esquina, dos rampas al altillo, pasillo con dos trampillas en ola
+      (ciclo 6 s) y dos bajadas al verde. Ruta: 90° 4 m/s (J 17,5–60 %), 0° 7 m/s rampas arriba (J
+      62,5–80 %; lo fuerte sube la rampa del fondo y vuelve), al (0, −3) 7 m/s por las trampillas (momento
+      0–2,5 de 6; tiempo 68 %; J 60–77,5 %) y putt. Atajo: desde la esquina del altillo, 0° 7,25 m/s:
+      rampa y rampa de salto en línea con el hoyo; emboca (F 66–76 %): 3.
+    - `valle5` "Los campos de trigo" (par 5, 18b): senderos de 1 m entre trigales; molinillos en ola junto
+      al sendero largo (3 s de cada 6) y aceleradores; una meseta de trigo (n1) con la senda de 0,5 m del
+      atajo. Ruta: 270° 7 m/s hasta la paja del oeste (J 55–100 %), al (0, −8) 8,5 m/s por el sendero
+      largo con los molinillos apagados (momento 2,5–4 de 6; tiempo 48 %; J 82,5–100 %), 90° 5 m/s al verde
+      (J 30–85 %) y putt: 4. Atajo: 270° 3,9 m/s para quedarse en el cruce (2,5 %) y 0° 7 m/s por la senda
+      con su molinillo apagado (tiempo 45 %) y putt: 3.
+    - `valle6` "La presa" (par 5, 18b): coronación a 4 m con el embalse detrás, compuerta (abierta 3,5 s de
+      10), esclusa 1 (n8→n4), canal entre agua, esclusa 2 (n4→n0) y el verde al pie. Ruta: 90° 4 m/s por
+      la compuerta a la esclusa 1 (momento 0–1,5 de 10; tiempo 38 %; J 40–77,5 %), 180° 5,5 m/s por el canal
+      (J 47,5–100 %), 270° 3 m/s a la esclusa 2 (J 5–70 %), 180° 4 m/s al verde (J 5–72,5 %) y putt: 5. Las
+      esclusas casi no castigan: si están abajo, la bola cae encima (tiempo 100 %). Atajo: 270° 3 m/s a la
+      casilla del aliviadero y, cuando su compuerta se abre (1,2 s de cada 10), 180° 3 m/s por el medio tubo
+      que baja 4 m hasta la paja del verde (tiempo ~16 %) y putt: 3.
   - **Las Mazmorras** (prompt 17a; tema `mazmorras`; "J" = ventana de cada golpe del camino seguro):
     - `mazmorras1` "La bajada" (par 4, el más suave): zigzag que baja 3 m (n8 → n2) en tres tramos con
       caídas, rampas y curvas peraltadas en las esquinas, hasta una sala. 17b: la salida pasa a (1, 0) y

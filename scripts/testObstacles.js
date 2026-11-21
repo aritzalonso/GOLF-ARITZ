@@ -18,6 +18,7 @@ import hole02 from '../shared/holes/hole02.js';
 import labCastillo from '../shared/holes/labCastillo.js';
 import fortaleza5 from '../shared/holes/fortaleza5.js';
 import valle3 from '../shared/holes/valle3.js';
+import valle5 from '../shared/holes/valle5.js';
 import { playShots, tileOf } from './holeRoutes.js';
 
 await RAPIER.init();
@@ -508,7 +509,7 @@ const collidersOf = (data) => {
   const [obstacle] = buildObstacles({ obstaculos: [{ x: 0, z: 0, ...data }] }, () => {});
   return JSON.stringify(Object.fromEntries(obstacle.bodies.map((b) => [b.name, b.colliders])));
 };
-test('19. Rastrillo, noria, catapulta, runas y raíles chocan igual que la puerta, el molino, el cañón, el portal y la cinta', () => {
+test('19. Los aspectos (rastrillo, noria, catapulta, runas, raíles, grano, compuerta, molinillo y esclusa) chocan igual que el original', () => {
   const problems = [];
   const pairs = [
     [{ tipo: 'puerta' }, { tipo: 'puerta', aspecto: 'rastrillo' }],
@@ -517,6 +518,11 @@ test('19. Rastrillo, noria, catapulta, runas y raíles chocan igual que la puert
     // Prompt 17b
     [{ tipo: 'teletransporte', nombre: 'A', destino: 'B' }, { tipo: 'teletransporte', nombre: 'A', destino: 'B', aspecto: 'runas' }],
     [{ tipo: 'cinta', velocidadCinta: 3, largo: 4 }, { tipo: 'cinta', velocidadCinta: 3, largo: 4, aspecto: 'railes' }],
+    // Prompt 18b
+    [{ tipo: 'cinta', velocidadCinta: 3, largo: 4 }, { tipo: 'cinta', velocidadCinta: 3, largo: 4, aspecto: 'grano' }],
+    [{ tipo: 'puerta' }, { tipo: 'puerta', aspecto: 'compuerta' }],
+    [{ tipo: 'ventilador', fuerza: 8 }, { tipo: 'ventilador', fuerza: 8, aspecto: 'molinillo' }],
+    [{ tipo: 'plataforma', destino: { x: 0, z: 0, nivel: -4 } }, { tipo: 'plataforma', destino: { x: 0, z: 0, nivel: -4 }, aspecto: 'esclusa' }],
   ];
   for (const [normal, skin] of pairs) {
     // Los tags de color de los colisionadores no cuentan (no existen: el tag es 'pared' o 'suelo')
@@ -635,6 +641,33 @@ test('24. Molino grande: el aspa empuja la bola y no la aplasta', () => {
   if (moved < 0.2) problems.push(`las aspas no mueven la bola (${moved.toFixed(2)} m)`);
   if (lowest < BALL_RADIUS - 0.02) problems.push(`la bola se mete en el suelo (y = ${lowest.toFixed(3)})`);
   return { problems, info: `la mueve ${moved.toFixed(2)} m; y mínima ${lowest.toFixed(3)}` };
+});
+
+// Prompt 18b: el trigo es zona-fuera. En valle5, una bola que se sale del sendero hacia el trigo vuelve
+// a su último golpe con el motivo 'zona-fuera'; una que rueda por el centro del sendero, no
+test('25. Trigal: la bola que entra en el trigo vuelve ("zona-fuera"); la del sendero, no', () => {
+  const course = buildCourse(valle5);
+  const run = (dir, speed) => {
+    const world = createPhysics(RAPIER, course);
+    const rules = createHoleRules(world, course, valle5, { maxStrokes: 99 });
+    rules.addPlayer('p');
+    world.placeBall('p', { x: 2, y: BALL_RADIUS, z: -4 }); // en el centro del sendero del cruce (casilla 1, −2)
+    rules.drainEvents();
+    rules.hit('p', dir, speed);
+    let reason = null;
+    for (let i = 0; i < 360 && !reason; i++) {
+      rules.step(world.params.PHYSICS_STEP);
+      for (const e of rules.drainEvents()) if (e.type === 'fuera') reason = e.reason;
+    }
+    world.dispose();
+    return reason;
+  };
+  const intoWheat = run({ x: 0, z: 1 }, 2); // al sur, hacia el trigo
+  const alongPath = run({ x: -1, z: 0 }, 1.5); // al oeste, por el sendero
+  const problems = [];
+  if (intoWheat !== 'zona-fuera') problems.push(`hacia el trigo: ${intoWheat ?? 'no sale'}`);
+  if (alongPath) problems.push(`por el sendero sale "${alongPath}"`);
+  return { problems, info: `trigo: ${intoWheat}; sendero: ${alongPath ?? 'sigue en juego'}` };
 });
 
 let failures = 0;

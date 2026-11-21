@@ -13,6 +13,7 @@
 //   pieza vecina por ese lado (o null).
 //   Opcionalmente devuelve spawn (punto de inicio) y hole (centro del agujero).
 
+import { FIELD_PIECES } from './fieldPieces.js'; // prompt 18b: trigal y sendero
 import * as THREE from 'three';
 import {
   TILE_SIZE,
@@ -197,4 +198,4 @@ const agua = {
   },
 };
 
-export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva, agua, ...JUMP_PIECES, ...BANKED_PIECES, ...TUBE_PIECES, ...CASTLE_PIECES };
+export const PIECE_TYPES = { suelo, salida, hoyo, rampa, curva, agua, ...JUMP_PIECES, ...BANKED_PIECES, ...TUBE_PIECES, ...CASTLE_PIECES, ...FIELD_PIECES };

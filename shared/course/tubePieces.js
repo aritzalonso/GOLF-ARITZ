@@ -1,11 +1,12 @@
 // Piezas de canal y tubo (prompt 12): medio-tubo y tubo.
 // Mismo formato que pieces.js: sides [N, E, S, O] con la pieza sin girar y build(ctx).
-// Las dos van de S a N y, con sube: true, suben un nivel por el camino (como una rampa).
+// Las dos van de S a N y, con sube: true, suben un nivel por el camino (como una rampa). Prompt 18b:
+// con sube: 2, dos niveles (1 m) en la casilla: el aliviadero empinado de la presa.
 
 import * as THREE from 'three';
 import { TILE_SIZE, RAMP_RISE, WALL_THICKNESS } from '../constants.js';
 import { verticalPanel, pushQuad, geometryFromPositions } from './geometry.js';
-import { HALF, FLAT, HIGH, SQUARE, bottomPlate, steps, sideWalls, gridSurface } from './pieceKit.js';
+import { HALF, FLAT, SQUARE, bottomPlate, steps, sideWalls, gridSurface } from './pieceKit.js';
 
 const smoothstep = (a, b, v) => {
   const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
@@ -15,8 +16,10 @@ const smoothstep = (a, b, v) => {
 // Altura del "suelo base" en z: 0 si no sube; si sube, de 0 en el borde S a RAMP_RISE en el N, con
 // forma de S (sin pendiente en los bordes): así no hay cambio brusco de inclinación al entrar ni
 // al salir, que hacía botar la bola, y dos piezas que suben seguidas también encajan suaves
-const baseHeight = (rises, z) => (rises ? RAMP_RISE * smoothstep(0, 1, 0.5 - z / TILE_SIZE) : 0);
-const sidesFor = (params) => [params.sube ? HIGH : FLAT, null, FLAT, null];
+// rises: niveles que sube (0, 1 o 2)
+const risesOf = (params) => (params.sube === 2 ? 2 : params.sube ? 1 : 0);
+const baseHeight = (rises, z) => rises * RAMP_RISE * smoothstep(0, 1, 0.5 - z / TILE_SIZE);
+const sidesFor = (params) => [risesOf(params) ? { height: risesOf(params) } : FLAT, null, FLAT, null];
 
 // --- medio-tubo ---
 // Canal en forma de U: fondo plano de 0,8 m en el centro y laterales curvos que suben hasta
@@ -37,7 +40,7 @@ function uProfile(x) {
 const medioTubo = {
   sides: sidesFor,
   build(ctx) {
-    const rises = Boolean(ctx.params.sube);
+    const rises = risesOf(ctx.params);
     const fade = (z) => smoothstep(0, U_FADE, HALF - Math.abs(z));
     const height = (x, z) => baseHeight(rises, z) + fade(z) * uProfile(x);
     const rows = steps(HALF, -HALF, U_ROWS).map((z) => U_COLUMNS.map((x) => ({ x, y: height(x, z), z })));
@@ -71,7 +74,7 @@ const MOUTH_HOLE = TUBE_RADIUS + 0.04;
 const tubo = {
   sides: sidesFor,
   build(ctx) {
-    const rises = Boolean(ctx.params.sube);
+    const rises = risesOf(ctx.params);
     const centerY = (z) => baseHeight(rises, z) + TUBE_RADIUS;
     // Punto del tubo en el ángulo a (0 = abajo) y la posición z
     const at = (a, z) => ({ x: TUBE_RADIUS * Math.sin(a), y: centerY(z) - TUBE_RADIUS * Math.cos(a), z });

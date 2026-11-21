@@ -43,7 +43,7 @@ export const COURSES = {
     descripcion: 'Un valle tranquilo con molinos gigantes y caminos entre colinas.',
     tema: 'pradera',
     dificultad: 3, // 18a: entre la Pradera y La Fortaleza
-    hoyos: ['valle1', 'valle2', 'valle3'], // 18a: 1-3
+    hoyos: ['valle1', 'valle2', 'valle3', 'valle4', 'valle5', 'valle6'], // 18a: 1-3; 18b: 4-6
   },
   cascadas: {
     id: 'cascadas',

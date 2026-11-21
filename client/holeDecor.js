@@ -4,7 +4,10 @@
 //   Prompt 17b: 'luz' (haz de luz de fuera). Prompt 18a (Valle de los Molinos): 'molino' (molino de
 //   fondo, con las aspas girando), 'oveja', 'vaca', 'valla' (`largo` m de valla a lo largo de su rot,
 //   en tramos de 2 m), 'campo' (parcela de trigo de `ancho` x `largo` m) y 'camino' (camino de tierra
-//   de `ancho` m que pasa por `puntos: [{ x, z }]`, en casillas, pegado al terreno).
+//   de `ancho` m que pasa por `puntos: [{ x, z }]`, en casillas, pegado al terreno). Prompt 18b:
+//   'granero' (paredes bajas de tablones, pilares y cerchas sin tejado alrededor de las casillas de
+//   x0…x1 × z0…z1, con `margen` m de holgura y a la altura de su `nivel`). Además, las casillas
+//   'trigal' y los lados de los 'sendero' se llenan solos de matas de trigo (fieldAt).
 // - x, z en casillas (se permiten decimales); la altura: `y` en metros, o `nivel` (× RAMP_RISE), o, sin
 //   ninguno de los dos, el terreno de la isla en ese punto (las torres "salen" del suelo);
 // - rot en grados (horario, como las piezas); escala (1 por defecto);
@@ -18,7 +21,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILE_SIZE, RAMP_RISE } from '@shared/constants.js';
 import { towerGeometry, bannerGeometry, barrelGeometry, gateGeometry, hangingChainGeometry } from './castleModels.js';
 import { createTorches } from './torches.js';
-import { sheepGeometry, cowGeometry, fenceGeometry, windmillGeometry, windmillSailsGeometry, wheatGeometry, WINDMILL_HUB } from './ruralModels.js';
+import { sheepGeometry, cowGeometry, fenceGeometry, windmillGeometry, windmillSailsGeometry, wheatGeometry, wheatLowGeometry, barnGeometry, WINDMILL_HUB } from './ruralModels.js';
+import { fieldAt, FIELD_PIECES_TYPES } from '@shared/course/fieldPieces.js';
 
 const TORCH_STAKE = 1.1; // alto del palo de la antorcha
 const DEG = Math.PI / 180;
@@ -44,7 +48,7 @@ function torchStakeGeometry() {
 // arriba) y barril
 const MODELS = { torre: towerGeometry, estandarte: bannerGeometry, antorcha: torchStakeGeometry, reja: gateGeometry, cadena: hangingChainGeometry, barril: barrelGeometry, molino: windmillGeometry, oveja: sheepGeometry, vaca: cowGeometry };
 // Tipos que no son un modelo suelto (se construyen aparte, más abajo)
-const SPECIAL = ['luz', 'valla', 'campo', 'camino'];
+const SPECIAL = ['luz', 'valla', 'campo', 'camino', 'granero'];
 const COW_COLORS = [0xffffff, 0x9a6440, 0x4a403a];
 
 // Charco de luz bajo una antorcha (prompt 17a, theme.visibility.torchPools): disco naranja suave, de
@@ -278,6 +282,59 @@ export function createHoleDecor(holeData, course, theme) {
     });
     mesh.receiveShadow = true;
     mesh.name = 'decoracion-trigo';
+    group.add(mesh);
+  }
+
+  // Prompt 18b: granero sin tejado alrededor de un rectángulo de casillas
+  for (const item of items.filter((i) => i.tipo === 'granero')) {
+    const m = item.margen ?? 0.5;
+    const barn = new THREE.Mesh(
+      barnGeometry({
+        x0: (item.x0 - 0.5) * TILE_SIZE - m,
+        x1: (item.x1 + 0.5) * TILE_SIZE + m,
+        z0: (item.z0 - 0.5) * TILE_SIZE - m,
+        z1: (item.z1 + 0.5) * TILE_SIZE + m,
+        y: (item.nivel ?? 0) * RAMP_RISE - 0.2,
+        wall: item.alto ?? 1.8,
+      }),
+      material,
+    );
+    barn.castShadow = true;
+    barn.receiveShadow = true;
+    barn.name = 'decoracion-granero';
+    group.add(barn);
+  }
+
+  // Prompt 18b: matas de trigo en los trigales y a los lados de los senderos (rejilla de 0,5 m con un
+  // poco de desorden; solo donde fieldAt dice que hay trigo, con la casilla girada)
+  const crops = [];
+  for (const piece of (holeData.piezas ?? []).filter((pc) => FIELD_PIECES_TYPES.includes(pc.tipo))) {
+    const angle = ((piece.rot ?? 0) * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const y = (piece.nivel ?? 0) * RAMP_RISE - 0.01;
+    let k = 0;
+    for (let lx = -0.75; lx <= 0.76; lx += 0.5) {
+      for (let lz = -0.75; lz <= 0.76; lz += 0.5) {
+        const jx = lx + Math.sin(++k * 12.9898 + piece.x * 3.1) * 0.1;
+        const jz = lz + Math.sin(k * 78.233 + piece.z * 1.7) * 0.1;
+        if (!fieldAt(piece.tipo, piece, jx, jz)) continue;
+        // De local a mundo: giro en el sentido de las agujas del reloj, visto desde arriba
+        crops.push({ x: piece.x * TILE_SIZE + jx * cos - jz * sin, y, z: piece.z * TILE_SIZE + jx * sin + jz * cos, turn: k * 1.3, scale: 0.85 + (Math.sin(k * 4.1 + piece.x) * 0.5 + 0.5) * 0.35 });
+      }
+    }
+  }
+  if (crops.length) {
+    const mesh = new THREE.InstancedMesh(wheatLowGeometry(), material, crops.length);
+    crops.forEach((c, i) => {
+      dummy.position.set(c.x, c.y, c.z);
+      dummy.rotation.set(0, c.turn, 0);
+      dummy.scale.setScalar(c.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, color.setHex(0xffffff));
+    });
+    mesh.name = 'decoracion-trigales';
     group.add(mesh);
   }
 

@@ -38,6 +38,8 @@ export default {
     // Prompt 17a: metros de cadena que suben desde sus cuatro esquinas (0 = sin cadenas). Solo se
     // ven y se mueven con ella: plataformas "colgadas" que se pierden en la oscuridad de arriba
     cadenas: { default: 0, min: 0, max: 20 },
+    // Prompt 18b: 'esclusa' = losa de tablones mojados con argollas (la presa). Misma física
+    aspecto: { default: 'plataforma', options: ['plataforma', 'esclusa'] },
   },
 
   build(p) {
@@ -45,17 +47,25 @@ export default {
     addBox(losa, {
       size: [p.ancho, THICKNESS, p.largo],
       at: [0, -THICKNESS / 2, 0],
-      tag: 'plataforma',
+      tag: p.aspecto === 'esclusa' ? 'maderaOscura' : 'plataforma',
       material: p.material,
       surface: 'suelo',
       round: 0.03,
     });
-    // Franja de color en los cantos (solo se ve)
+    // Franja de color en los cantos (solo se ve); la esclusa, tablones y argollas de hierro
     addDecoration(losa, {
       geometry: new THREE.BoxGeometry(p.ancho + 0.02, 0.05, p.largo + 0.02),
       at: [0, -THICKNESS + 0.03, 0],
-      tag: 'peligro',
+      tag: p.aspecto === 'esclusa' ? 'hierro' : 'peligro',
     });
+    if (p.aspecto === 'esclusa') {
+      for (let k = 1; k < 5; k++) {
+        addDecoration(losa, { geometry: new THREE.BoxGeometry(p.ancho - 0.04, 0.004, 0.02), at: [0, 0.001, -p.largo / 2 + (p.largo * k) / 5], tag: 'madera' });
+      }
+      for (const sx of [-1, 1]) {
+        addDecoration(losa, { geometry: new THREE.TorusGeometry(0.06, 0.015, 4, 10), at: [sx * (p.ancho / 2 + 0.02), -0.06, 0], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], tag: 'hierro' });
+      }
+    }
     const rails = {
       N: { size: [p.ancho, RAIL.height, RAIL.thickness], at: [0, RAIL.height / 2, -p.largo / 2 + RAIL.thickness / 2] },
       S: { size: [p.ancho, RAIL.height, RAIL.thickness], at: [0, RAIL.height / 2, p.largo / 2 - RAIL.thickness / 2] },

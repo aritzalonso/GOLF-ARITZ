@@ -26,6 +26,27 @@ function onTime(p, t) {
   return cycles * p.encendido + Math.min(t - cycles * period, p.encendido);
 }
 
+// Molinillo de viento (prompt 18b): poste de madera (choca igual que el del ventilador) y cuatro aspas
+// de colores dobladas, como un molinillo de papel. La zona de viento es la misma
+const PINWHEEL_COLORS = ['rojo', 'peligro', 'ventilador', 'blanco'];
+function buildPinwheel(p) {
+  const carcasa = createBody(false);
+  addCylinder(carcasa, { radius: 0.06, height: HUB[1], at: [0, HUB[1] / 2, 0.08], tag: 'madera' });
+  addDecoration(carcasa, { geometry: new THREE.BoxGeometry(0.05, 0.05, 0.12), at: [HUB[0], HUB[1], 0.06], tag: 'madera' });
+  addZone(carcasa, { size: [p.ancho, 0.6, p.alcance], at: [0, 0.3, -FACE - p.alcance / 2], action: 'soplar' });
+  const aspas = createBody(true);
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    const blade = new THREE.BufferGeometry();
+    // Triángulo doblado: de la punta del centro a la punta de fuera, con una esquina levantada
+    blade.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.05, 0.3, 0.04, 0.16, 0.16, 0, 0, 0, 0, 0.16, 0.16, 0, 0.05, 0.3, 0.04], 3));
+    blade.computeVertexNormals();
+    addDecoration(aspas, { geometry: blade, rotation: axisRotation('z', -angle), tag: PINWHEEL_COLORS[i] });
+  }
+  addDecoration(aspas, { geometry: new THREE.SphereGeometry(0.035, 10, 6), tag: 'acento' });
+  return { cuerpos: { carcasa, aspas } };
+}
+
 export default {
   params: {
     fuerza: { default: 6, min: 0.5, max: 40 }, // m/s² junto al ventilador
@@ -33,9 +54,12 @@ export default {
     ancho: { default: 1.2, min: 0.3, max: 4 }, // ancho de la zona de viento
     encendido: { default: 0, min: 0, max: 60 }, // s encendido (0 = siempre)
     apagado: { default: 0, min: 0, max: 60 }, // s apagado
+    // Prompt 18b: 'molinillo' = molinillo de viento de colores sobre un poste de madera. Mismo viento
+    aspecto: { default: 'ventilador', options: ['ventilador', 'molinillo'] },
   },
 
   build(p) {
+    if (p.aspecto === 'molinillo') return buildPinwheel(p);
     const carcasa = createBody(false);
     addCylinder(carcasa, { radius: 0.06, height: HUB[1], at: [0, HUB[1] / 2, 0.08], tag: 'metal' });
     addDecoration(carcasa, { geometry: new THREE.TorusGeometry(0.3, 0.035, 8, 24), at: HUB, tag: 'ventilador' });
