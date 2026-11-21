@@ -9,7 +9,7 @@
 // - 'tablas' (tablones vistos por debajo y por el canto), 'cuerda' y 'cadena': solo se ven.
 
 import * as THREE from 'three';
-import { TILE_SIZE } from '../constants.js';
+import { TILE_SIZE, WATER_DROP } from '../constants.js';
 import { polygon, block, tubeAlong, pushQuad, pushTriangle, geometryFromPositions } from './geometry.js';
 import { HALF, FLAT, SQUARE, bottomPlate, sideWalls, mergeParts } from './pieceKit.js';
 import { addWallCap, skirtTag } from './wallStyles.js';
@@ -21,17 +21,23 @@ const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 // Tablones sobre un hueco, sin paredes. Parámetros:
 // - ancho: fracción de la casilla (por defecto 0,8 = 1,6 m);
 // - baranda: 'cuerda' | 'cadena' (postes y cuerdas o cadenas colgando, solo se ven: no frenan la
-//   bola y si te sales, caes) | 'baja' (listón de madera de 12 cm, con física) | 'ninguna'.
-// No lleva soportes (supports.js): es un puente colgado entre dos piezas.
+//   bola y si te sales, caes) | 'baja' (listón de madera de 12 cm, con física) | 'ninguna';
+// - fondo (prompt 18a): 'vacio' (por defecto) | 'agua': un arroyo pasa por debajo, a la altura de
+//   las piezas 'agua' (WATER_DROP), y quien se cae del puente va "¡Al agua!". Entonces lleva base y
+//   soportes como una pieza de agua, y tablones más finos (que no se metan en el agua).
+// Sin agua no lleva soportes (supports.js): es un puente colgado entre dos piezas.
 export const BRIDGE_RAILINGS = ['cuerda', 'cadena', 'baja', 'ninguna'];
 export const bridgeHalfWidth = (p) => (TILE_SIZE * clamp(p.ancho ?? 0.8, 0.3, 1)) / 2;
 const DECK = 0.08; // grosor de los tablones
+const WATER_DECK = 0.045; // con agua debajo: más finos (el agua está 6 cm por debajo)
+export const bridgeOverWater = (piece) => piece.tipo === 'puente' && piece.params?.fondo === 'agua';
 const POST = 0.1; // lado de los postes
 const POST_HEIGHT = 0.42;
 const LOW_RAIL = 0.12;
 
 const puente = {
-  sides: [FLAT, null, FLAT, null],
+  // Con agua debajo conecta también por los lados (con el arroyo: sin pared entre los dos)
+  sides: (p) => (p.fondo === 'agua' ? [FLAT, FLAT, FLAT, FLAT] : [FLAT, null, FLAT, null]),
   defaultMaterial: 'madera', // tablones (con material: '…' se puede cambiar)
   build(ctx) {
     const w = bridgeHalfWidth(ctx.params);
@@ -42,14 +48,21 @@ const puente = {
       { x: w, z: HALF },
       { x: -w, z: HALF },
     ];
+    const water = ctx.params.fondo === 'agua';
     const parts = {
       suelo: [polygon(deck)],
-      // Canto y cara de abajo de los tablones, y dos largueros debajo
-      tablas: [
-        block({ x0: -w, x1: w, z0: -HALF, z1: HALF, bottom: -DECK, top: 0, withTop: false }),
-        ...[-1, 1].map((s) => block({ x0: s * (w - 0.12) - 0.05, x1: s * (w - 0.12) + 0.05, z0: -HALF, z1: HALF, bottom: -DECK - 0.1, top: -DECK })),
-      ],
+      // Canto y cara de abajo de los tablones, y dos largueros debajo (sin agua)
+      tablas: water
+        ? [block({ x0: -w, x1: w, z0: -HALF, z1: HALF, bottom: -WATER_DECK, top: 0, withTop: false })]
+        : [
+            block({ x0: -w, x1: w, z0: -HALF, z1: HALF, bottom: -DECK, top: 0, withTop: false }),
+            ...[-1, 1].map((s) => block({ x0: s * (w - 0.12) - 0.05, x1: s * (w - 0.12) + 0.05, z0: -HALF, z1: HALF, bottom: -DECK - 0.1, top: -DECK })),
+          ],
     };
+    if (water) {
+      parts.agua = [polygon(SQUARE, [], -WATER_DROP)];
+      parts.base = [bottomPlate(SQUARE, ctx)];
+    }
     // Prompt 17a: sin baranda baja (la única que para la bola), sus lados son bordes peligrosos
     if (railing !== 'baja') parts.borde = edgeStrips(w);
     if (railing === 'ninguna') return { parts };

@@ -17,6 +17,8 @@ import puenteLevadizo from './types/puenteLevadizo.js';
 import trampilla from './types/trampilla.js';
 import ariete from './types/ariete.js';
 import paja from './types/paja.js';
+import molinoGrande from './types/molinoGrande.js';
+import noriaGrande from './types/noriaGrande.js';
 
 export const OBSTACLE_TYPES = {
   // Parte 1: se mueven y empujan con su cuerpo
@@ -39,4 +41,7 @@ export const OBSTACLE_TYPES = {
   ariete,
   // Prompt 16b: bala de paja (fija)
   paja,
+  // Prompt 18a, del Valle de los Molinos
+  'molino-grande': molinoGrande,
+  'noria-grande': noriaGrande,
 };

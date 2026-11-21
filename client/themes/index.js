@@ -5,8 +5,9 @@
 import pradera from './pradera.js';
 import castillo from './castillo.js';
 import mazmorras from './mazmorras.js';
+import valle from './valle.js'; // prompt 18a
 
-export const THEMES = { pradera, castillo, mazmorras };
+export const THEMES = { pradera, castillo, mazmorras, valle };
 
 export function getTheme(name) {
   if (!THEMES[name]) console.warn(`Tema "${name}" desconocido: se usa "pradera"`);

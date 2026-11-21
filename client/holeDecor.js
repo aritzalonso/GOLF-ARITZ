@@ -1,6 +1,10 @@
 // Decoración puesta a mano en un hoyo (prompt 16a): campo `decoracion` de los datos del hoyo.
 //   decoracion: [{ tipo: 'torre' | 'estandarte' | 'antorcha' | 'reja' | 'cadena' | 'barril', x, z, nivel?,
 //                  y?, rot?, escala?, color?, alto? (cadena) }]
+//   Prompt 17b: 'luz' (haz de luz de fuera). Prompt 18a (Valle de los Molinos): 'molino' (molino de
+//   fondo, con las aspas girando), 'oveja', 'vaca', 'valla' (`largo` m de valla a lo largo de su rot,
+//   en tramos de 2 m), 'campo' (parcela de trigo de `ancho` x `largo` m) y 'camino' (camino de tierra
+//   de `ancho` m que pasa por `puntos: [{ x, z }]`, en casillas, pegado al terreno).
 // - x, z en casillas (se permiten decimales); la altura: `y` en metros, o `nivel` (× RAMP_RISE), o, sin
 //   ninguno de los dos, el terreno de la isla en ese punto (las torres "salen" del suelo);
 // - rot en grados (horario, como las piezas); escala (1 por defecto);
@@ -14,6 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILE_SIZE, RAMP_RISE } from '@shared/constants.js';
 import { towerGeometry, bannerGeometry, barrelGeometry, gateGeometry, hangingChainGeometry } from './castleModels.js';
 import { createTorches } from './torches.js';
+import { sheepGeometry, cowGeometry, fenceGeometry, windmillGeometry, windmillSailsGeometry, wheatGeometry, WINDMILL_HUB } from './ruralModels.js';
 
 const TORCH_STAKE = 1.1; // alto del palo de la antorcha
 const DEG = Math.PI / 180;
@@ -37,7 +42,10 @@ function torchStakeGeometry() {
 
 // Prompt 17a (mazmorras): reja de celda, cadena que cuelga (`alto`: metros, de su `y`/`nivel` hacia
 // arriba) y barril
-const MODELS = { torre: towerGeometry, estandarte: bannerGeometry, antorcha: torchStakeGeometry, reja: gateGeometry, cadena: hangingChainGeometry, barril: barrelGeometry };
+const MODELS = { torre: towerGeometry, estandarte: bannerGeometry, antorcha: torchStakeGeometry, reja: gateGeometry, cadena: hangingChainGeometry, barril: barrelGeometry, molino: windmillGeometry, oveja: sheepGeometry, vaca: cowGeometry };
+// Tipos que no son un modelo suelto (se construyen aparte, más abajo)
+const SPECIAL = ['luz', 'valla', 'campo', 'camino'];
+const COW_COLORS = [0xffffff, 0x9a6440, 0x4a403a];
 
 // Charco de luz bajo una antorcha (prompt 17a, theme.visibility.torchPools): disco naranja suave, de
 // mezcla aditiva, a ras del suelo. Sin luces de verdad: no baja los FPS
@@ -96,6 +104,45 @@ function createDaylight(x, y, z, height) {
   return light;
 }
 
+// Camino de tierra (prompt 18a): cinta de `ancho` m por los puntos (casillas), muestreada cada 0,5 m
+// y pegada al terreno de la isla (que junto al recorrido es llano). Sin física
+const DIRT = 0xa98256;
+function createDirtPath(item, heightOf) {
+  const points = (item.puntos ?? []).map((p) => new THREE.Vector3(p.x * TILE_SIZE, 0, p.z * TILE_SIZE));
+  const half = (item.ancho ?? 1) / 2;
+  const positions = [];
+  const colors = [];
+  const base = new THREE.Color(DIRT);
+  const tint = new THREE.Color();
+  if (points.length >= 2) {
+    const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+    const steps = Math.max(2, Math.round(curve.getLength() / 0.5));
+    for (let i = 0; i <= steps; i++) {
+      const p = curve.getPointAt(i / steps);
+      const t = curve.getTangentAt(i / steps);
+      const side = new THREE.Vector3(-t.z, 0, t.x).normalize();
+      for (const s of [-1, 1]) {
+        const x = p.x + side.x * half * s;
+        const z = p.z + side.z * half * s;
+        positions.push(x, heightOf({}, x, z) + 0.24, z); // sin y ni nivel, heightOf da el terreno menos 0,2: +4 cm
+        tint.copy(base).multiplyScalar(0.9 + 0.2 * Math.abs(Math.sin(i * 1.7 + s)));
+        colors.push(tint.r, tint.g, tint.b);
+      }
+    }
+  }
+  const index = [];
+  for (let i = 0; i + 3 < positions.length / 3; i += 2) index.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+  mesh.receiveShadow = true;
+  mesh.name = 'decoracion-camino';
+  return mesh;
+}
+
 export function createHoleDecor(holeData, course, theme) {
   const group = new THREE.Group();
   const items = holeData.decoracion ?? [];
@@ -123,7 +170,9 @@ export function createHoleDecor(holeData, course, theme) {
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       const colors = theme.decoration.banner.colors ?? [0xffffff];
-      color.setHex(tipo === 'estandarte' ? colors[(item.color ?? i) % colors.length] : 0xffffff);
+      if (tipo === 'estandarte') color.setHex(colors[(item.color ?? i) % colors.length]);
+      else if (tipo === 'vaca') color.setHex(COW_COLORS[(item.color ?? i) % COW_COLORS.length]); // 18a: blanca, marrón o negra
+      else color.setHex(0xffffff);
       mesh.setColorAt(i, color);
       if (tipo === 'antorcha') flames.push({ x, y: y + (TORCH_STAKE + 0.1) * scale, z });
     });
@@ -138,8 +187,105 @@ export function createHoleDecor(holeData, course, theme) {
     const z = item.z * TILE_SIZE;
     group.add(createDaylight(x, heightOf(item, x, z), z, item.alto ?? 9));
   }
+  // Prompt 18a: aspas de los molinos de fondo (un InstancedMesh; giran en update)
+  const windmills = items.filter((i) => i.tipo === 'molino').map((item) => {
+    const x = item.x * TILE_SIZE;
+    const z = item.z * TILE_SIZE;
+    return { x, y: heightOf(item, x, z), z, rot: -(item.rot ?? 0) * DEG, scale: item.escala ?? 1, speed: 0.12 + (Math.abs(item.x * 7 + item.z * 3) % 5) * 0.02 };
+  });
+  let sails = null;
+  if (windmills.length) {
+    sails = new THREE.InstancedMesh(windmillSailsGeometry(), material, windmills.length);
+    sails.castShadow = true;
+    sails.name = 'decoracion-aspas';
+    group.add(sails);
+  }
+  const hub = new THREE.Vector3();
+  const spin = new THREE.Quaternion();
+  const turn = new THREE.Quaternion();
+  const Z = new THREE.Vector3(0, 0, 1);
+  const Y = new THREE.Vector3(0, 1, 0);
+  const placeSails = (time) => {
+    windmills.forEach((m, i) => {
+      hub.copy(WINDMILL_HUB).multiplyScalar(m.scale).applyAxisAngle(Y, m.rot);
+      dummy.position.set(m.x + hub.x, m.y + hub.y, m.z + hub.z);
+      turn.setFromAxisAngle(Y, m.rot);
+      spin.setFromAxisAngle(Z, -time * m.speed * 2 * Math.PI);
+      dummy.quaternion.copy(turn).multiply(spin);
+      dummy.scale.setScalar(m.scale);
+      dummy.updateMatrix();
+      sails.setMatrixAt(i, dummy.matrix);
+    });
+    sails.instanceMatrix.needsUpdate = true;
+  };
+  if (sails) placeSails(0);
+
+  // Vallas: tramos de 2 m a lo largo de su rot (cada uno sobre el terreno de su sitio)
+  const fences = [];
+  for (const item of items.filter((i) => i.tipo === 'valla')) {
+    const n = Math.max(1, Math.round((item.largo ?? 2) / 2));
+    const angle = -(item.rot ?? 0) * DEG; // rot 0: la valla va de oeste a este
+    for (let k = 0; k < n; k++) {
+      const offset = (k - (n - 1) / 2) * 2;
+      const x = item.x * TILE_SIZE + Math.cos(angle) * offset;
+      const z = item.z * TILE_SIZE - Math.sin(angle) * offset;
+      fences.push({ x, y: heightOf(item, x, z), z, angle });
+    }
+  }
+  if (fences.length) {
+    const mesh = new THREE.InstancedMesh(fenceGeometry(), material, fences.length);
+    fences.forEach((f, i) => {
+      dummy.position.set(f.x, f.y, f.z);
+      dummy.rotation.set(0, f.angle, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, color.setHex(0xffffff));
+    });
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = 'decoracion-valla';
+    group.add(mesh);
+  }
+
+  // Campos de trigo: matas en hileras (con un poco de desorden), cada una sobre el terreno
+  const wheat = [];
+  for (const item of items.filter((i) => i.tipo === 'campo')) {
+    const angle = -(item.rot ?? 0) * DEG;
+    const w = item.ancho ?? 4;
+    const l = item.largo ?? 4;
+    let k = 0;
+    for (let u = -w / 2; u <= w / 2; u += 0.42) {
+      for (let v = -l / 2; v <= l / 2; v += 0.36) {
+        const jitter = Math.sin(++k * 12.9898) * 0.08;
+        const lx = u + jitter;
+        const lz = v - jitter;
+        const x = item.x * TILE_SIZE + Math.cos(angle) * lx + Math.sin(angle) * lz;
+        const z = item.z * TILE_SIZE - Math.sin(angle) * lx + Math.cos(angle) * lz;
+        wheat.push({ x, y: heightOf(item, x, z), z, turn: k * 1.7, scale: 0.85 + (Math.sin(k * 78.233) * 0.5 + 0.5) * 0.35 });
+      }
+    }
+  }
+  if (wheat.length) {
+    const mesh = new THREE.InstancedMesh(wheatGeometry(), material, wheat.length);
+    wheat.forEach((w, i) => {
+      dummy.position.set(w.x, w.y, w.z);
+      dummy.rotation.set(0, w.turn, 0);
+      dummy.scale.setScalar(w.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, color.setHex(0xffffff));
+    });
+    mesh.receiveShadow = true;
+    mesh.name = 'decoracion-trigo';
+    group.add(mesh);
+  }
+
+  // Caminos de tierra: una cinta que sigue el terreno (unos centímetros por encima)
+  for (const item of items.filter((i) => i.tipo === 'camino')) group.add(createDirtPath(item, heightOf));
+
   // Avisa de tipos desconocidos (una falta de ortografía en el hoyo)
-  for (const item of items) if (!MODELS[item.tipo] && item.tipo !== 'luz') console.warn(`Decoración "${item.tipo}" desconocida en ${holeData.id}`);
+  for (const item of items) if (!MODELS[item.tipo] && !SPECIAL.includes(item.tipo)) console.warn(`Decoración "${item.tipo}" desconocida en ${holeData.id}`);
 
   const torches = createTorches(flames, { glowSize: 1.6 });
   group.add(torches.object);
@@ -170,5 +316,11 @@ export function createHoleDecor(holeData, course, theme) {
     poolMesh.name = 'decoracion-charcos-de-luz';
     group.add(poolMesh);
   }
-  return { object: group, update: (time) => torches.update(time) };
+  return {
+    object: group,
+    update: (time) => {
+      torches.update(time);
+      if (sails) placeSails(time);
+    },
+  };
 }

@@ -72,14 +72,17 @@ const EDGE_LIFT = 0.004; // un pelo por encima del suelo
 // Bordes del agua: donde una pieza de agua linda con un suelo normal, el agua queda WATER_DROP más
 // baja y se vería un hueco. Ponemos una franja vertical (tag "base", solo visual) por dentro del
 // borde, desde el suelo de al lado hasta el agua.
+// Casillas con agua a ras (WATER_DROP): las de agua y los puentes con un arroyo debajo (prompt 18a)
+const isWater = (piece) => piece.tipo === 'agua' || (piece.tipo === 'puente' && piece.params?.fondo === 'agua');
+
 export function buildWaterRims(grid, pieces) {
   const rims = [];
   for (const piece of pieces) {
-    if (piece.tipo !== 'agua') continue;
+    if (!isWater(piece)) continue;
     for (let side = 0; side < 4; side++) {
       const { dx, dz } = SIDE_DIRS[side];
       const neighbor = grid.get(cellKey(piece.x + dx, piece.z + dz));
-      if (!neighbor || neighbor.tipo === 'agua') continue;
+      if (!neighbor || isWater(neighbor)) continue;
       const back = pieceSide(neighbor, oppositeSide(side));
       if (!back || neighbor.level + back.height !== piece.level) continue; // no conectan a ras
       const y = piece.level * RAMP_RISE;

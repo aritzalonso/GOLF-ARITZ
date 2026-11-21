@@ -19,6 +19,8 @@
 //   3. por la pasarela estrecha y la rampa hasta el islote: si te sales, al agua;
 //   4. suave a la cinta, que te mete en el cañón: te dispara sobre el lago a la isla del verde;
 //   5. putt.
+// Prompt 18a (regla del 15 %): una bala de paja al fondo de la orilla (antes, el salto solo caía
+// bien entre el 53 y el 60 %; ahora entre el 55 y el 80 %).
 // Atajo: desde la orilla, un golpe fuerte y rasante hacia el noroeste rebota en el agua hasta la
 // isla del verde, donde la arena lo frena junto al hoyo. Flojo, te hundes; mal apuntado, la seta o
 // el agua de al lado. Solo entra con mucha fuerza y bien dirigido (unos ±2°).
@@ -85,6 +87,9 @@ export default {
     // Setas que guardan el verde por el sur (la orilla) y por el este
     { tipo: 'seta', x: 2.5, z: -2.55 },
     { tipo: 'seta', x: 3.45, z: -3.6 },
+    // 18a: bala de paja al fondo del aterrizaje del salto (girada, para no tapar el atajo): lo que
+    // se pasa se queda en la orilla en vez de caer al lago
+    { tipo: 'paja', x: 4.3, z: -1.4, nivel: N0, rot: 25, largo: 1.3, fondo: 0.45, alto: 0.9 },
   ],
   rutaPrueba: [
     { angulo: 0, velocidad: 5.8, salto: { nombre: 'Salto del acantilado', zona: { x0: 1, x1: 4, z0: -1, z1: -1, nivel: N0 } } },

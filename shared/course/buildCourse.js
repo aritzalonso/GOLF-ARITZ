@@ -210,7 +210,7 @@ export function buildCourse(holeData) {
   }
 
   // Isla alrededor del recorrido
-  const { geometry: terrainGeometry, ...terrain } = buildTerrain({ holeId: holeData.id, pieces, minLevel });
+  const { geometry: terrainGeometry, ...terrain } = buildTerrain({ holeId: holeData.id, pieces, minLevel, hills: Math.min(Math.max(holeData.terreno?.colinas ?? 1, 0), 3) });
   parts.push({ tag: 'terreno', geometry: terrainGeometry });
   // El terreno no puede llegar a la copa: si la bola lo tocara al caer dentro, saldría "fuera"
   if (holePosition) {

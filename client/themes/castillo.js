@@ -121,6 +121,9 @@ export default {
     banner: { count: 16, colors: [0xb8322f, 0x2f4f9e] },
     barrel: { count: 8, colors: [0xffffff, 0xe8d9c0] },
     crate: { count: 6, colors: [0xffffff, 0xe0cfb0] },
+    // Prompt 18a: animales del Valle de los Molinos (aquí no hay)
+    sheep: { count: 0 },
+    cow: { count: 0 },
   },
 
   clouds: { color: 0xffe8d6, amount: 0.6 },

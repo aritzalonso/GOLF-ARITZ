@@ -20,7 +20,7 @@ import { TILE_SIZE, RAMP_RISE, BASE_RIM, WALL_THICKNESS } from '../constants.js'
 import { SIDE_NAMES, SIDE_DIRS, cellKey, worldToLocalSide } from './grid.js';
 import { hashString, createNoise2D, createRandom } from './random.js';
 import { rockColumn, wallColumn, pillar, beam, cross, ladder } from './supportShapes.js';
-import { NO_SUPPORT_PIECES, bridgeHalfWidth } from './castlePieces.js';
+import { NO_SUPPORT_PIECES, bridgeHalfWidth, bridgeOverWater } from './castlePieces.js';
 
 const HALF = TILE_SIZE / 2;
 const SINK = 0.3; // los soportes se hunden esto en el terreno
@@ -146,7 +146,8 @@ function hasWall(piece, side, walls) {
 // 'muralla' solo si se pide: 'auto' nunca la elige
 function styleOf(piece, holeData, height, region) {
   const own = piece.params.soportes;
-  if (own === undefined && NO_SUPPORT_PIECES.includes(piece.tipo)) return 'ninguno';
+  // El puente con un arroyo debajo (prompt 18a) sí lleva soportes, como una pieza de agua
+  if (own === undefined && NO_SUPPORT_PIECES.includes(piece.tipo) && !bridgeOverWater(piece)) return 'ninguno';
   if (piece.tipo === 'hueco') return 'ninguno'; // sin suelo, nunca lleva soporte
   const chosen = own ?? piece.type?.defaultSupport ?? holeData.soportes ?? 'auto'; // el lienzo de muralla, sobre muralla
   if (chosen === 'roca' || chosen === 'madera' || chosen === 'muralla') return chosen;

@@ -16,6 +16,7 @@ import {
   grassTuftGeometry,
 } from './vegetationModels.js';
 import { towerGeometry, bannerGeometry, barrelGeometry, crateGeometry } from './castleModels.js';
+import { sheepGeometry, cowGeometry } from './ruralModels.js';
 
 // Reglas de colocación de cada tipo:
 //   margin: distancia mínima al recorrido (m); scale: [mín, máx]; sink: cuánto se entierra
@@ -33,6 +34,9 @@ const TYPES = {
   banner: { model: bannerGeometry, margin: 3, scale: [0.9, 1.15], sink: 0, maxSlope: 0.5, shore: 0.5, shadow: true, doubleSided: true },
   barrel: { model: barrelGeometry, margin: 1, scale: [0.85, 1.15], sink: 0, maxSlope: 0.4, shore: 0.4, shadow: true },
   crate: { model: crateGeometry, margin: 1, scale: [0.8, 1.3], sink: 0, maxSlope: 0.4, shore: 0.4, shadow: true },
+  // Valle de los Molinos (prompt 18a): ovejas y vacas por los prados, en llano y lejos del recorrido
+  sheep: { model: sheepGeometry, margin: 2.5, scale: [0.85, 1.15], sink: 0, maxSlope: 0.3, shore: 0.6, shadow: true },
+  cow: { model: cowGeometry, margin: 3.5, scale: [0.9, 1.1], sink: 0, maxSlope: 0.25, shore: 0.6, shadow: true },
 };
 
 const REFERENCE_ISLAND_AREA = 720; // m²: la isla del hoyo de pruebas (shared/holes/prueba.js)

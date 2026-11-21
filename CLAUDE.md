@@ -215,7 +215,10 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - `laboratorio: { puntos, caidas }`: solo el laboratorio (sitios para el panel F1);
   - `camara: [{ x, z, nivel }, …]` (prompt 12): casillas del vuelo de la presentación, de la
     bandera a la salida por el camino principal (ver "Presentación");
-  - `rutaPrueba` / `rutaAtajo` (prompt 12): golpes desde la salida para `npm run test:holes`:
+  - `terreno: { colinas }` (prompt 18a): multiplica la altura de las colinas de la isla (1 por defecto,
+    hasta 3; determinista, igual en cliente y servidor). El Valle usa 1,5–1,8;
+  - `rutaPrueba` / `rutaAtajo` (prompt 12) y `rutaAlternativa` (prompt 18a: OTRO camino seguro, como la
+    noria de valle3; E y J lo prueban igual que la ruta de prueba): golpes desde la salida para `npm run test:holes`:
     `{ angulo, velocidad }` (0 = norte, en sentido horario; m/s) o `{ objetivo: { x, z } | 'hoyo',
     velocidad }` (apunta desde donde esté la bola; con 'hoyo' y sin velocidad, la de un putt:
     2·√distancia). `salto: { nombre, zona: { x0, x1, z0, z1, nivel } }` marca un salto y dónde
@@ -228,7 +231,12 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     rot?, escala?, color?, alto? }]` (prompt 16a; `reja`, `cadena` —`alto` m hacia arriba— y `barril`, del
     17a; `luz` —haz de luz cálida de fuera que baja desde `alto` m, con un charco claro en el suelo—, del
     17b): decoración puesta a mano, solo visual (el servidor no la lee y la cámara no choca: lo alto, como
-    las rejas, lejos de los pasillos, o tapa la cámara que sigue a la bola).
+    las rejas, lejos de los pasillos, o tapa la cámara que sigue a la bola). Prompt 18a (Valle de los
+    Molinos): `molino` (molino de fondo, ~7 m × `escala`, con las aspas girando: un InstancedMesh aparte
+    que se mueve en `update`), `oveja`, `vaca` (`color` 0 blanca, 1 marrón, 2 negra), `valla` (`largo` m
+    a lo largo de su `rot`, en tramos de 2 m), `campo` (trigo en hileras, `ancho` × `largo` m) y `camino`
+    (cinta de tierra de `ancho` m por `puntos: [{ x, z }]`, pegada al terreno: solo junto al recorrido,
+    donde el terreno es llano). Modelos en `client/ruralModels.js`.
     x, z en casillas; la altura con `y` (m), `nivel` o, sin ninguno, el terreno. La dibuja
     `client/holeDecor.js` (un InstancedMesh por tipo; las llamas, con `torches.js`). Va FUERA de las
     casillas de juego: esquinas, encima de los lienzos de muralla, junto al camino.
@@ -285,7 +293,10 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     - Las que suben (`sube`) lo hacen en forma de S (sin pendiente en los bordes): sin cambios
       bruscos de inclinación, que hacían botar la bola.
   - **Piezas del castillo** (prompt 15, `castlePieces.js`; en el laboratorio del castillo):
-    - `puente`: tablones (material `madera` por defecto) sobre un hueco, sin paredes; `ancho`
+    - `puente`: tablones (material `madera` por defecto) sobre un hueco, sin paredes; prompt 18a:
+      `fondo: 'agua'` = un arroyo pasa por debajo (agua a la altura de las piezas `agua`, tablones más
+      finos, base y soportes como una pieza de agua, y conecta también por los lados con el agua de al
+      lado; quien se cae, "¡Al agua!"); `ancho`
       (fracción, por defecto 0,8 = 1,6 m) y `baranda`: `cuerda` / `cadena` (postes por FUERA del
       tablero, tag `soporte-madera`, y cuerdas o cadenas colgando que solo se ven: no frenan la bola
       y si te sales, caes), `baja` (listón de 12 cm con física, tag especial `baranda` = pared de
@@ -494,7 +505,20 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     la bola que choca se queda "muerta" junto a ella. Sirve de **tope fiable** al final de un golpe (en
     una esquina o contra una muralla, la bola se para siempre en el mismo sitio) y para estrechar
     pasillos. Cuerdas y briznas solo se ven (tags `paja` y `cuerdaPaja` en los 3 temas).
-  - **Suelo que se inclina** (`ball.js`, `afterRest`): una bola en reposo anclada a un obstáculo se
+  - **Obstáculos del Valle** (prompt 18a, con `pose(t)` y sin poder aplastar la bola):
+  - `molino-grande` (`velocidad` 0,07 vueltas/s, `sentido`): base de piedra de toda la casilla con un
+    túnel de 0,6 m, torre encalada de ~7 m (solo se ve) y CUATRO aspas de 3,2 m 30 cm por delante de la
+    torre; abajo, la punta pasa a 5 cm del suelo y barre solo el centro de la casilla (|x| < 1 m). Un
+    aspa cada 3,6 s; en valle3 el túnel se cruza en el 85 % del ciclo;
+  - `noria-grande` (`radio` 2, `cangilones` 4, `duracion` 2, `pausa` 4, `sentido`, `ancho`, `fondo`):
+    rueda de agua que gira A SALTOS (un cuarto de vuelta en `duracion`, parada `pausa`); en cada parada un
+    cangilón está a ras de la entrada (abajo) y otro `radio` m más alto a un lado (la salida). Los
+    cangilones van rectos, con suelo de arena (la bola se para) y paredes al N y en los extremos; la
+    entrada y la salida, al S (local) de la casilla. Se mueven paralelos a esos bordes (no aprietan nada).
+    La rueda, los radios y el eje solo se ven. La casilla de la noria y las de los lados son `hueco` con
+    agua (el canal); la salida lleva `abierto` hacia el cangilón. Para golpear en la parada SIGUIENTE, el
+    `momento` usa un periodo de dos ciclos (12 s).
+- **Suelo que se inclina** (`ball.js`, `afterRest`): una bola en reposo anclada a un obstáculo se
     suelta (`wakeBall`) si lo que pisa se inclina más de 6°. Si no, se quedaría pegada al tablero
     del puente levadizo mientras sube. La plataforma y el ascensor no cambian.
 - **Superficie móvil**: la velocidad del punto del obstáculo bajo la bola se calcula exacta con
@@ -510,7 +534,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles` (22 pruebas; la 19 compara también los aspectos `runas` y `railes` (17b); la
+- `npm run test:obstacles` (24 pruebas; la 23 y la 24, del prompt 18a: la noria de valle3 sube la bola y la
+  saca arriba, igual dos veces, y el aspa del molino grande empuja sin aplastar; la 19 compara también los aspectos `runas` y `railes` (17b); la
   22, del prompt 16b: la bala de paja casi no rebota, en
   el hoyo 5 de La Fortaleza; las 16–21, del prompt 15, en el laboratorio del castillo:
   puente levadizo —bajado se cruza, una bola parada encima se suelta al subir, subido cae al foso—,
@@ -637,12 +662,12 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   cambio y cada 2 s (su `estado` es el de la partida).
 - **Recorridos** (`shared/courses/index.js`, prompt 14): `COURSES` = { id, nombre, descripcion, tema
   ('pradera' | 'castillo' | 'mazmorras' | 'mezcla': solo elige el color e icono de la tarjeta),
-  dificultad (1-5), hoyos }. Hay 6: **Pradera** (hole01–03, par 15, dificultad 3; la primera y la de
-  por defecto), **La Fortaleza** (prompts 16a y 16b: `fortaleza1`–`6`, par 27, dificultad 4, el
+  dificultad (1-5), hoyos }. Hay 6: **Pradera** (hole01–03, par 15, dificultad 2 desde el 18a: la más
+  asequible; la primera y la de por defecto), **Valle de los Molinos** (prompt 18a: `valle1`–`3`, par 13,
+  dificultad 3; tema `valle`; ver "Valle de los Molinos" en Notas), **La Fortaleza** (prompts 16a y 16b: `fortaleza1`–`6`, par 27, dificultad 4, el
   castillo por fuera; ver "La Fortaleza" en Notas), **Las Mazmorras** (prompts 17a y 17b: `mazmorras1`–`6`,
   par 27, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas) y, vacíos y con `hoyos: []`,
-  **Valle de los Molinos** (pradera), **Las Cascadas** (pradera) y **El
-  Torneo** (mezcla), que se irán rellenando. `courseStats(curso)` da `{ hoyos, par }` e
+  **Las Cascadas** (pradera) y **El Torneo** (mezcla), que se irán rellenando. `courseStats(curso)` da `{ hoyos, par }` e
   `isCourseAvailable(curso)` dice si se puede jugar (tiene hoyos y todos existen). Un recorrido no
   disponible sale como "próximamente" y NO se puede elegir: `lobbySettings.js` lo rechaza
   ("Ese recorrido aún no está disponible") y `game.startCourse()` devuelve `false` si no se puede
@@ -705,12 +730,12 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   un golpe sin ser un atajo declarado. H. (laboratorios) la bola rueda a 3 y 4 m/s por la joroba,
   la curva peraltada, la pasarela, el medio tubo, el tubo y (prompt 15) los cuatro puentes, el arco
   y los túneles sin botar. J. (prompt 16b; solo con un hoyo elegido o con `-- --ventanas`, porque es
-  lenta) ventana de CADA golpe del camino seguro: se barre su fuerza del 5 al 100 % en pasos del
+  lenta) ventana de CADA golpe del camino seguro (prompt 18a: y del alternativo, `rutaAlternativa`): se barre su fuerza del 5 al 100 % en pasos del
   2,5 % (con el resto de la ruta igual) y vale si la ruta sigue embocando en par o menos; AVISO si
   < 15 %. Prompt 17b: también la ventana de TIEMPO de cada golpe con `momento` (se golpea en 40
   instantes del ciclo con la fuerza de la ruta; el tramo seguido que contiene el momento de la ruta):
   **FALLO** si mide < 25 % del ciclo. En F, un salto que emboca con ese mismo golpe cuenta como bueno.
-  D. el flujo real, para CADA recorrido que se puede jugar (Pradera, La Fortaleza y Las Mazmorras; el anfitrión
+  D. el flujo real, para CADA recorrido que se puede jugar (Pradera, Valle de los Molinos, La Fortaleza y Las Mazmorras; el anfitrión
   lo elige en la sala): servidor + cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
   instantáneas, y en los golpes con `momento`, esperando al `ht` de las instantáneas); en los
   demás, emboca con un putt de verdad. Herramientas en
@@ -823,11 +848,13 @@ GOLF/
 │   ├── vegetation.js     # Colocación de árboles, rocas, flores… (InstancedMesh)
 │   ├── vegetationModels.js # Modelos low-poly de la vegetación
 │   ├── castleModels.js   # Torre, estandarte, barril, caja (prompt 15), reja y cadena colgante (17a)
+│   ├── ruralModels.js    # Oveja, vaca, valla, molino de fondo (y sus aspas) y trigo (prompt 18a)
 │   ├── enclosure.js      # Recinto de muros altos con antorchas (mazmorras, prompt 15)
 │   ├── torches.js        # Llamas de antorcha que parpadean y su halo (recinto y decoración)
 │   ├── holeDecor.js      # Decoración puesta a mano (torres, estandartes, antorchas, rejas, cadenas,
-│   │                     #   barriles) y charcos de luz bajo las antorchas (17a)
-│   ├── themes/           # Temas visuales (pradera, castillo, mazmorras) y getTheme()
+│   │                     #   barriles; 18a: molinos, ovejas, vacas, vallas, trigo y caminos) y
+│   │                     #   charcos de luz bajo las antorchas (17a)
+│   ├── themes/           # Temas visuales (pradera, valle, castillo, mazmorras) y getTheme()
 │   ├── flag.js           # Bandera a rayas con banderín que ondea y número del hoyo
 │   ├── putter.js         # Lógica del golpe con el ratón (estados del palo)
 │   ├── putterModel.js    # Modelo 3D del putter (pala biselada, varilla cromada, empuñadura)
@@ -881,7 +908,8 @@ GOLF/
     │   ├── parts.js           # Piezas visuales + colisionadores, ease()
     │   └── types/             # molino, barra, plataforma, pendulo, puerta, acelerador,
     │                          #   seta, trampolin, cinta, ventilador, teletransporte, canon,
-    │                          #   puenteLevadizo, trampilla, ariete, paja (+ hinge.js, bisagras)
+    │                          #   puenteLevadizo, trampilla, ariete, paja (+ hinge.js, bisagras),
+    │                          #   molinoGrande y noriaGrande (prompt 18a)
     ├── course/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Geometría de bajo nivel (bloques, polígonos, copa, uniones en T…)
@@ -901,7 +929,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, fortaleza1–6, mazmorras1–6, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # hole01–03, valle1–3, fortaleza1–6, mazmorras1–6, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js e index.js
 ```
 
@@ -951,6 +979,20 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   abierto hacia el vacío junto al camino recibe bolas perdidas (hoyos en uno de rebote): protegerlo
   con paja dejando solo un hueco. La "boca" de un tubo es un muro con un agujero de 0,6 m: la bola tiene
   que llegar centrada (una bala de paja más gruesa la deja en la línea).
+- **Trucos del 18a para que la bola acabe siempre en el mismo sitio** (así se arreglaron los hoyos de
+  Pradera, que no cumplían el 15 %):
+  - una **rampa de subida** después del sitio de parada: lo que va fuerte sube y vuelve rodando (la
+    arena del pie la frena). No sirve una rampa de salto: su tramo llano de arriba (0,6 m) se queda con la
+    bola lenta;
+  - un **aterrizaje en bajada** que acaba en una esquina con **paja**: cualquier fuerza deja la bola contra
+    la paja;
+  - un **puente con baranda baja**: la bola que llega por una curva peraltada se queda entre las barandas;
+  - el golpe siguiente con `objetivo` en vez de ángulo fijo (se adapta a dónde ha quedado la bola);
+  - una bala de paja **girada** al fondo de un aterrizaje: para la bola sin tapar un atajo que sale en
+    diagonal (hole03);
+  - **cuidado**: tras una curva peraltada la bola no sube más de ~0,5 m (pierde demasiada velocidad); en
+    una `curva` normal, una bola parada cerca de la esquina de dentro choca de frente con la pared curva;
+    la arena antes de un golpe largo lo mata (desde la arena hace falta mucha más fuerza).
 - **Cómo conseguir ventanas anchas** (aprendido en el 16b): que cada golpe acabe en un **sitio de
   parada fiable**: una bala de paja contra la pared de una esquina, una rampa de bajada hacia una pared
   (la bola rueda sola al fondo) o la pared de enfrente al subir una rampa. Si la bola acaba cada vez en
@@ -989,7 +1031,7 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   (acantilados), `madera` para piezas pequeñas, estrechas, pasarelas y junto a huecos. Los soportes
   cuentan como "fuera" y no pueden invadir el juego (hay que mirar las caídas y los aterrizajes).
 - `tema` del hoyo: uno nuevo se hace copiando `themes/pradera.js` con TODAS sus claves (`course`,
-  `obstacles`, `sky`, `fog`, `light`, `water`, `terrain`, `supports`, `decoration` con sus 11 tipos
+  `obstacles`, `sky`, `fog`, `light`, `water`, `terrain`, `supports`, `decoration` con sus 13 tipos (18a: `sheep`, `cow`)
   —`count: 0` si no hay—, `clouds`, `card`, `stone`, `carpet`, `enclosure`, `visibility`) y registrándolo en
   `themes/index.js`; si falta una clave se ve magenta o `NaN` (`npm run check:themes` lo dice).
   `material` y `materialPared` eligen las superficies (cesped, arena, hielo, nieve, piedra, goma,
@@ -1014,6 +1056,13 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   los obstáculos ya brillan solos. Comprobar con capturas en baja, media y alta y con la cámara que sigue
   a la bola (una reja o un poste de decoración cerca del pasillo la tapa).
 - Comprobar cada hoyo también con `golf.tema(…)` si va a usarse en "El Torneo" (mezcla de temas).
+
+**5c. Valle de los Molinos** (prompt 18a)
+- Tema `valle` (copia de `pradera`: césped más cálido, más flores y matorral, menos pinos, ovejas y vacas
+  al azar). Lo rural se pone a mano con `decoracion`: molinos de fondo (pequeños, para que el molino del
+  hoyo destaque), vallas, campos de trigo y caminos de tierra; todo FUERA de las casillas de juego.
+- Agua: arroyos de piezas `agua` (a 6 cm: se puede rebotar como una piedra, el atajo de valle1) y
+  puentes con `fondo: 'agua'` por encima.
 
 **6. Revisión con capturas** (antes de dar un hoyo por bueno)
 - Capturas con `golf.vista(posición, objetivo)` desde varios ángulos: general, salida, cada obstáculo,
@@ -1198,7 +1247,7 @@ Depuración (solo desarrollo):
 - **Temas** (`client/themes/`): cada hoyo dice su `tema`; el tema da todos los colores, la luz,
   la niebla, el agua, el terreno y la decoración (tipos y cantidades). Para crear otro tema,
   copiar `pradera.js`, cambiar valores y registrarlo en `themes/index.js` (`npm run check:themes`).
-  - Hay tres (prompt 15): `pradera`, **`castillo`** (exterior al atardecer: piedra gris cálida,
+  - Hay cuatro: `pradera`, **`valle`** (prompt 18a: la pradera con ambiente rural; ver 5c en la Guía), **`castillo`** (exterior al atardecer: piedra gris cálida,
     madera oscura, estandartes rojos y azules, cielo de tarde —cenit azul violeta, horizonte
     melocotón—, sol bajo y anaranjado y foso de agua verdosa; decoración con torres, estandartes,
     barriles y cajas) y **`mazmorras`** (interior SIN TECHO: cielo, niebla y "sol" casi negros y
@@ -1271,7 +1320,7 @@ Depuración (solo desarrollo):
   la piscina salía blanca de espuma) y en el océano la profundidad real del terreno bajo el nivel del
   mar. Con ella, el agua es más clara junto a las orillas y más oscura al centro, y hace espuma en
   costas, paredes y pilares de la pasarela.
-- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
+- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Valle de los Molinos (18a, vista general, 2 pasadas): baja 156–169 / media 112–122 / alta 52–57 FPS (64–103 llamadas de dibujo; el hoyo 3, con el molino grande y la noria, la más alta). Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
 - Sin modelos 3D externos: todo con geometrías de Three.js.
 - Estela del color del jugador detrás de la bola (pendiente).
 
@@ -1338,16 +1387,17 @@ usuario: recorridos preparados, texturas con relieve, agua y guía de diseño (l
 se rellenarán en los siguientes prompts), y "15" del usuario: tema castillo medieval (temas, piezas,
 decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortaleza, hoyos 1 a 3, y
 "16b" del usuario: La Fortaleza, hoyos 4 a 6, y "17a" del usuario: Las Mazmorras, hoyos 1 a 3, y
-"17b" del usuario: Las Mazmorras, hoyos 4 a 6, y la regla de momento.
+"17b" del usuario: Las Mazmorras, hoyos 4 a 6, y la regla de momento, y "18a" del usuario: arreglar
+Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "17b" del usuario (Las Mazmorras, hoyos 4 a 6: "Los calabozos", "El pozo" y "La
-  salida secreta"; regla de momento y arreglos en hoyos antiguos) terminado. Siguiente: otro
-  recorrido (Valle de los Molinos, Las Cascadas o El Torneo).
+- Prompt actual: "18a" del usuario (Pradera arreglada para la regla del 15 % y Valle de los Molinos,
+  hoyos 1 a 3: "El arroyo", "Las colinas" y "El gran molino") terminado. Siguiente: más hoyos del Valle,
+  Las Cascadas o El Torneo.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1468,6 +1518,11 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     ciclo) y "el atajo nunca más fácil que el camino seguro" en la Guía; J mide también el tiempo (FALLO
     si < 25 %); arreglados hole02, mazmorras1, mazmorras2 y fortaleza4 (ver Notas); aspectos `runas`
     (teletransporte) y `railes` (cinta), decoración `luz`, y `pendulo.periodo` hasta 12 s.
+  - "18a" del usuario: Pradera cumple la regla del 15 % en todos los golpes del camino seguro (hole01,
+    hole02 y hole03 retocados, ver Notas) y baja a dificultad 2; Valle de los Molinos con 3 hoyos (par 13,
+    dificultad 3), tema `valle`, obstáculos `molino-grande` y `noria-grande`, `puente` con `fondo: 'agua'`,
+    `terreno.colinas`, decoración rural (molinos, ovejas, vacas, vallas, trigo, caminos), `rutaAlternativa`
+    en `test:holes` y `test:obstacles` con 24 pruebas.
 - Notas:
   - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
     el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):
@@ -1526,6 +1581,37 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       torre al final de un salto evita que pasarse regale el hoyo; dos arietes seguidos no dejan pasar
       nunca; una catapulta solo atrapa la bola si le llega de frente a la boca. Del 16b: ver "Cómo
       conseguir ventanas anchas" en la Guía (topes de paja, curvas, pozos de ascensor).
+  - **Pradera arreglada** (prompt 18a; antes J daba 2,5 % / 7,5 y 5 % / 12,5 %):
+    - hole01: la explanada del salto 1 sube por una rampa (n2→n3) hasta la rampa de salto del atajo (ahora
+      `fuerte`, en n3): lo que se pasa vuelve a la arena; pasarela de 1,2 m (antes 1 m); el aterrizaje del
+      salto 2 baja (n3→n2) hasta una esquina con paja (antes arena y una curva peraltada) y el tramo de
+      arriba pasa a n2. Ruta: 0° 7 m/s, a la pasarela 9 m/s, al (6, −10) 8,5 m/s, al (1,5; −10,35) 7 m/s
+      y putt. J: 15 / 22,5 / 35 / 47,5 %. Atajo: desde la arena, 0° 9,5 m/s (90–100 %; antes 73–100 %).
+    - hole02: el cruce sigue con una rampa (n1→n2, antes la pasarela) hasta el molino (n2) y la caída de
+      1 m al verde; el aterrizaje del salto baja (n1→n0) a la curva y una rampa (n0→n1) sube al péndulo;
+      el verde, sin pared al norte en la casilla del atajo. Ruta: 16° 5,5 m/s (momento 2,1–4,6 de 6,25),
+      al (3, −2) 7,5 m/s, al ascensor 7 m/s (momento 0,4–1,4 de 10), arriba 4 m/s y putt. J: 22,5 / 30 /
+      25 / 70 %; tiempo 48 / 30 / 40 %. Atajo: al molino 6,25 m/s (57,5–67,5 %; momento 0,8–1 de 1,25).
+    - hole03: bala de paja girada 25° al fondo de la orilla (lo que se pasa ya no cae al lago). J: 30 /
+      22,5 / 22,5 / 27,5 %. El atajo por el agua no cambia.
+  - **Valle de los Molinos** (prompt 18a; tema `valle`; "J" = ventana de cada golpe del camino seguro):
+    - `valle1` "El arroyo" (par 4): colina de salida con caída a la orilla sur, arroyo de piezas `agua` en
+      "S" con una charca, dos puentes con agua debajo, paja al final de la orilla y del prado. Ruta: 270°
+      7 m/s (J 57,5–100 %), 0° 5 m/s por el puente 1 (J 42,5–100 %), 90° 5 m/s por el puente 2 (J
+      30–82,5 %) y putt. Atajo: desde el final de la orilla, 29° 9 m/s rebotando en la charca (F 80–99 %,
+      ±2° de puntería) y putt: 3.
+    - `valle2` "Las colinas" (par 4): de la colina A (n4) por una loma con dos jorobas, curva peraltada y
+      bajada larga (n3→n0) a una esquina con paja en el fondo del valle; subida (n0→n2) con joroba al verde
+      de la colina B. Ruta: 90° 8 m/s (J 62,5–100 %), 270° 7,5 m/s (J 67,5–100 %; una paja antes de la
+      arena del atajo) y putt: 3. Atajo: rampa de salto fuerte desde la salida, 4 m de vacío, a la arena del
+      verde (F 76–82 %) y putt: 2. Lección: tras una curva peraltada la bola no sube 1 m.
+    - `valle3` "El gran molino" (par 5): arena delante del molino grande; tres caminos. Seguro: 4 m/s a la
+      arena (J 12,5–45 %), por el túnel 6,5 m/s (momento 0,3–1,8 de 3,57; tiempo 85 %; J 50–67,5 %) a la
+      arena del prado, 90° 6 m/s (curva peraltada al puente de barandas bajas; J 45–77,5 %), 0° 5 m/s
+      rampa arriba (J 45–95 %) y putt: 5. Noria (`rutaAlternativa`): al cangilón 5,5 m/s (momento 2–3 de
+      12), fuera arriba 4 m/s (momento 8,5–10 de 12), por el acueducto 6 m/s y putt: 5 (J 27,5–52,5 %;
+      tiempo 43 %). Atajo: desde el prado, 0° 8,1 m/s rampa arriba y salto sobre la balsa en línea con el
+      hoyo: emboca (F 77–85 %): 3.
   - **Las Mazmorras** (prompt 17a; tema `mazmorras`; "J" = ventana de cada golpe del camino seguro):
     - `mazmorras1` "La bajada" (par 4, el más suave): zigzag que baja 3 m (n8 → n2) en tres tramos con
       caídas, rampas y curvas peraltadas en las esquinas, hasta una sala. 17b: la salida pasa a (1, 0) y
@@ -1578,13 +1664,13 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       la bola se pare encima, suelo de `arena` y una baranda en el lado de enfrente de por donde llega.
       `velocidadSalida` se pone en el portal de entrada. Un hoyo con un portal o un tubo que deja la bola
       cerca del hoyo: que la suelte despacio (si no, emboca de un golpe).
-  - hole01: el salto 1 decide el camino. Corto (~65 %), la bola queda en línea con la pasarela
+  - hole01 (antes del 18a; ahora ver "Pradera arreglada"): el salto 1 decide el camino. Corto (~65 %), la bola queda en línea con la pasarela
     (camino seguro); largo (~75 %), queda delante del salto del atajo. Ventanas medidas: salto 1
     64–81 %, salto 2 63–100 % (desde el 75 % sigue por la curva hasta el tramo de arriba), atajo
     73–100 % (si se pasa, rebota en la pared del fondo del verde).
   - Los tres hoyos son distintos y cada vez más difíciles: hole01 es un bucle alrededor de un
     barranco; hole02 sube y baja (barra → cruce → salto → péndulo y puerta → ascensor a la cima →
-    canal en U y tres tubos al verde; atajo: pasarela sin barandillas y túnel del molino), con
+    canal en U y tres tubos al verde; atajo: túnel del molino, por una pasarela hasta el 18a y ahora por una rampa), con
     todo sincronizado cada 10 s (puerta abierta = ascensor abajo); hole03 va de isla en isla
     (salto desde el acantilado → orilla → medio tubo → pasarela de 0,8 m → islote alto → cinta y
     cañón al verde; atajo: rebote rasante por el agua hasta la isla del verde, en L).
@@ -1592,7 +1678,7 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     aspas, cada 1,25 s). 17b (regla de momento; antes 18 % la barra y 10 % el péndulo y la puerta):
     barra a 0,08 vueltas/s y 1,2 m (se pasa a 16°, más lejos del poste: 3 s de 6,25 = 48 %), péndulo de
     10 s, puerta abierta 5,5 s y ascensor con pausas de 3,5 s (golpe 3: 3,25 s de 10 = 33 %; golpe 4:
-    4 s = 40 %). fortaleza4: el ascensor espera 2,5 s (antes 2) para tener margen (30 % y 32,5 %). hole03: salto del acantilado 53–60 %, pasarela
+    4 s = 40 %). fortaleza4: el ascensor espera 2,5 s (antes 2) para tener margen (30 % y 32,5 %). hole03: salto del acantilado 53–60 % (18a: 55–80 % con la paja), pasarela
     al islote 69–78 % (con el 80 % sigue por la cinta y el cañón), atajo por el agua 84–100 %
     apuntando a 319° ± 2°. Desde la arena el putt necesita más fuerza (la ruta usa 4,2 m/s).
   - Física de los saltos: con la amortiguación de la bola, un tramo largo de césped come mucha

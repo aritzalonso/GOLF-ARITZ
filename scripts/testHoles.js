@@ -11,7 +11,7 @@
 //   B. La copa es alcanzable: nada tapa el agujero ni se mete en él (terreno, paredes,
 //      obstáculos) y el sensor está en el fondo.
 //   C. Red de seguridad: una bola parada con el centro dentro del radio de la copa se emboca.
-//   E. Ruta de prueba (rutaPrueba del hoyo, y rutaAtajo si la hay): jugada desde la salida, cada
+//   E. Ruta de prueba (rutaPrueba del hoyo, y rutaAlternativa y rutaAtajo si las hay): jugada desde la salida, cada
 //      golpe cuando la bola se para, tiene que embocar en par golpes o menos. En los hoyos con
 //      obstáculos móviles, también esperando 0,3 s y 1 s antes de cada golpe (la fase de los
 //      obstáculos cambia: una ruta que solo sale a la primera es de chiripa). En los demás ya no
@@ -26,7 +26,8 @@
 //      curva peraltada, la pasarela, el medio tubo y el tubo sin dar ni un bote.
 //   J. (con un hoyo elegido o con --ventanas) Ventanas del camino seguro: la de FUERZA de cada golpe
 //      (prompt 16b; AVISO si < 15 %) y la de TIEMPO de cada golpe con momento (prompt 17b: se golpea
-//      en 40 instantes del ciclo; FALLO si el tramo seguido bueno mide < 25 % del ciclo).
+//      en 40 instantes del ciclo; FALLO si el tramo seguido bueno mide < 25 % del ciclo). Prompt 18a:
+//      también para la ruta alternativa (rutaAlternativa), que es otro camino seguro.
 // Y además:
 //   D. El flujo real de la partida (servidor + cliente falso), en los hoyos del recorrido uno
 //      detrás de otro: si el hoyo tiene ruta de prueba, se juega entera (cada golpe al ver la bola
@@ -282,6 +283,7 @@ function testLipSafetyNet(holeId) {
 
 const ROUTES = [
   ['rutaPrueba', 'ruta de prueba'],
+  ['rutaAlternativa', 'ruta alternativa'], // prompt 18a: otro camino seguro (la noria de valle3)
   ['rutaAtajo', 'ruta del atajo'],
 ];
 const ROUTE_WAITS = [0.3, 1]; // s de espera de más antes de cada golpe
@@ -312,9 +314,9 @@ function testRoutes(holeId) {
 // Para cada golpe de la ruta de prueba con fuerza propia (no los putts automáticos) se prueba la
 // fuerza del 5 al 100 % (de 2,5 en 2,5) dejando el resto de la ruta igual: vale si la ruta sigue
 // embocando en par o menos. La ventana es el tramo seguido que incluye la fuerza de la ruta.
-function testShotWindows(holeId) {
+function testShotWindows(holeId, field = 'rutaPrueba') {
   const data = getHole(holeId);
-  const route = data.rutaPrueba ?? [];
+  const route = data[field] ?? [];
   const lines = [];
   const warnings = [];
   route.forEach((shot, index) => {
@@ -589,12 +591,14 @@ for (const holeId of onlyFlow ? [] : holeIds) {
   const windows = testJumpWindows(holeId);
   for (const line of windows.lines) console.log(`  ·      F. ${line}`);
   for (const warning of windows.warnings) warn(warning);
-  if (runShotWindows && data.rutaPrueba) {
-    const shotWindows = testShotWindows(holeId);
-    for (const line of shotWindows.lines) console.log(`  ·      J. ${line}`);
-    for (const warning of shotWindows.warnings) warn(warning);
-    for (const line of shotWindows.timing.lines) console.log(`  ·      J. tiempo, ${line}`);
-    if (shotWindows.timing.lines.length) report(`J. Ventanas de tiempo del camino seguro (≥ ${SAFE_TIME} % del ciclo)`, shotWindows.timing);
+  // Prompt 18a: la ruta alternativa (otro camino seguro) también tiene que cumplir las dos reglas
+  for (const [field, prefix] of [['rutaPrueba', ''], ['rutaAlternativa', 'ruta alternativa, ']]) {
+    if (!runShotWindows || !data[field]) continue;
+    const shotWindows = testShotWindows(holeId, field);
+    for (const line of shotWindows.lines) console.log(`  ·      J. ${prefix}${line}`);
+    for (const warning of shotWindows.warnings) warn(prefix ? warning.replace('J. ', `J. ${prefix}`) : warning);
+    for (const line of shotWindows.timing.lines) console.log(`  ·      J. ${prefix}tiempo, ${line}`);
+    if (shotWindows.timing.lines.length) report(`J. Ventanas de tiempo del ${prefix ? 'camino alternativo' : 'camino seguro'} (≥ ${SAFE_TIME} % del ciclo)`, shotWindows.timing);
   }
   const shortcuts = randomHoleInOnes(data);
   if (shortcuts.length === 0) console.log('  ·      G. Atajos: ningún golpe al azar desde la salida emboca de un golpe (400 probados)');

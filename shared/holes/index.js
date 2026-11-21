@@ -20,8 +20,14 @@ import mazmorras3 from './mazmorras3.js';
 import mazmorras4 from './mazmorras4.js'; // prompt 17b
 import mazmorras5 from './mazmorras5.js';
 import mazmorras6 from './mazmorras6.js';
+import valle1 from './valle1.js'; // Valle de los Molinos (prompt 18a)
+import valle2 from './valle2.js';
+import valle3 from './valle3.js';
 
 export const HOLES = {
+  [valle1.id]: valle1,
+  [valle2.id]: valle2,
+  [valle3.id]: valle3,
   [mazmorras6.id]: mazmorras6,
   [mazmorras5.id]: mazmorras5,
   [mazmorras4.id]: mazmorras4,

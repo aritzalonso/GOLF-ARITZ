@@ -18,7 +18,7 @@ export const COURSES = {
     nombre: 'Pradera',
     descripcion: 'Tres hoyos en una isla de verano: molinos, péndulos, cañones y lagos.',
     tema: 'pradera',
-    dificultad: 3,
+    dificultad: 2, // 18a: el más asequible (el primero que jugará la gente); el Valle es el siguiente
     hoyos: ['hole01', 'hole02', 'hole03'],
   },
   fortaleza: {
@@ -42,8 +42,8 @@ export const COURSES = {
     nombre: 'Valle de los Molinos',
     descripcion: 'Un valle tranquilo con molinos gigantes y caminos entre colinas.',
     tema: 'pradera',
-    dificultad: 2,
-    hoyos: [],
+    dificultad: 3, // 18a: entre la Pradera y La Fortaleza
+    hoyos: ['valle1', 'valle2', 'valle3'], // 18a: 1-3
   },
   cascadas: {
     id: 'cascadas',

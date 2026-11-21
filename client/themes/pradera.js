@@ -129,6 +129,9 @@ export default {
     banner: { count: 0 },
     barrel: { count: 0 },
     crate: { count: 0 },
+    // Prompt 18a: animales del Valle de los Molinos (aquí no hay)
+    sheep: { count: 0 },
+    cow: { count: 0 },
   },
 
   // amount: fracción de las nubes de la calidad que se dibujan (0 = ninguna)

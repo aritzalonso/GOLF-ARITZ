@@ -31,8 +31,9 @@ const JITTER = 0.3; // desorden de los vértices (fracción de casilla), para qu
 // Altura del terreno llano junto al recorrido (la usan también los soportes)
 export const terrainFlatY = (minLevel) => minLevel * RAMP_RISE - BELOW_COURSE;
 
-// pieces: [{ x, z }] casillas ocupadas; minLevel: nivel más bajo del hoyo
-export function buildTerrain({ holeId, pieces, minLevel }) {
+// pieces: [{ x, z }] casillas ocupadas; minLevel: nivel más bajo del hoyo; hills (prompt 18a): cuánto
+// más altas son las colinas (campo `terreno.colinas` del hoyo, 1 por defecto)
+export function buildTerrain({ holeId, pieces, minLevel, hills: hillScale = 1 }) {
   const seed = hashString(holeId);
   const hillNoise = createNoise2D(seed);
   const coastNoise = createNoise2D(seed ^ 0x9e3779b9);
@@ -70,7 +71,7 @@ export function buildTerrain({ holeId, pieces, minLevel }) {
   }
 
   function heightAt(x, z) {
-    const hills = fractalNoise(hillNoise, x * 0.09, z * 0.09) ** 1.6 * HILL_HEIGHT;
+    const hills = fractalNoise(hillNoise, x * 0.09, z * 0.09) ** 1.6 * HILL_HEIGHT * hillScale;
     let height = flatY + hills * smoothstep(FLAT_DISTANCE, HILLS_FULL_DISTANCE, distanceToCourse(x, z));
     // Hacia la costa baja hasta el fondo del mar
     const toSea = smoothstep(0.74, 1.15, coastFactor(x, z));

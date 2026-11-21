@@ -17,6 +17,8 @@ import lab from '../shared/holes/lab.js';
 import hole02 from '../shared/holes/hole02.js';
 import labCastillo from '../shared/holes/labCastillo.js';
 import fortaleza5 from '../shared/holes/fortaleza5.js';
+import valle3 from '../shared/holes/valle3.js';
+import { playShots, tileOf } from './holeRoutes.js';
 
 await RAPIER.init();
 const labCourse = buildCourse(lab);
@@ -594,6 +596,45 @@ test('22. Bala de paja: la bola casi no rebota (mucho menos que en una pared de 
   if (hay.back > 0.4 * wood.back) problems.push(`rebota ${hay.back.toFixed(2)} m/s en la paja y ${wood.back.toFixed(2)} m/s en la madera`);
   if (hay.end.x < 6) problems.push(`la bola no se queda junto a la paja: acaba en x = ${hay.end.x.toFixed(2)}`);
   return { problems, info: `rebote: paja ${hay.back.toFixed(2)} m/s, madera ${wood.back.toFixed(2)} m/s; se para en x = ${hay.end.x.toFixed(2)}` };
+});
+
+// Prompt 18a: la noria grande de valle3. La ruta de la noria (rutaAlternativa) mete la bola en el
+// cangilón de abajo cuando la rueda está parada, la sube y la saca arriba, al acueducto (nivel 4).
+// Dos veces: tiene que salir exactamente igual
+test('23. Noria grande: la bola sube en el cangilón y sale arriba; dos subidas idénticas', () => {
+  const route = valle3.rutaAlternativa.slice(0, 3);
+  const runs = [playShots(valle3, route), playShots(valle3, route)];
+  const problems = [];
+  const [a, b] = runs.map((r) => r.shots.map((shot) => shot.where));
+  const inCup = a[1] && tileOf(a[1]);
+  const up = a[2] && tileOf(a[2]);
+  if (!inCup || inCup.x !== -1 || inCup.z !== -1) problems.push(`el golpe 2 no acaba en el cangilón (casilla ${inCup ? `${inCup.x}, ${inCup.z}` : '—'})`);
+  if (!up || up.nivel !== 4) problems.push(`el golpe 3 no saca la bola arriba (acaba en ${up ? `${up.x}, ${up.z}, nivel ${up.nivel}` : '—'})`);
+  if (JSON.stringify(a) !== JSON.stringify(b)) problems.push('dos subidas dan resultados distintos');
+  return { problems, info: up ? `arriba en ${fmt(a[2])}` : '' };
+});
+
+// Prompt 18a: el molino grande de valle3. Bola parada en el plano de las aspas, delante del túnel:
+// un aspa la empuja (se mueve), pero nunca la mete en el suelo ni la deja dentro de la base
+test('24. Molino grande: el aspa empuja la bola y no la aplasta', () => {
+  const course = buildCourse(valle3);
+  const world = createPhysics(RAPIER, course);
+  // Aspas a z ≈ −2,79 y fachada a −3,2. En t = 0 un aspa apunta hacia abajo (en x = 2): la bola, al lado
+  world.addBall('p', { x: 2.6, y: BALL_RADIUS, z: -2.8 });
+  const start = { ...world.getBallState('p').position };
+  let moved = 0;
+  let lowest = Infinity;
+  runUntil(world, 8, () => {
+    const ball = world.getBallState('p');
+    if (!ball) return;
+    moved = Math.max(moved, distance(ball.position, start));
+    lowest = Math.min(lowest, ball.position.y);
+  });
+  world.dispose();
+  const problems = [];
+  if (moved < 0.2) problems.push(`las aspas no mueven la bola (${moved.toFixed(2)} m)`);
+  if (lowest < BALL_RADIUS - 0.02) problems.push(`la bola se mete en el suelo (y = ${lowest.toFixed(3)})`);
+  return { problems, info: `la mueve ${moved.toFixed(2)} m; y mínima ${lowest.toFixed(3)}` };
 });
 
 let failures = 0;
