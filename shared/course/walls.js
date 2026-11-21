@@ -122,8 +122,13 @@ function findWalls(grid, pieces, warn) {
         openEdges.push({ piece, side, y });
         continue;
       }
-      // Junto a un lienzo de muralla (wallBlock) la pared es a propósito: sin aviso
-      if (neighbor && !neighbor.type?.wallBlock) {
+      // Junto a un lienzo de muralla (wallBlock), o en un lado marcado con `pared` (prompt 16b: en
+      // esta pieza o en la vecina), la pared es a propósito: sin aviso
+      const intended =
+        neighbor?.type?.wallBlock ||
+        piece.params.pared?.includes(SIDE_NAMES[side]) ||
+        neighbor?.params.pared?.includes(SIDE_NAMES[oppositeSide(side)]);
+      if (neighbor && !intended) {
         warn(
           `${describePiece(piece)} no encaja por su lado ${SIDE_NAMES[side]} con ` +
             `${describePiece(neighbor)}: se pone pared`,

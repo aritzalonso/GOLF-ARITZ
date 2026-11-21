@@ -87,7 +87,7 @@ export default {
   ],
   // Ruta de prueba (npm run test:holes): el camino seguro, golpe a golpe
   rutaPrueba: [
-    { angulo: 0, velocidad: 3.2 }, // bajar despacio al camino (más fuerte, a la rampa de salto)
+    { angulo: 0, velocidad: 2.5 }, // bajar despacio al camino (más fuerte, a la rampa de salto)
     { objetivo: { x: GATE, z: -6.6 }, velocidad: 7.5 }, // por el camino hasta delante del puente
     // Con el puente bajado (ciclo de 10 s: bajado de 0 a 5 s): puente, puerta y patio
     {

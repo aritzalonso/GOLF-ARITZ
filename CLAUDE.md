@@ -204,7 +204,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - por pieza: `material` (suelo, por defecto `cesped`; el `puente`, `madera`), `materialPared`
     (sus paredes, por defecto `madera`, o `piedra` con un estilo de piedra) y `abierto: ['N', …]`
     (lados del mundo sin pared automática, para saltos y caídas; llevan un faldón visual por dentro
-    del borde). Un material desconocido avisa;
+    del borde). Un material desconocido avisa. Prompt 16b: `pared: ['N', …]`, lados donde la pared
+    contra un vecino de OTRA altura está puesta a propósito (las vueltas de una espiral): la pared sale
+    igual, pero sin el aviso de "no encaja" (un lado que no existe avisa);
   - prompt 15, por pieza o por hoyo (manda la pieza): `estiloPared: 'madera' | 'piedra' | 'almena'`
     (ver "Estilos de pared") y `materialPared`; solo por pieza, `aspecto: 'cesped' | 'losas' |
     'adoquines' | 'tablones' | 'alfombra'` (cómo se ve el suelo; sin él, el de su material:
@@ -475,6 +477,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     con el canto en ángulo recto a ras del suelo LANZABAN la bola medio metro al entrar (arista
     fantasma: el suelo lo evita por ser una malla soldada). Llevan los cantos redondeados (3 cm) y
     están 2 mm por debajo del suelo (prompt 16a).
+  - **Bala de paja** (prompt 16b, `paja`: `largo`, `fondo`, `alto` —0,9 = una bala sobre otra—):
+    bloque fijo de pared con material `nieve`, casi sin rebote (0,2 m/s contra 2,7 m/s en la madera):
+    la bola que choca se queda "muerta" junto a ella. Sirve de **tope fiable** al final de un golpe (en
+    una esquina o contra una muralla, la bola se para siempre en el mismo sitio) y para estrechar
+    pasillos. Cuerdas y briznas solo se ven (tags `paja` y `cuerdaPaja` en los 3 temas).
   - **Suelo que se inclina** (`ball.js`, `afterRest`): una bola en reposo anclada a un obstáculo se
     suelta (`wakeBall`) si lo que pisa se inclina más de 6°. Si no, se quedaría pegada al tablero
     del puente levadizo mientras sube. La plataforma y el ascensor no cambian.
@@ -491,7 +498,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles` (21 pruebas; las 16–21, del prompt 15, en el laboratorio del castillo:
+- `npm run test:obstacles` (22 pruebas; la 22, del prompt 16b: la bala de paja casi no rebota, en
+  el hoyo 5 de La Fortaleza; las 16–21, del prompt 15, en el laboratorio del castillo:
   puente levadizo —bajado se cruza, una bola parada encima se suelta al subir, subido cae al foso—,
   trampilla, ariete que empuja sin meter la bola en el suelo, rastrillo/noria/catapulta con los
   mismos colisionadores que la puerta/molino/cañón, dos disparos de catapulta idénticos y hacha y
@@ -617,8 +625,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Recorridos** (`shared/courses/index.js`, prompt 14): `COURSES` = { id, nombre, descripcion, tema
   ('pradera' | 'castillo' | 'mazmorras' | 'mezcla': solo elige el color e icono de la tarjeta),
   dificultad (1-5), hoyos }. Hay 6: **Pradera** (hole01–03, par 15, dificultad 3; la primera y la de
-  por defecto), **La Fortaleza** (prompt 16a: `fortaleza1`–`3`, par 13, el castillo por fuera; ver
-  "La Fortaleza" en Notas) y, vacíos y con `hoyos: []`, **Las Mazmorras**
+  por defecto), **La Fortaleza** (prompts 16a y 16b: `fortaleza1`–`6`, par 27, dificultad 4, el
+  castillo por fuera; ver "La Fortaleza" en Notas) y, vacíos y con `hoyos: []`, **Las Mazmorras**
   (castillo, interior), **Valle de los Molinos** (pradera), **Las Cascadas** (pradera) y **El
   Torneo** (mezcla), que se irán rellenando. `courseStats(curso)` da `{ hoyos, par }` e
   `isCourseAvailable(curso)` dice si se puede jugar (tiene hoyos y todos existen). Un recorrido no
@@ -682,7 +690,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   < 5 % o > 40 %). G. 400 golpes al azar (con semilla) desde la salida: AVISO si alguno emboca de
   un golpe sin ser un atajo declarado. H. (laboratorios) la bola rueda a 3 y 4 m/s por la joroba,
   la curva peraltada, la pasarela, el medio tubo, el tubo y (prompt 15) los cuatro puentes, el arco
-  y los túneles sin botar. D. el flujo real, para CADA recorrido que se puede jugar (16a: Pradera y La Fortaleza; el anfitrión
+  y los túneles sin botar. J. (prompt 16b; solo con un hoyo elegido o con `-- --ventanas`, porque es
+  lenta) ventana de CADA golpe del camino seguro: se barre su fuerza del 5 al 100 % en pasos del
+  2,5 % (con el resto de la ruta igual) y vale si la ruta sigue embocando en par o menos; AVISO si
+  < 15 %. En F, un salto que emboca con ese mismo golpe cuenta como bueno (antes contaba como fallo).
+  D. el flujo real, para CADA recorrido que se puede jugar (Pradera y La Fortaleza entera; el anfitrión
   lo elige en la sala): servidor + cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
   instantáneas, y en los golpes con `momento`, esperando al `ht` de las instantáneas); en los
   demás, emboca con un putt de verdad. Herramientas en
@@ -852,7 +864,7 @@ GOLF/
     │   ├── parts.js           # Piezas visuales + colisionadores, ease()
     │   └── types/             # molino, barra, plataforma, pendulo, puerta, acelerador,
     │                          #   seta, trampolin, cinta, ventilador, teletransporte, canon,
-    │                          #   puenteLevadizo, trampilla, ariete (+ hinge.js, bisagras)
+    │                          #   puenteLevadizo, trampilla, ariete, paja (+ hinge.js, bisagras)
     ├── course/
     │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
     │   ├── geometry.js   # Geometría de bajo nivel (bloques, polígonos, copa, uniones en T…)
@@ -872,7 +884,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, fortaleza1–3, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # hole01–03, fortaleza1–6, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js e index.js
 ```
 
@@ -897,6 +909,19 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   que deja la bola en su zona) tiene que medir **entre el 5 y el 40 %** (la prueba F avisa fuera de
   eso); la ruta usa un valor del centro de la ventana. Más avanzado el recorrido, ventanas más
   estrechas (hole01: 18–38 %; hole02: 13–22 %; hole03: 8–17 %).
+- **Regla del prompt 16b** (la prueba J la mide):
+  - el **camino seguro** tiene que ser asequible: **cada golpe** con una ventana de fuerza de **al menos
+    el 15 %**. Si un salto es obligatorio en el camino seguro, que sea generoso;
+  - el **atajo** puede ser muy exigente (ventana de hasta el 4 %, o depender del momento de un obstáculo
+    o de una puntería fina), porque es opcional.
+- **Cómo conseguir ventanas anchas** (aprendido en el 16b): que cada golpe acabe en un **sitio de
+  parada fiable**: una bala de paja contra la pared de una esquina, una rampa de bajada hacia una pared
+  (la bola rueda sola al fondo) o la pared de enfrente al subir una rampa. Si la bola acaba cada vez en
+  un sitio distinto, el golpe siguiente no sirve desde todos y las ventanas de los dos se estrechan.
+  Peligros del 16b: una `curva-peraltada` a más de ~6 m/s lanza la bola por los aires (con peralte
+  0,35); una `curva` normal solo se toma bien entrando por el lado de FUERA (pegada a la esquina de
+  dentro, choca de frente con la pared curva y vuelve); y un hueco sin pieza junto a una muralla deja
+  sus contrafuertes dentro (en el pozo de un ascensor, poner una pieza `hueco`).
 - Con obstáculos móviles, cada golpe lleva su `momento: { periodo, desde, hasta }` y los periodos
   se **sincronizan** (hole02: todo cada 10 s, la puerta abierta = el ascensor abajo). La prueba E repite
   la ruta esperando 0,3 y 1 s antes de cada golpe: tiene que seguir saliendo.
@@ -1261,15 +1286,17 @@ validación de hoyos y hole01 de muestra (el "golpe en modo clásico" sigue pend
 usuario: reposo idéntico, soportes y hole02/hole03 nuevos (no es el 13 de esta lista), y "14" del
 usuario: recorridos preparados, texturas con relieve, agua y guía de diseño (los 5 recorridos nuevos
 se rellenarán en los siguientes prompts), y "15" del usuario: tema castillo medieval (temas, piezas,
-decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortaleza, hoyos 1 a 3.
+decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortaleza, hoyos 1 a 3, y
+"16b" del usuario: La Fortaleza, hoyos 4 a 6.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "16a" del usuario (La Fortaleza, hoyos 1 a 3: "El foso", "Las almenas" y "El patio
-  de armas") terminado. Siguiente: más hoyos de La Fortaleza (16b) o Las Mazmorras.
+- Prompt actual: "16b" del usuario (La Fortaleza, hoyos 4 a 6: "La torre del homenaje", "Las
+  caballerizas" y "El asalto final"; La Fortaleza queda con 6 hoyos) terminado. Siguiente: Las
+  Mazmorras u otro recorrido.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1377,12 +1404,16 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     "próximamente"), la pieza `muralla` (lienzo inalcanzable, sin avisos), `decoracion` en los hoyos
     (`holeDecor.js`, `torches.js`), el tablero del puente levadizo y las hojas de la trampilla con los
     cantos redondeados (lanzaban la bola) y los FPS de las mazmorras medidos.
+  - "16b" del usuario: hoyos 4 a 6 de La Fortaleza (6 hoyos, par 27, dificultad 4), regla del camino
+    seguro asequible (cada golpe ≥ 15 %) en la Guía y prueba J en `test:holes`, `pared` en las piezas,
+    obstáculo `paja` (`test:obstacles` pasa a 22 pruebas), F cuenta como bueno un salto que emboca, y
+    el hoyo 3 arreglado para cumplir la regla (con el golpe 1 del hoyo 1 recentrado).
 - Notas:
-  - **La Fortaleza** (prompt 16a; rutas y ventanas medidas con `test:holes`; los momentos, con el
-    tiempo del hoyo):
+  - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
+    el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):
     - `fortaleza1` "El foso" (par 4, el más asequible): salida en una colina → camino de adoquines a
       lo largo del foso → puente levadizo (bajado 5 s de cada 10) → puerta (túnel) → patio de armas.
-      Ruta: 0° 32 % (al camino), 75 % hacia el puente, 62 % al norte con el puente bajado (momento
+      Ruta: 0° 25 % (al camino; 16b: recentrado desde el 32 %, J 17,5–32,5 %), 75 % hacia el puente, 62 % al norte con el puente bajado (momento
       0,5–2,5 s de 10; ventana 49–79 %) y putt. Atajo: desde la salida, recto, rampa de salto sobre el
       foso hasta la brecha de la muralla (76–100 %; corto, al agua) y putt: 2.
     - `fortaleza2` "Las almenas" (par 4): "U" por el adarve a 2 m, con tramos sin barandilla. Ruta:
@@ -1391,16 +1422,50 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       al verde y putt. Atajo: 50 % hasta la mitad del adarve oeste y, apuntando al puente de 1 m, caída
       al puente y caída al verde (38–47 %; más fuerte, por encima del borde del verde sin barandilla) y
       putt: 3.
-    - `fortaleza3` "El patio de armas" (par 5, el más difícil): rastrillo de la puerta (ciclo 5 s,
+    - `fortaleza3` "El patio de armas" (par 5): rastrillo de la puerta (ciclo 5 s,
       abierto de 0 a 2,5 s), patio con dos arietes (ciclo 2,5 s), escalera al adarve, segundo rastrillo,
       brecha y rampa a la torre (2 m; sin almenas al este: pasarse = caerse). Ruta: 40 % al patio con el
       rastrillo abierto, 45 % al pie de la escalera pasando el ariete (momento 2,1–2,3 s de 2,5), 80 %
       escalera arriba, 80 % salto de la brecha y rampa a la torre con el rastrillo abierto (74–86 %) y
       putt. Atajo: 46 % al este, a la boca de la catapulta pasando su ariete (momento 0,6–0,8 s; 43–47 %:
       la ventana más estrecha), que la deja en la esquina NE de la torre, y putt hacia la SO: 3.
+      16b (no cumplía la regla: golpes 1 y 2 con un 12,5 %): rellano de alfombra al entrar al patio
+      (fila −4), pie de la escalera de 2 casillas, la torre de 2 casillas de aterrizaje y la ruta
+      nueva: 3,5 m/s al patio (momento 0–1,5 s de 5), 5 m/s al pie de la escalera, 8 m/s escalera
+      arriba, 8 m/s el salto de la brecha (momento 0–1,2 s de 5) y putt. J: 22,5 / 32,5 / 30 / 25 %;
+      F: brecha 78–100 %, catapulta 41–49 % (atajo: 4,5 m/s a la fila −5 y 4,6 m/s a la catapulta con
+      el momento 0,6–0,8 s de 2,5).
+    - `fortaleza4` "La torre del homenaje" (par 5, 16b): espiral por fuera de una torre escalonada
+      (lado sur con dos rampas, curva peraltada SE, lado este por una pasarela de madera de 1 m sin
+      barandilla, curva peraltada NE, lado norte, curva peraltada NO, dos rampas de bajada al rellano)
+      y un ascensor (`plataforma` de n3 a n7, ciclo 10 s: abajo de 0 a 2 s, arriba de 5 a 7 s; su
+      pozo es una pieza `hueco`) que sube a la cima con el hoyo. Ruta: 90° 8,5 m/s (J 27,5 %), al
+      (4, −4) 7,5 m/s (J 42,5 %), al (0, −4,4) 7 m/s (por fuera de la curva NO; J 27,5 %), al ascensor
+      4 m/s (momento 0–0,6 s de 10; J 25 %) y putt arriba (momento 5,2–6,6 s). Atajo: 5 m/s al
+      (2, 0), por la pasarela de 0,8 m al trampolín (fijo al norte, 65°, 11 m/s; ±5° de puntería), que
+      la deja en la cima (a veces emboca directa): 3. Salto: el trampolín (las caídas llanas paraban
+      la bola antes del borde).
+    - `fortaleza5` "Las caballerizas" (par 4, 16b, de precisión): establos de tablones en "U" alrededor
+      de las cuadras (fosos de tierra: caer = fuera). Ariete nada más salir (ciclo 4 s; el tronco solo
+      barre el centro), esquinas SE y NE con balas de paja que paran la bola en seco, trampilla (ciclo
+      5 s, cerrada de 0 a 2,8 s), pasillo norte con paja contra la pared, curva NO normal y rampa abajo
+      al cuarto de los arreos (alfombra). Ruta: al (2,5; 0,3) 5,5 m/s (momento 0–0,8 s de 4; J 25 %),
+      0° 8 m/s por la trampilla (momento 0–1,5 s de 5; J 50 %), al (0, −3,7) 7,5 m/s (J 47,5 %) y putt.
+      Atajo: recto desde la salida (±2°) por el pajar (rampa y 4 m de tablón de 0,6 m), que cae a la
+      curva NO y la manda rampa abajo a los arreos (61–100 %) y putt: 2.
+    - `fortaleza6` "El asalto final" (par 5, 16b, el más difícil): campamento → puente de cadenas sobre
+      el foso → rastrillo (ciclo 6 s, abierto de 0 a 3 s) → patio → dos rampas al adarve (paja contra
+      la muralla) → adarve con dos hachas (ciclo 3 s) y paja al fondo → caída de 1 m al patio de la
+      torre (el verde). Ruta: 0° 6,5 m/s (momento 0–1 s de 6; J 57,5 %), 8 m/s rampas arriba (J 45 %),
+      90° 7 m/s entre las hachas (momento 1,6–2 s de 3; J 57,5 %), 4,25 m/s la caída (F 24–63 %, J
+      47,5 %; más fuerte, por encima de la muralla del fondo) y putt. Las ventanas de fuerza son anchas:
+      la dificultad está en los momentos. Atajo: 2,25 m/s al borde del campamento y 90° por una pasarela
+      de asedio de 0,5 m a la boca de la catapulta (boca 0,5 m; ±3,5° de puntería; 65°, 13,7 m/s), que
+      la lanza por encima del foso y las dos murallas al verde, y putt: 3.
     - Lecciones: una rampa hacia una plaza pequeña hace que la bola vuelva rampa abajo; arena o una
       torre al final de un salto evita que pasarse regale el hoyo; dos arietes seguidos no dejan pasar
-      nunca; una catapulta solo atrapa la bola si le llega de frente a la boca.
+      nunca; una catapulta solo atrapa la bola si le llega de frente a la boca. Del 16b: ver "Cómo
+      conseguir ventanas anchas" en la Guía (topes de paja, curvas, pozos de ascensor).
   - hole01: el salto 1 decide el camino. Corto (~65 %), la bola queda en línea con la pasarela
     (camino seguro); largo (~75 %), queda delante del salto del atajo. Ventanas medidas: salto 1
     64–81 %, salto 2 63–100 % (desde el 75 % sigue por la curva hasta el tramo de arriba), atajo

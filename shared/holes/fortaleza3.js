@@ -49,12 +49,14 @@ export default {
     { tipo: 'tunel', x: 2, z: -3, nivel: N1, ...adoquin },
     ...[0, 1, 3, 4, 5, 6].map((x) => ({ tipo: 'muralla', x, z: -3, ...lienzo })),
     // Patio de armas
-    ...[1, 2, 3, 4, 5].flatMap((x) => [-4, -5, -6, -7].filter((z) => x > 1 || z > -6).map((z) => ({ tipo: 'suelo', x, z, ...patio }))),
+    // (prompt 16b: la entrada del patio, de alfombra: frena la bola y el primer golpe es más fácil)
+    ...[1, 2, 3, 4, 5].flatMap((x) => [-4, -5, -6, -7].filter((z) => x > 1 || z > -6).map((z) => ({ tipo: 'suelo', x, z, ...patio, ...(x <= 3 && z === -4 ? { material: 'alfombra' } : {}) }))),
     // Muro entre la escalera y el patio
     { tipo: 'muralla', x: 1, z: -6, ...lienzo },
     { tipo: 'muralla', x: 1, z: -7, ...lienzo },
     ...[-4, -5, -6, -7].map((z) => ({ tipo: 'muralla', x: 6, z, ...lienzo })),
-    // Escalera del oeste: dos rampas hasta el adarve
+    // Escalera del oeste: el pie, de 2 casillas (prompt 16b: más fácil pararse), y dos rampas
+    { tipo: 'suelo', x: 0, z: -4, ...patio },
     { tipo: 'suelo', x: 0, z: -5, ...patio },
     { tipo: 'rampa', x: 0, z: -6, nivel: N1, ...adoquin, soportes: 'muralla' }, // sube hacia el norte
     { tipo: 'suelo', x: 0, z: -7, nivel: 2, ...adoquin, soportes: 'muralla' },
@@ -68,9 +70,10 @@ export default {
     { tipo: 'suelo', x: 5, z: -9, ...adarve, abierto: ['O'] },
     // Rampa a lo alto de la torre (sube hacia el este)
     { tipo: 'rampa', x: 6, z: -9, nivel: N3, rot: 90, ...adoquin, soportes: 'muralla' },
-    // Lo alto de la torre: 2 × 2 casillas. El hoyo, en la esquina SO (la catapulta deja la bola en la NE)
-    // (el lado este de la casilla de llegada, sin almenas: con demasiada fuerza, te caes de la torre)
-    ...[7, 8].flatMap((x) => [-9, -10].map((z) => ({ tipo: x === 7 && z === -9 ? 'hoyo' : 'suelo', x, z, ...torre, ...(x === 8 && z === -9 ? { abierto: ['E'] } : {}) }))),
+    // Lo alto de la torre: 3 × 2 casillas (prompt 16b: una más, para que el salto obligatorio sea
+    // generoso). El hoyo, en la esquina SO (la catapulta deja la bola más al NE). El lado este de la
+    // fila de llegada, sin almenas: con muchísima fuerza, te caes de la torre
+    ...[7, 8, 9].flatMap((x) => [-9, -10].map((z) => ({ tipo: x === 7 && z === -9 ? 'hoyo' : 'suelo', x, z, ...torre, ...(x === 9 && z === -9 ? { abierto: ['E'] } : {}) }))),
   ],
   obstaculos: [
     // La puerta del patio y el rastrillo del adarve (el del adarve, cruzado: rot 90)
@@ -99,25 +102,25 @@ export default {
   // Ruta de prueba: el camino seguro. Los momentos van con los ciclos: rastrillos cada 5 s (abiertos de
   // 0 a 2,5 s) y arietes cada 2,5 s
   rutaPrueba: [
-    { angulo: 0, velocidad: 4, momento: { periodo: 5, desde: 0, hasta: 1.5 } }, // por el rastrillo, al patio
-    { objetivo: { x: 0, z: -5 }, velocidad: 4.5, momento: { periodo: 2.5, desde: 2.1, hasta: 2.3 } }, // ariete y pie de la escalera
-    { angulo: 0, velocidad: 8 }, // escalera arriba, la esquina y el adarve (antes del rastrillo)
+    { angulo: 0, velocidad: 3.5, momento: { periodo: 5, desde: 0, hasta: 1.5 } }, // por el rastrillo, a la alfombra de la entrada
+    { objetivo: { x: 0, z: -4 }, velocidad: 5 }, // al pie de la escalera por la fila de abajo, sin pasar por el ariete
+    { objetivo: { x: 0, z: -7 }, velocidad: 8 }, // apuntando a la escalera: arriba, la esquina y el adarve
     {
       objetivo: { x: 5, z: -9 },
       velocidad: 8,
       momento: { periodo: 5, desde: 0, hasta: 1.2 }, // con el rastrillo del adarve abierto
-      salto: { nombre: 'Brecha del adarve', zona: { x0: 7, x1: 8, z0: -10, z1: -9, nivel: N4 } },
+      salto: { nombre: 'Brecha del adarve', zona: { x0: 7, x1: 9, z0: -10, z1: -9, nivel: N4 } },
     },
     { objetivo: 'hoyo' },
   ],
   // El atajo: a la catapulta entre los arietes; cae en lo alto de la torre; putt
   rutaAtajo: [
-    { angulo: 0, velocidad: 4, momento: { periodo: 5, desde: 0, hasta: 1.5 } },
+    { angulo: 0, velocidad: 4.5, momento: { periodo: 5, desde: 0, hasta: 1.5 } }, // un poco más: a la fila de la catapulta
     {
       angulo: 90,
       velocidad: 4.6,
       momento: { periodo: 2.5, desde: 0.6, hasta: 0.8 },
-      salto: { nombre: 'Catapulta', zona: { x0: 7, x1: 8, z0: -10, z1: -9, nivel: N4 } },
+      salto: { nombre: 'Catapulta', zona: { x0: 7, x1: 9, z0: -10, z1: -9, nivel: N4 } },
     },
     { objetivo: 'hoyo' },
   ],

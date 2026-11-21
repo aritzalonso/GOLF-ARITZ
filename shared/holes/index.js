@@ -11,8 +11,11 @@ import labCastillo from './labCastillo.js'; // prompt 15
 import fortaleza1 from './fortaleza1.js'; // La Fortaleza (prompt 16a)
 import fortaleza2 from './fortaleza2.js';
 import fortaleza3 from './fortaleza3.js';
+import fortaleza4 from './fortaleza4.js'; // prompt 16b
+import fortaleza5 from './fortaleza5.js';
+import fortaleza6 from './fortaleza6.js';
 
-export const HOLES = { [hole01.id]: hole01, [hole02.id]: hole02, [hole03.id]: hole03, [lab.id]: lab, [prueba.id]: prueba, [labCastillo.id]: labCastillo, [fortaleza1.id]: fortaleza1, [fortaleza2.id]: fortaleza2, [fortaleza3.id]: fortaleza3 };
+export const HOLES = { [hole01.id]: hole01, [hole02.id]: hole02, [hole03.id]: hole03, [lab.id]: lab, [prueba.id]: prueba, [labCastillo.id]: labCastillo, [fortaleza1.id]: fortaleza1, [fortaleza2.id]: fortaleza2, [fortaleza3.id]: fortaleza3, [fortaleza4.id]: fortaleza4, [fortaleza5.id]: fortaleza5, [fortaleza6.id]: fortaleza6 };
 
 export function getHole(id) {
   return HOLES[id] ?? null;

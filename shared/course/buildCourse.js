@@ -270,6 +270,10 @@ function indexPieces(holeData, warn) {
       if (SIDE_NAMES.includes(side)) piece.open.add(side);
       else warn(`${describePiece(piece)}: lado abierto "${side}" no válido (usa N, E, S u O)`);
     }
+    // Lados con pared a propósito contra un vecino de otra altura (prompt 16b, sin aviso; walls.js)
+    for (const side of raw.pared ?? []) {
+      if (!SIDE_NAMES.includes(side)) warn(`${describePiece(piece)}: lado con pared "${side}" no válido (usa N, E, S u O)`);
+    }
     if (!piece.type) {
       warn(`${describePiece(piece)}: tipo de pieza desconocido, se ignora`);
       continue;

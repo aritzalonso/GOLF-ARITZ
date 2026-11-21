@@ -16,6 +16,7 @@ import { BALL_RADIUS } from '../shared/constants.js';
 import lab from '../shared/holes/lab.js';
 import hole02 from '../shared/holes/hole02.js';
 import labCastillo from '../shared/holes/labCastillo.js';
+import fortaleza5 from '../shared/holes/fortaleza5.js';
 
 await RAPIER.init();
 const labCourse = buildCourse(lab);
@@ -564,6 +565,32 @@ test('21. Péndulo con hacha y con cuchilla: la hoja golpea la bola en el centro
     info.push(`${name}: ${moved.toFixed(2)} m`);
   }
   return { problems, info: info.join('; ') };
+});
+
+// Prompt 16b: la bala de paja (material 'nieve') casi no rebota: la bola se queda "muerta" junto a
+// ella. Se compara con una pared de madera, en el hoyo 5 (las caballerizas): la bala de la esquina SE
+// (x ≈ 6,6 m) y la pared oeste de la salida (x = −1 m), con la misma bola a la misma velocidad
+test('22. Bala de paja: la bola casi no rebota (mucho menos que en una pared de madera)', () => {
+  const course = buildCourse(fortaleza5);
+  const rebound = (start, dir) => {
+    const world = createPhysics(RAPIER, course);
+    world.addBall('p', start);
+    world.hit('p', dir, 5);
+    let back = 0; // la mayor velocidad hacia atrás después del choque
+    runUntil(world, 3, () => {
+      const v = world.getBallState('p').velocity;
+      back = Math.max(back, -(v.x * dir.x + v.z * dir.z));
+    });
+    const end = { ...world.getBallState('p').position };
+    world.dispose();
+    return { back, end };
+  };
+  const hay = rebound({ x: 4, y: 0.6, z: 0 }, { x: 1, z: 0 });
+  const wood = rebound({ x: 0.3, y: 0.6, z: 0 }, { x: -1, z: 0 });
+  const problems = [];
+  if (hay.back > 0.4 * wood.back) problems.push(`rebota ${hay.back.toFixed(2)} m/s en la paja y ${wood.back.toFixed(2)} m/s en la madera`);
+  if (hay.end.x < 6) problems.push(`la bola no se queda junto a la paja: acaba en x = ${hay.end.x.toFixed(2)}`);
+  return { problems, info: `rebote: paja ${hay.back.toFixed(2)} m/s, madera ${wood.back.toFixed(2)} m/s; se para en x = ${hay.end.x.toFixed(2)}` };
 });
 
 let failures = 0;

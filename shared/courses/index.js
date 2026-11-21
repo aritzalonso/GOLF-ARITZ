@@ -26,8 +26,8 @@ export const COURSES = {
     nombre: 'La Fortaleza',
     descripcion: 'El castillo visto desde fuera: murallas, torres y puentes sobre el foso.',
     tema: 'castillo',
-    dificultad: 3,
-    hoyos: ['fortaleza1', 'fortaleza2', 'fortaleza3'], // prompt 16a: los 3 primeros
+    dificultad: 4, // 16b: con los hoyos 4-6 (el asalto final) es más difícil que la Pradera
+    hoyos: ['fortaleza1', 'fortaleza2', 'fortaleza3', 'fortaleza4', 'fortaleza5', 'fortaleza6'], // 16a: 1-3; 16b: 4-6
   },
   mazmorras: {
     id: 'mazmorras',

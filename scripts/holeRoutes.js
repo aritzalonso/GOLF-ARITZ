@@ -154,7 +154,9 @@ export function jumpWindow(holeData, shots, index) {
     const trial = [...shots.slice(0, index), { ...shot, velocidad: (f / 100) * MAX_SHOT_SPEED }];
     const played = playShots(holeData, trial);
     const last = played.shots[index];
-    ok[f] = Boolean(last && !last.out && last.end && inZone(last.end, shot.salto.zona));
+    // Vale si se para en la zona… o si emboca con ese mismo golpe (prompt 16b: un salto que cae en
+    // el verde y entra en la copa no es un fallo)
+    ok[f] = Boolean(last && !last.out && ((last.end && inZone(last.end, shot.salto.zona)) || played.holedAt === index + 1));
   }
   const center = percentOf(shot.velocidad);
   if (!ok[center]) return { from: null, to: null, width: 0, center, ok };

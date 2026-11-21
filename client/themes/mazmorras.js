@@ -67,6 +67,8 @@ export default {
     sillar: 0x868a80,
     maderaOscura: 0x4a3220,
     hoja: 0xb8c0c8,
+    paja: 0xb89a4a, // balas de paja (prompt 16b)
+    cuerdaPaja: 0x5e4626,
   },
 
   // Cielo y niebla del mismo color casi negro: no se ve dónde acaba nada. El "sol" también, para que

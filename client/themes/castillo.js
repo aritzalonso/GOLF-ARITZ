@@ -64,6 +64,8 @@ export default {
     sillar: 0xbcb19f,
     maderaOscura: 0x5e4026,
     hoja: 0xc9d1d9,
+    paja: 0xe3bb52, // balas de paja (prompt 16b)
+    cuerdaPaja: 0x7a5a30,
   },
 
   sky: {

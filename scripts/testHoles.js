@@ -2,6 +2,7 @@
 //   npm run test:holes                    → todo (tarda unos minutos)
 //   npm run test:holes -- hole01          → solo las pruebas A–G de ese hoyo (o de varios)
 //   npm run test:holes -- --solo-flujo    → solo la prueba D (el flujo real de la partida)
+//   npm run test:holes -- --ventanas      → además, la J en todos (lenta; con un hoyo elegido va sola)
 //
 // Para cada hoyo de cada recorrido (y los sueltos de shared/holes/, como el laboratorio):
 //   A. Putts: desde 8 direcciones alrededor de la copa, a 0,5, 1 y 2 m, con 3 velocidades suaves,
@@ -58,6 +59,9 @@ const onlyFlow = args.includes('--solo-flujo');
 const chosen = args.filter((a) => !a.startsWith('--'));
 const holeIds = chosen.length ? allHoleIds.filter((id) => chosen.includes(id)) : allHoleIds;
 const runFlow = onlyFlow || chosen.length === 0;
+// J (ventanas de cada golpe del camino seguro) es lenta: solo con un hoyo elegido o con --ventanas
+const runShotWindows = !onlyFlow && (chosen.length > 0 || args.includes('--ventanas'));
+const SAFE_WINDOW = 15; // regla del prompt 16b: cada golpe del camino seguro, ventana ≥ 15 %
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(condition, timeout = 8000) {
@@ -300,6 +304,39 @@ function testRoutes(holeId) {
   return results;
 }
 
+// --- J. Ventana de cada golpe del camino seguro (prompt 16b) ---
+// Para cada golpe de la ruta de prueba con fuerza propia (no los putts automáticos) se prueba la
+// fuerza del 5 al 100 % (de 2,5 en 2,5) dejando el resto de la ruta igual: vale si la ruta sigue
+// embocando en par o menos. La ventana es el tramo seguido que incluye la fuerza de la ruta.
+function testShotWindows(holeId) {
+  const data = getHole(holeId);
+  const route = data.rutaPrueba ?? [];
+  const lines = [];
+  const warnings = [];
+  route.forEach((shot, index) => {
+    if (shot.velocidad === undefined) return;
+    const works = (percent) => {
+      const shots = route.map((s, j) => (j === index ? { ...s, velocidad: percent / 10 } : s));
+      const r = playShots(data, shots);
+      return r.holedAt !== null && r.strokes <= data.par;
+    };
+    const center = Math.min(100, Math.max(5, Math.round((shot.velocidad * 10) / 2.5) * 2.5));
+    if (!works(center)) {
+      warnings.push(`J. golpe ${index + 1}: con la fuerza de la ruta (${center} %) no emboca en par`);
+      return;
+    }
+    let from = center;
+    let to = center;
+    while (from - 2.5 >= 5 && works(from - 2.5)) from -= 2.5;
+    while (to + 2.5 <= 100 && works(to + 2.5)) to += 2.5;
+    const width = to - from + 2.5; // cada prueba representa un tramo de 2,5 %
+    const text = `golpe ${index + 1}${shot.momento ? ' (con momento)' : ''}: ${from} %–${to} % (${width} %)`;
+    lines.push(text);
+    if (width < SAFE_WINDOW) warnings.push(`J. ${text}: menos del ${SAFE_WINDOW} % (camino seguro)`);
+  });
+  return { lines, warnings };
+}
+
 function testJumpWindows(holeId) {
   const data = getHole(holeId);
   const lines = [];
@@ -504,6 +541,11 @@ for (const holeId of onlyFlow ? [] : holeIds) {
   const windows = testJumpWindows(holeId);
   for (const line of windows.lines) console.log(`  ·      F. ${line}`);
   for (const warning of windows.warnings) warn(warning);
+  if (runShotWindows && data.rutaPrueba) {
+    const shotWindows = testShotWindows(holeId);
+    for (const line of shotWindows.lines) console.log(`  ·      J. ${line}`);
+    for (const warning of shotWindows.warnings) warn(warning);
+  }
   const shortcuts = randomHoleInOnes(data);
   if (shortcuts.length === 0) console.log('  ·      G. Atajos: ningún golpe al azar desde la salida emboca de un golpe (400 probados)');
   for (const found of shortcuts.slice(0, 5)) warn(`G. Hoyo en uno no declarado como atajo: ${found.angulo}° con ${found.fuerza} % de fuerza`);
