@@ -27,6 +27,11 @@ export function handleGameEvent(event, { world, myId, nameOf }) {
     world?.onObstacleEvent(event);
     return;
   }
+  // Prompt 20: dos bolas han chocado (más adelante, sonido); en desarrollo, una línea en la consola
+  if (event.type === 'choqueBolas') {
+    if (import.meta.env.DEV) console.log(`[choque] ${event.ids.map(nameOf).join(' y ')} a ${event.fuerza} m/s`);
+    return;
+  }
   if (!world) return;
 
   // Eventos de otros jugadores: un aviso lateral pequeño cuando embocan
@@ -41,9 +46,15 @@ export function handleGameEvent(event, { world, myId, nameOf }) {
     case 'golpe':
       break; // la bola empezará a moverse en las próximas instantáneas
 
+    case 'empujada': // prompt 20: otra bola ha movido la tuya
+      world.putter.cancel();
+      showSideNotice(`${nameOf(event.por)} te ha dado`, { icon: 'warning', tone: 'orange' });
+      break;
+
     case 'fuera':
       world.putter.cancel();
       showBigNotice('Fuera de límites', OUT_REASONS[event.reason] ?? '', 'red');
+      if (event.empujada) showSideNotice('Vuelve a donde estaba, sin penalización', { icon: 'reset', tone: 'blue' });
       if (event.penalty) showSideNotice('+1 golpe de penalización', { icon: 'warning', tone: 'red' });
       break;
 

@@ -28,6 +28,11 @@ const PHYSICS_RANGES = {
   SKIM_LOSS: [0, 1, 0.01],
   SKIM_MIN_UP: [0, 5, 0.05],
   SKIM_MAX: [0, 10, 1],
+  // Prompt 20: colisión entre bolas
+  BALL_BALL_RESTITUTION: [0, 1, 0.05],
+  BALL_BALL_FRICTION: [0, 1, 0.01],
+  GHOST_CLEAR_DISTANCE: [0, 2, 0.05],
+  BALL_UNSTICK_SPEED: [0, 2, 0.05],
 };
 
 // Rango de cada campo de un material (tabla SURFACES)

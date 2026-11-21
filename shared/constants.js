@@ -59,6 +59,17 @@ export const BALL_DENSITY = 1;
 // tiembla al rodar y acaba quedándose quieta tras unos botes.
 export const BOUNCE_THRESHOLD = 0.5;
 
+// Colisión entre bolas (prompt 20, ajuste de la sala). Rapier resuelve el choque con rebote 0 y
+// ballCollisions.js le pone el rebote de verdad: masas iguales con este coeficiente (0 = se quedan
+// juntas, 1 = rebote perfecto) y casi sin rozamiento (fracción de la diferencia tangencial que se pierde)
+export const BALL_BALL_RESTITUTION = 0.8;
+export const BALL_BALL_FRICTION = 0.05;
+// Una bola que aparece (salida, reaparición, R) o sale de un cañón o de un portal es "fantasma" (no
+// choca con otras bolas) hasta que se aleja esto de ese punto y no se solapa con ninguna (m)
+export const GHOST_CLEAR_DISTANCE = 0.5;
+// Dos bolas atascadas (una encima de otra o metidas una en otra) se separan con este empujón (m/s)
+export const BALL_UNSTICK_SPEED = 0.4;
+
 // Amortiguación: frena un poco la bola siempre, también en el aire (lineal = avance, angular = giro)
 export const LINEAR_DAMPING = 0.2;
 export const ANGULAR_DAMPING = 0.2;

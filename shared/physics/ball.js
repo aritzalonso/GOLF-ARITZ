@@ -22,12 +22,32 @@ const ZERO = { x: 0, y: 0, z: 0 };
 // pertenece un colisionador y los 16 bajos con qué grupos puede chocar. Dos cosas chocan solo
 // si cada una está en algún grupo que la otra acepta.
 // - El recorrido usa el valor por defecto (pertenece a todos y choca con todos).
-// - Las bolas pertenecen al grupo 2 (0x0002) y chocan con todo MENOS con el grupo 2: así no
-//   chocan entre ellas (eso llegará en el prompt 11) pero sí con el recorrido.
-const BALL_GROUP_BITS = 0x0002;
-const BALL_COLLISION_GROUPS = (BALL_GROUP_BITS << 16) | (0xffff & ~BALL_GROUP_BITS);
-// El rayo del suelo tampoco debe "ver" otras bolas (al empezar están todas en la salida)
-export const GROUND_RAY_GROUPS = 0xfffdfffd;
+// - Prompt 20 (colisión entre bolas): una bola SÓLIDA pertenece al grupo 2 (0x0002) y choca con todo,
+//   también con las otras sólidas. Una bola FANTASMA pertenece al grupo 3 (0x0004) y choca con el
+//   recorrido y los obstáculos, pero con ninguna bola (ni sólida ni fantasma). Sin colisión entre
+//   bolas (ajuste de la sala), todas son fantasma siempre: como antes del prompt 20.
+const SOLID_BITS = 0x0002;
+const GHOST_BITS = 0x0004;
+const SOLID_GROUPS = (SOLID_BITS << 16) | 0xffff;
+const GHOST_GROUPS = (GHOST_BITS << 16) | (0xffff & ~(SOLID_BITS | GHOST_BITS));
+// El rayo del suelo y las consultas no "ven" ninguna bola (al empezar están todas en la salida)
+export const GROUND_RAY_GROUPS = 0xfff9fff9;
+
+// Prompt 20: bola fantasma desde `origin` (aparece, reaparece, sale de un cañón o de un portal) hasta
+// que se aleje GHOST_CLEAR_DISTANCE y no se solape con ninguna bola (ballCollisions.js la vuelve sólida)
+export function makeGhost(ball, origin) {
+  ball.ghost = { origin: { x: origin.x, y: origin.y, z: origin.z } };
+  ball.collider.setCollisionGroups(GHOST_GROUPS);
+}
+// Para siempre (embocada) o mientras no haya colisión entre bolas
+export function makeGhostForever(ball) {
+  ball.ghost = { origin: null };
+  ball.collider.setCollisionGroups(GHOST_GROUPS);
+}
+export function makeSolid(ball) {
+  ball.ghost = null;
+  ball.collider.setCollisionGroups(SOLID_GROUPS);
+}
 
 export function createBall(ctx, id, position) {
   const { RAPIER, world, params } = ctx;
@@ -42,7 +62,7 @@ export function createBall(ctx, id, position) {
   const friction = params.SURFACES[DEFAULT_FLOOR_MATERIAL].friction;
   const collider = world.createCollider(
     applyBallMaterial(RAPIER, RAPIER.ColliderDesc.ball(BALL_RADIUS).setDensity(params.BALL_DENSITY), friction).setCollisionGroups(
-      BALL_COLLISION_GROUPS,
+      GHOST_GROUPS, // nace fantasma (ver makeGhost)
     ),
     body,
   );
@@ -75,6 +95,11 @@ export function createBall(ctx, id, position) {
     skims: 0, // rebotes seguidos sobre el agua
     contacts: [], // etiquetas de las superficies que toca ahora mismo
     velocityBefore: ZERO, // velocidad justo antes del último paso (para medir la fuerza de un choque)
+    // Prompt 20: fantasma ({ origin } o { origin: null } para siempre) o null si es sólida; y, si otra
+    // bola la ha sacado de su reposo, dónde estaba quieta (para volver ahí sin penalización) y quién fue
+    ghost: { origin: { x: position.x, y: position.y, z: position.z } },
+    knockedFrom: null,
+    knockedBy: null,
     previous: null,
     current: null,
   };
@@ -98,7 +123,8 @@ export function placeBall(ctx, ball, position) {
   ball.body.setAngvel(ZERO, true);
   ball.body.setGravityScale(1, true);
   ball.collider.setEnabled(true); // por si estaba dentro de un cañón
-  Object.assign(ball, { stopped: true, holed: false, slowTime: 0, captured: null, sunk: false, skims: 0 });
+  Object.assign(ball, { stopped: true, holed: false, slowTime: 0, captured: null, sunk: false, skims: 0, knockedFrom: null, knockedBy: null });
+  makeGhost(ball, position); // prompt 20: al aparecer no choca con otras bolas hasta alejarse
   // Sin interpolar desde el sitio anterior: aparece directamente en el nuevo
   saveTransform(ball);
   ball.previous = ball.current;
@@ -119,6 +145,8 @@ export function hitBall(ctx, ball, direction, speed) {
   const base = ball.surfaceVelocity;
 
   wakeBall(ctx, ball); // vuelve a simularse, con los contactos recién calculados
+  ball.knockedFrom = null; // prompt 20: el golpe de su dueño borra el "sitio antes del empujón"
+  ball.knockedBy = null;
   ball.body.setLinvel({ x: base.x + velocity.x, y: base.y + velocity.y, z: base.z + velocity.z }, true);
   ball.body.setAngvel(spin, true);
   ball.stopped = false;
@@ -293,7 +321,7 @@ export function restBall(ctx, ball, t) {
   ball.anchor = ball.onGround ? obstacles.anchorOf(ball.groundHandle, body.translation(), t) : null;
   body.setBodyType(ball.anchor ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Fixed, false);
   if (!ball.anchor) ball.surfaceVelocity = ZERO;
-  Object.assign(ball, { stopped: true, resting: true, slowTime: 0, skims: 0, velocityBefore: ZERO });
+  Object.assign(ball, { stopped: true, resting: true, slowTime: 0, skims: 0, velocityBefore: ZERO, knockedFrom: null, knockedBy: null });
   ball.cooldowns.clear();
 }
 
@@ -542,7 +570,7 @@ function bounce(ball, { material, normal }, params) {
 // pero el giro no. En la realidad, ese giro "al revés" frena mucho la bola contra el suelo
 // (como en el billar). Para que rebote con alegría, tras tocar una pared ponemos el giro de
 // rodadura que corresponde a la nueva velocidad: ω = (normal del suelo × v) / r.
-function alignSpinToVelocity(ball) {
+export function alignSpinToVelocity(ball) {
   const v = ball.body.linvel();
   const n = ball.groundNormal;
   ball.body.setAngvel(

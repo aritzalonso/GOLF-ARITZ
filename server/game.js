@@ -52,7 +52,12 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
 
   const maxStrokes = () => lobby.settings.maxStrokes;
   const missed = (estado) => ({ golpes: maxStrokes() + 2, estado, perdido: estado === 'perdido' });
-  const holeConfig = () => ({ maxStrokes: maxStrokes(), resetPenalty: lobby.settings.resetPenalty, removeFinished: true });
+  const holeConfig = () => ({
+    maxStrokes: maxStrokes(),
+    resetPenalty: lobby.settings.resetPenalty,
+    removeFinished: true,
+    ballCollision: lobby.settings.ballCollision, // prompt 20
+  });
   const isConnected = (id) => Boolean(lobby.get(id)?.conectado);
   const inMatch = () => ['cargando', 'jugando', 'resultados'].includes(state);
 
@@ -174,7 +179,11 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
     state = 'libre';
     freeHoleId = holeId;
     participants = new Set(lobby.connected().map((p) => p.id));
-    session.start(holeId, [...participants], { maxStrokes: maxStrokes(), resetPenalty: lobby.settings.resetPenalty });
+    session.start(holeId, [...participants], {
+      maxStrokes: maxStrokes(),
+      resetPenalty: lobby.settings.resetPenalty,
+      ballCollision: lobby.settings.ballCollision,
+    });
     broadcast();
     for (const player of lobby.connected()) session.sendWelcome(player.id);
   }

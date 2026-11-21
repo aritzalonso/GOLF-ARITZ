@@ -3,9 +3,11 @@
 //
 // { t: hora del servidor (ms), tick: pasos de física dados, ht: tiempo del hoyo (s, el de los
 //   obstáculos: physics.time),
-//   bolas: [{ id, p: [x, y, z], q: [x, y, z, w], parada, embocada, oculta, tp }] }
+//   bolas: [{ id, p: [x, y, z], q: [x, y, z, w], parada, embocada, oculta, fantasma, tp }] }
 // - p está redondeada a milímetros y q a 4 decimales: los mensajes ocupan menos.
 // - oculta: la bola está reapareciendo (no existe en la física); p es el sitio donde volverá.
+// - fantasma (prompt 20): con colisión entre bolas, esta aún no choca con las demás (se dibuja
+//   semitransparente).
 // - tp: contador de "teletransportes". Si cambia, el cliente no interpola: la bola salta.
 
 const mm = (v) => Math.round(v * 1000) / 1000;
@@ -24,6 +26,7 @@ export function buildSnapshot(physics, rules, now) {
         parada: ball.stopped,
         embocada: ball.holed,
         oculta: ball.hidden, // dentro de un cañón
+        fantasma: ball.ghost,
         tp: ball.teleports,
       });
     } else {
@@ -35,6 +38,7 @@ export function buildSnapshot(physics, rules, now) {
         parada: false,
         embocada: false,
         oculta: true,
+        fantasma: false,
         tp: null,
       });
     }

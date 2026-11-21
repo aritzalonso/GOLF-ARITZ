@@ -81,8 +81,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   (dirección y velocidad) y el servidor valida todo: números finitos, dirección no nula,
   velocidad entre 0 y `MAX_SHOT_SPEED`, y después las reglas (bola parada, jugando…). Lo que no
   es válido se ignora.
-- Las bolas **no chocan entre sí** todavía (grupos de colisión de Rapier en `ball.js`; el rayo del
-  suelo tampoco ve otras bolas). Llegará en el prompt 11.
+- **Colisión entre bolas** (prompt 20, `shared/physics/ballCollisions.js`; se activa con el ajuste de la
+  sala, `physics.setBallCollision(on)`, que llama `session.start`): ver "Colisión entre bolas" en el
+  módulo de física.
 
 ### Módulo de física compartido (`shared/physics/`)
 - No depende ni del navegador ni de Node, así que se puede ejecutar en cualquiera de los dos.
@@ -100,6 +101,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
                          //    contacts, groundNormal, holed, teleports }]
   physics.drainEvents()  // devuelve y vacía la cola: [{ type: 'parada' | 'embocada', id }]
   physics.params / physics.applyParams()   // constantes de física editables en vivo
+  physics.setBallCollision(on)             // prompt 20: colisión entre bolas (ajuste de la sala)
   ```
 - **Paso fijo** de `PHYSICS_STEP` (1/120 s) con acumulador; como mucho 8 pasos por llamada.
 - **Determinista** en la misma máquina: el mismo golpe da exactamente el mismo resultado
@@ -188,6 +190,33 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   `dropBall`: distancia recorrida y en línea recta, altura máxima sobre la salida, tiempo en el
   aire, botes (despegues de ≥ 25 ms tras un toque breve) y tiempo hasta pararse. Lo usan el
   servidor (panel F1) y `check:bounce`, con los mismos números.
+- **Colisión entre bolas** (prompt 20, `ballCollisions.js`, llamado desde `singleStep`):
+  - **Grupos de Rapier** (`ball.js`): bola SÓLIDA (grupo 0x0002, choca con todo, también con las otras
+    sólidas) o FANTASMA (grupo 0x0004: recorrido y obstáculos sí, bolas no). `GROUND_RAY_GROUPS` deja
+    fuera los dos: el rayo del suelo y las consultas nunca ven bolas. Sin colisión en la sala, todas
+    son fantasma siempre (como antes).
+  - **Fantasma** (`makeGhost(bola, origen)`) al aparecer (`addBall`), al colocarla (`placeBall`: R y
+    reaparición), al salir de un cañón (punto de disparo) y de un portal (punto de salida). Se vuelve
+    sólida (`makeSolid`) tras alejarse `GHOST_CLEAR_DISTANCE` (0,5 m) de su origen y si no se solapa con
+    ninguna sólida. Embocada → fantasma para siempre (`makeGhostForever`); las ocultas (cañón) y las
+    quitadas no cuentan. `getState` da `ghost` (solo con colisión).
+  - **Despertar antes del choque**: una bola en reposo es Fixed (o cinemática en una plataforma) y otra
+    rebotaría contra ella como contra una pared. Antes de cada paso, si una sólida que se mueve está a
+    menos de 2r + |v|·dt + 1 cm de una sólida parada, la parada se despierta (`wakeBall`) y se apunta su
+    sitio de reposo (`knockedFrom`: posición y ancla) y quién la movió → evento físico `'empujada'`
+    `{ id, por, desde }`.
+  - **Rebote**: Rapier lo resuelve con rebote 0; tras el paso, por cada pareja de sólidas en contacto
+    (`world.contactPair`) que se acercaba a más de `BOUNCE_THRESHOLD`, con las velocidades de ANTES del
+    paso: choque de masas iguales con `BALL_BALL_RESTITUTION` (0,8) en la normal, la parte tangencial
+    pierde `BALL_BALL_FRICTION` (0,05) de su diferencia y, en el suelo, el giro se recoloca para rodar.
+    Evento `'choqueBolas'` `{ ids: [a, b], position, fuerza }` (velocidad de choque, m/s).
+  - **Nunca atascadas**: dos sólidas metidas una en otra (> 2 mm) o una encima de otra se despiertan y la
+    de arriba (o la segunda) recibe un empujón horizontal de `BALL_UNSTICK_SPEED` (0,4 m/s; alineadas,
+    hacia el este). Encima de otra bola no hay "suelo" (el rayo no ve bolas): no se para ahí.
+  - Al volver a pararse, reposo canónico de siempre (`restBall`). Determinista: parejas en el orden en
+    que se añadieron las bolas. Las cuatro constantes, en F1 → Física.
+  - **Coste medido** (`test:collision`, hole01, 20 s de juego con golpes al azar): 1 bola 0,22 ms por
+    paso, 8 sin colisión 1,71 ms, 8 con colisión 1,89 ms (+10 %; presupuesto 8,3 ms a 120 pasos/s).
 - `npm run check:bounce` mide en el laboratorio: distancia al 25/50/100 %, choques de frente y a
   45°, el salto, caídas desde 1 y 2 m sobre césped y goma, cruzar el hoyo rápido y los carriles
   de hielo, arena y goma.
@@ -585,7 +614,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   campo: embocada, a los 1,2 s (se ve caer en la copa); máximo o tiempo, al momento.
 - Eventos: `'golpe'`, `'fuera'` (`reason`), `'reaparecida'` (`cause`: `'fuera'` | `'reinicio'`),
   `'embocada'` (`strokes`, `par`, `term`), `'maximo'`, `'tiempo'` (`strokes`) y `'obstaculo'`
-  (reenviado de la física).
+  (reenviado de la física); prompt 20: `'empujada'` (`id`, `por`) y `'choqueBolas'` (reenviado).
 - **Fuera de límites** (`'fuera'`), con su motivo:
   - `'caida'`: la bola baja de `killY`;
   - `'pared'`: la bola se para encima de una pared;
@@ -618,7 +647,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     `'debug:datosGolpe'` (medidas de tu último golpe, al acabar).
 - **Instantáneas** (`server/snapshot.js`), `SNAPSHOT_RATE` (60/s) con `volatile` (si se pierde
   una no pasa nada): `{ t, tick, bolas: [{ id, p (mm), q (cuaternión, 4 decimales), parada,
-  embocada, oculta, tp }] }`. `tp` es el contador de **teletransportes** de la física (sube en
+  embocada, oculta, fantasma, tp }] }` (`fantasma`, prompt 20: con colisión, aún no choca con las
+  demás; el cliente la dibuja semitransparente, opacidad 0,45 y sin sombra). `tp` es el contador de **teletransportes** de la física (sube en
   `addBall` y `placeBall`): si cambia, el cliente no interpola.
 - **Reloj compartido** (`client/network.js`): ping cada 2 s; desfase = horaServidor −
   (t0 + t1) / 2, quedándose con la medida de menor ida y vuelta de las últimas 10.
@@ -666,8 +696,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     conectado más antiguo.
   - **Ajustes** (`shared/lobbySettings.js`, el mismo esquema para validar y para dibujar el
     panel): solo el anfitrión, solo en la sala, rangos de la tabla de abajo. `maxStrokes`,
-    `resetPenalty` y `holeTime` se aplican a la partida; la colisión entre bolas aún no tiene
-    efecto ("próximamente"). No hay salto (se quitó en el prompt 11a).
+    `resetPenalty`, `holeTime` y `ballCollision` (prompt 20) se aplican a la partida (solo se cambian
+    en la sala). No hay salto (se quitó en el prompt 11a).
   - **Chat**: `CHAT_MAX` (120) caracteres y "cubo de fichas" (`CHAT_BURST` 3 seguidos y luego
     `CHAT_PER_SECOND` 2 por segundo).
 - **`server/room.js`**: todo socket recibe la sala al conectar (la entrada ve los colores ocupados
@@ -752,7 +782,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   instantes del ciclo con la fuerza de la ruta; el tramo seguido que contiene el momento de la ruta):
   **FALLO** si mide < 25 % del ciclo. En F, un salto que emboca con ese mismo golpe cuenta como bueno.
   D. el flujo real, para CADA recorrido que se puede jugar (Pradera, Valle de los Molinos, La Fortaleza y Las Mazmorras; el anfitrión
-  lo elige en la sala): servidor + cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
+  lo elige en la sala), con la colisión entre bolas activada y desactivada (prompt 20): servidor + cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
   instantáneas, y en los golpes con `momento`, esperando al `ht` de las instantáneas); en los
   demás, emboca con un putt de verdad. Herramientas en
   `scripts/holeRoutes.js` (`playShots`, `jumpWindow`, `randomHoleInOnes`, `rollingBounces`).
@@ -905,6 +935,7 @@ GOLF/
 │   ├── testGame.js       # Pruebas de la partida completa (npm run test:game)
 │   ├── testHoles.js      # ¿Se puede embocar en todos los hoyos? Rutas, saltos… (test:holes)
 │   ├── testClassicStroke.js # Golpe clásico: mismo gesto = misma fuerza a 30/60/144 FPS (test:stroke)
+│   ├── testCollision.js  # Colisión entre bolas: choques, fantasmas, empujones, determinismo (20)
 │   └── holeRoutes.js     # Jugar rutas, ventanas de saltos, atajos y botes (para test:holes)
 └── shared/
     ├── constants.js
@@ -921,6 +952,7 @@ GOLF/
     │   ├── queries.js         # Consultas de solo lectura (rayos, formas) para las pruebas
     │   ├── obstacleBodies.js  # Cuerpos fijos y cinemáticos de los obstáculos, zonas y cintas
     │   ├── obstacleActions.js # Acciones de los obstáculos sobre la bola y captura del cañón
+    │   ├── ballCollisions.js  # Colisión entre bolas: despertar, rebote, fantasmas, separar (prompt 20)
     │   ├── water.js           # Agua: rebote de piedra o se hunde
     │   └── params.js          # Parámetros editables en vivo (y copia de SURFACES)
     ├── obstacles/
@@ -1129,10 +1161,16 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   - se queda parada fuera del recorrido.
 - **R**: el jugador devuelve su bola al último sitio de golpe. Suma +1 golpe solo si la sala tiene
   activada la penalización.
-- **Colisión entre bolas** (se activa o desactiva en la sala):
-  - cuando está activada, una bola no choca con nadie hasta que se aleja un poco de la salida
-    o del punto donde ha reaparecido;
-  - las bolas embocadas desaparecen del campo.
+- **Colisión entre bolas** (se activa o desactiva en la sala; implementada en el prompt 20):
+  - cuando está activada, una bola no choca con nadie (es "fantasma", se ve semitransparente) hasta
+    que se aleja 0,5 m de la salida, del punto donde ha reaparecido o del cañón o portal por el que
+    ha salido, y sin solaparse con otra;
+  - que te empujen no es un golpe (ni para ti ni para el otro) y no cambia tu último sitio de golpe.
+    A quien empujan le sale "NOMBRE te ha dado";
+  - si el empujón saca tu bola parada del recorrido, vuelve a donde estaba parada, **sin
+    penalización** (eventos `'fuera'` y `'reaparecida'` con `empujada: true`); el empujón deja de
+    contar cuando se vuelve a parar, al golpearla o con R;
+  - las bolas embocadas no chocan y desaparecen del campo.
 - **Sin salto**: el juego no tiene salto (decidido en el prompt 11a).
 
 ## Ajustes de la sala (los elige el anfitrión)
@@ -1391,6 +1429,10 @@ Depuración (solo desarrollo):
 - `npm run test:game`: pruebas de la partida completa (OK/FALLO).
 - `npm run test:holes`: ¿se puede embocar en todos los hoyos? Putts, copa, rutas de prueba,
   ventanas de los saltos, atajos y uniones (OK/FALLO/AVISO). `-- hole01`: solo ese hoyo.
+- `npm run test:collision`: pruebas de la colisión entre bolas (prompt 20; 9, en el laboratorio): choque
+  con y sin colisión, dos bolas en la salida, empujada al agua vuelve sin penalización, embocada y cañón
+  no chocan, portal y cañón dejan fantasma, determinismo con 8 bolas, bolas apiladas, ascensor y cinta,
+  y el coste por paso con 1 y 8 bolas.
 - `npm run test:stroke`: pruebas del golpe clásico (prompt 19): el mismo gesto a 30, 60 y 144 FPS da
   exactamente la misma velocidad, gestos rápido/suave, cancelar, tope hacia atrás, mínimo y ratón a
   1000 Hz frente a 125 Hz.
@@ -1445,15 +1487,15 @@ decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortale
 "17b" del usuario: Las Mazmorras, hoyos 4 a 6, y la regla de momento, y "18a" del usuario: arreglar
 Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3, y "18b" del usuario: Valle de los
 Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), opciones y cámara libre
-(parte del 13).
+(parte del 13), y "20" del usuario: colisión entre bolas (el 11 de esta lista).
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "19" del usuario (golpe clásico, menú de opciones, cámara libre con V y "La presa"
-  endurecida) terminado. Siguiente: Las Cascadas, El Torneo o la colisión entre bolas.
+- Prompt actual: "20" del usuario (colisión entre bolas) terminado. Siguiente: Las Cascadas o El
+  Torneo.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1586,6 +1628,10 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     `npm run test:stroke`), menú de opciones (`ui/options.js`, `preferences.js`), cámara libre con V
     (`freeCamera.js`), la fuerza dada tras el golpe, y valle6 con esclusas en diagonal sobre pozos de agua
     (`test:obstacles` con 26 pruebas).
+  - "20" del usuario: colisión entre bolas (`ballCollisions.js`): bolas sólidas y fantasma con grupos de
+    Rapier, la parada se despierta antes del choque, rebote 0,8 casi sin rozamiento, bolas atascadas que
+    se separan, empujón sin golpe ni penalización ("NOMBRE te ha dado"), fantasmas semitransparentes,
+    ajuste de la sala activo, `test:collision` (9 pruebas) y la D de `test:holes` con y sin colisión.
 - Notas:
   - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
     el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):

@@ -25,6 +25,12 @@
 //   { type: 'maximo', id, strokes }
 //   { type: 'tiempo', id, strokes }               (se acabó el tiempo: máximos + 2)
 //   { type: 'obstaculo', tipo, obstaculo, id, accion, position, t }  (un obstáculo ha actuado)
+//   { type: 'empujada', id, por }   (prompt 20: la bola parada de id la ha movido la bola de por)
+//   { type: 'choqueBolas', ids, position, fuerza }   (dos bolas han chocado)
+//
+// Prompt 20, que te empujen no es un golpe: no suma ni cambia el sitio del último golpe. Si el
+// empujón saca la bola del recorrido, reaparece donde estaba parada, sin penalización
+// ('fuera' y 'reaparecida' llevan empujada: true).
 
 import {
   DEFAULT_MAX_STROKES,
@@ -59,6 +65,8 @@ export function createHoleRules(physics, course, holeData, config = {}) {
       movingTime: 0,
       lastResetTime: -Infinity,
       finishedAt: null, // cuándo dejó de jugar (embocado, máximo o tiempo)
+      knocked: null, // prompt 20: { position, anchor } donde estaba parada antes de que la empujaran
+      respawnKnocked: null, // si reaparece por un empujón, allí
     };
   }
 
@@ -83,6 +91,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     if (!physics.hit(id, direction, speed)) return false;
     player.lastShotPosition = position;
     player.lastShotAnchor = anchor;
+    player.knocked = null;
     player.strokes++;
     player.movingTime = 0;
     events.push({ type: 'golpe', id, strokes: player.strokes });
@@ -96,6 +105,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     if (time - player.lastResetTime < RESET_COOLDOWN) return false;
 
     player.lastResetTime = time;
+    player.knocked = null;
     physics.placeBall(id, shotPosition(player));
     player.movingTime = 0;
     const penalty = settings.resetPenalty;
@@ -111,15 +121,25 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     return moving ? { x: moving.x, y: moving.y + 0.003, z: moving.z } : player.lastShotPosition;
   }
 
-  // Fuera de límites: la bola desaparece y reaparecerá en el sitio del último golpe
+  // Dónde estaba parada antes del empujón (sobre una plataforma, donde esté ahora ese punto)
+  function knockedPosition(knocked) {
+    const moving = knocked.anchor && physics.anchorToWorld(knocked.anchor);
+    return moving ? { x: moving.x, y: moving.y + 0.003, z: moving.z } : knocked.position;
+  }
+
+  // Fuera de límites: la bola desaparece y reaparecerá en el sitio del último golpe (o, si la
+  // ha sacado el empujón de otra bola, donde estaba parada y sin penalización)
   function goOut(player, reason) {
     physics.removeBall(player.id);
     player.respawning = true;
     player.respawnAt = time + REAPPEAR_DELAY;
     player.movingTime = 0;
-    const penalty = settings.resetPenalty;
+    player.respawnKnocked = player.knocked;
+    player.knocked = null;
+    const empujada = Boolean(player.respawnKnocked);
+    const penalty = settings.resetPenalty && !empujada;
     if (penalty) player.strokes++;
-    events.push({ type: 'fuera', id: player.id, reason, penalty });
+    events.push({ type: 'fuera', id: player.id, reason, penalty, ...(empujada && { empujada }) });
   }
 
   function step(dt) {
@@ -129,14 +149,18 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     // 1. Lo que ha pasado en la física
     for (const event of physics.drainEvents()) {
       // Un obstáculo ha actuado (o salpicadura en el agua): se reenvía tal cual a los clientes
-      if (event.type === 'obstaculo') {
+      if (event.type === 'obstaculo' || event.type === 'choqueBolas') {
         events.push(event);
         continue;
       }
       const player = players.get(event.id);
       if (!player || player.status !== 'jugando' || player.respawning) continue;
 
-      if (event.type === 'embocada') {
+      if (event.type === 'empujada') {
+        // Otra bola la ha movido: se apunta dónde estaba (solo el primer empujón cuenta)
+        if (!player.knocked) player.knocked = { position: copy(event.desde.position), anchor: event.desde.anchor };
+        events.push({ type: 'empujada', id: player.id, por: event.por });
+      } else if (event.type === 'embocada') {
         player.status = 'embocado';
         player.finishedAt = time;
         events.push({
@@ -150,6 +174,8 @@ export function createHoleRules(physics, course, holeData, config = {}) {
         goOut(player, 'agua'); // se ha hundido en el agua ("¡Al agua!")
       } else if (event.type === 'parada' && physics.getBallState(player.id)?.surface === 'pared') {
         goOut(player, 'pared'); // se ha quedado parada encima de una pared
+      } else if (event.type === 'parada') {
+        player.knocked = null; // parada otra vez: el empujón ya no cuenta
       }
     }
 
@@ -157,9 +183,12 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     for (const player of players.values()) {
       if (player.respawning) {
         if (time >= player.respawnAt) {
-          physics.addBall(player.id, shotPosition(player)); // nace parada
+          const knocked = player.respawnKnocked;
+          physics.addBall(player.id, knocked ? knockedPosition(knocked) : shotPosition(player)); // nace parada
           player.respawning = false;
-          events.push({ type: 'reaparecida', id: player.id, cause: 'fuera', penalty: settings.resetPenalty });
+          player.respawnKnocked = null;
+          const penalty = settings.resetPenalty && !knocked;
+          events.push({ type: 'reaparecida', id: player.id, cause: 'fuera', penalty, ...(knocked && { empujada: true }) });
         }
         continue;
       }

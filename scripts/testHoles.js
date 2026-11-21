@@ -452,7 +452,8 @@ function testSmoothJoins(holeId) {
 // --- D. Flujo real de la partida ---
 
 // courseId: el recorrido que se juega (el anfitrión lo elige en la sala antes de empezar)
-async function testRealFlow(goodShots, courseId) {
+// ballCollision (prompt 20): el ajuste de colisión entre bolas de la sala
+async function testRealFlow(goodShots, courseId, ballCollision) {
   const port = 3180;
   // Escala 0,5: un hoyo de 3 min dura 90 s (tiempo de sobra para jugar la ruta entera)
   const server = spawn(process.execPath, ['server/index.js', '--port', String(port), '--silencioso', '--escala-tiempo', '0.5'], {
@@ -481,7 +482,7 @@ async function testRealFlow(goodShots, courseId) {
     const reply = await new Promise((resolve) => socket.emit(C2S.JOIN, { nombre: 'Prueba', color: 'rojo', llave: 'llave-test-holes' }, resolve));
     client.you = reply.you;
     const me = () => client.players.find((p) => p.id === reply.you);
-    const chosen = await new Promise((resolve) => socket.emit(C2S.SETTINGS, { course: courseId }, resolve));
+    const chosen = await new Promise((resolve) => socket.emit(C2S.SETTINGS, { course: courseId, ballCollision }, resolve));
     if (!chosen?.ok) throw new Error(`no se puede elegir el recorrido "${courseId}": ${JSON.stringify(chosen)}`);
     socket.emit(C2S.START);
     const holes = COURSES[courseId].hoyos;
@@ -611,8 +612,12 @@ if (runFlow) {
   }
   console.log('\nFlujo real de la partida');
   // Cada recorrido que se puede jugar, entero, en su propio servidor
+  // Prompt 20: con la colisión entre bolas activada y desactivada
   for (const course of Object.values(COURSES).filter(isCourseAvailable)) {
-    report(`D. ${course.nombre}: embocar en cada hoyo del recorrido, uno detrás de otro`, await testRealFlow(goodShots, course.id));
+    for (const ballCollision of [true, false]) {
+      const label = ballCollision ? 'con colisión' : 'sin colisión';
+      report(`D. ${course.nombre} (${label}): embocar en cada hoyo del recorrido, uno detrás de otro`, await testRealFlow(goodShots, course.id, ballCollision));
+    }
   }
 }
 

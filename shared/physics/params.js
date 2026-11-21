@@ -22,6 +22,11 @@ export const PHYSICS_PARAM_NAMES = [
   'SKIM_LOSS',
   'SKIM_MIN_UP',
   'SKIM_MAX',
+  // Prompt 20: colisión entre bolas
+  'BALL_BALL_RESTITUTION',
+  'BALL_BALL_FRICTION',
+  'GHOST_CLEAR_DISTANCE',
+  'BALL_UNSTICK_SPEED',
 ];
 
 // Campos de cada material de SURFACES

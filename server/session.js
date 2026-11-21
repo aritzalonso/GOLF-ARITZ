@@ -31,7 +31,7 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
   // --- Hoyo ---
 
   // Carga el hoyo y mete a los jugadores en la salida (en ese orden).
-  // config: { maxStrokes, resetPenalty, removeFinished } (ver holeRules.js)
+  // config: { maxStrokes, resetPenalty, removeFinished } (ver holeRules.js) y ballCollision (prompt 20)
   function start(holeId, ids, config) {
     const holeData = getHole(holeId);
     if (!holeData) throw new Error(`No existe el hoyo "${holeId}"`);
@@ -42,6 +42,7 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
       Object.assign(physics.params, structuredClone(devParams));
       physics.applyParams();
     }
+    physics.setBallCollision(config?.ballCollision ?? false); // colisión entre bolas (ajuste de la sala)
     const rules = createHoleRules(physics, course, holeData, config);
     hole = { holeId, course, physics, rules };
     for (const id of ids) rules.addPlayer(id);

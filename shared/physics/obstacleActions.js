@@ -10,9 +10,9 @@
 
 import { BALL_RADIUS } from '../constants.js';
 import { OBSTACLE_TYPES } from '../obstacles/index.js';
-import { wakeBall } from './ball.js';
+import { wakeBall, makeGhost, GROUND_RAY_GROUPS } from './ball.js';
 
-const NOT_BALLS = 0xfffdfffd; // que las consultas no vean otras bolas (ver ball.js)
+// Las consultas no ven otras bolas: GROUND_RAY_GROUPS (ver ball.js; se lee al usarse, por la importación circular)
 const round = (v) => Math.round(v * 1000) / 1000;
 
 export function runObstacleActions(ctx, ball, contacts) {
@@ -32,7 +32,7 @@ export function runObstacleActions(ctx, ball, contacts) {
       return true;
     },
     undefined, // aquí SÍ interesan los sensores
-    NOT_BALLS,
+    GROUND_RAY_GROUPS,
     undefined,
     ball.body,
   );
@@ -91,6 +91,7 @@ function ballApi(ctx, ball, obstacle, t) {
       ball.stopped = false;
       ball.slowTime = 0;
       ball.teleported = true; // en este paso ya no se le aplica nada más
+      makeGhost(ball, position); // prompt 20: sale del portal sin chocar con otras bolas
       ctx.countTeleport(ball.id);
     },
     // Atraparla (cañón): queda oculta y quieta en holdAt hasta releaseAt; entonces sale desde
@@ -128,6 +129,7 @@ export function updateCapture(ctx, ball) {
   body.setGravityScale(1, true);
   ball.collider.setEnabled(true);
   ball.captured = null;
+  makeGhost(ball, captured.firePosition); // prompt 20: sale del cañón sin chocar con otras bolas
   ctx.countTeleport(ball.id);
   const p = captured.firePosition;
   ctx.emitObstacleEvent({ tipo: captured.obstacle.tipo, obstaculo: captured.obstacle.id, id: ball.id, accion: 'disparo', position: { x: round(p.x), y: round(p.y), z: round(p.z) } });

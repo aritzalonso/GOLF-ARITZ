@@ -26,6 +26,7 @@ import { createBall, placeBall, hitBall, beforeStep, afterStep, saveTransform, d
 import { createObstacleBodies } from './obstacleBodies.js';
 import { createShotStats } from './shotStats.js';
 import { createQueries } from './queries.js';
+import { createBallCollisions } from './ballCollisions.js';
 
 // Si el navegador se queda parado un rato (pestaña en segundo plano), no intentamos
 // recuperar todo el tiempo perdido de golpe: como mucho 8 pasos por llamada
@@ -67,6 +68,8 @@ export function createPhysics(RAPIER, course) {
   ctx.countTeleport = countTeleport; // también lo usan los portales y el cañón
 
   const holeTime = () => stepCount * params.PHYSICS_STEP;
+  // Colisión entre bolas (prompt 20): desactivada hasta que la sala diga lo contrario
+  const ballCollisions = createBallCollisions(ctx, balls);
 
   function addBall(id, position) {
     removeBall(id);
@@ -88,8 +91,10 @@ export function createPhysics(RAPIER, course) {
   function singleStep() {
     ctx.time = holeTime();
     obstacles.setTargets(ctx.time + params.PHYSICS_STEP); // dónde estarán al final del paso
+    ballCollisions.beforeStep(); // despierta a las paradas que va a tocar otra bola
     for (const ball of balls.values()) beforeStep(ctx, ball);
     world.step();
+    ballCollisions.resolveContacts(); // rebote bola-bola
     for (const ball of balls.values()) {
       afterStep(ctx, ball);
       saveTransform(ball);
@@ -100,6 +105,7 @@ export function createPhysics(RAPIER, course) {
         else if (ball.stopped) stats.finish('parada');
       }
     }
+    ballCollisions.afterStep(); // fantasmas que se aclaran, bolas atascadas
     stepCount++;
   }
 
@@ -137,6 +143,8 @@ export function createPhysics(RAPIER, course) {
       groundNormal: ball.groundNormal,
       holed: ball.holed,
       hidden: Boolean(ball.captured), // dentro de un cañón: no se dibuja
+      // Prompt 20: fantasma (no choca con otras bolas). Sin colisión en la sala, ninguna se marca
+      ghost: ctx.ballCollision && Boolean(ball.ghost),
       onConveyor: ball.onConveyor,
       teleports: teleports.get(ball.id) ?? 0,
     };
@@ -196,6 +204,11 @@ export function createPhysics(RAPIER, course) {
       countTeleport(id);
       shotStats.set(id, createShotStats(position));
       return true;
+    },
+    // Prompt 20: colisión entre bolas (ajuste de la sala)
+    setBallCollision: (on) => ballCollisions.setEnabled(on),
+    get ballCollision() {
+      return ctx.ballCollision;
     },
     getShotStats: (id) => shotStats.get(id)?.result() ?? null,
     step,

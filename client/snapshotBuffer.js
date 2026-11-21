@@ -37,7 +37,7 @@ export function createSnapshotBuffer() {
   }
 
   // Estado de cada bola en el instante renderTime (ms, en la hora del servidor).
-  // Devuelve un Map id → { id, position, quaternion, parada, embocada, oculta, tp }
+  // Devuelve un Map id → { id, position, quaternion, parada, embocada, oculta, fantasma, tp }
   function sample(renderTime) {
     const result = new Map();
     if (snapshots.length === 0) return result;
@@ -74,6 +74,7 @@ export function createSnapshotBuffer() {
         parada: from.parada,
         embocada: from.embocada,
         oculta: from.oculta,
+        fantasma: Boolean(from.fantasma), // prompt 20: aún no choca con otras bolas
         tp: from.tp,
       });
     }

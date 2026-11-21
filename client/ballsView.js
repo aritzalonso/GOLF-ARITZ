@@ -51,6 +51,7 @@ function getHaloTexture() {
 }
 
 const HALO_SIZE = 0.75; // m: el halo es pequeño, que no parezca otra cosa
+const GHOST_OPACITY = 0.45; // prompt 20: bola fantasma (aún no choca con las demás)
 
 const disposeBall = (mesh) => {
   mesh.material.dispose();
@@ -89,6 +90,15 @@ export function createBallsView(parent, { envMap = null, getBallColor = () => 0x
       mesh.position.copy(ball.position);
       mesh.quaternion.copy(ball.quaternion);
       mesh.visible = !ball.oculta;
+      // Fantasma: semitransparente (y sin sombra, que no parezca sólida)
+      if (mesh.userData.ghost !== ball.fantasma) {
+        mesh.userData.ghost = ball.fantasma;
+        mesh.material.transparent = ball.fantasma;
+        mesh.material.opacity = ball.fantasma ? GHOST_OPACITY : 1;
+        mesh.material.depthWrite = !ball.fantasma;
+        mesh.material.needsUpdate = true;
+        mesh.castShadow = !ball.fantasma;
+      }
       // El color puede llegar algo después que la bola (lista de jugadores): se revisa siempre
       const color = getBallColor(id);
       if (mesh.userData.color !== color) {
