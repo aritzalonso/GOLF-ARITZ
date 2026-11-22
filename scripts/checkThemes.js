@@ -37,7 +37,7 @@ for (const [name, theme] of Object.entries(THEMES)) {
 }
 
 // 2. Tags de color de los obstáculos (con cada aspecto)
-const SPECIAL_TAGS = ['flechas', 'cinta', 'portal']; // tienen material propio (obstaclesView.js)
+const SPECIAL_TAGS = ['flechas', 'cinta', 'portal', 'corriente']; // tienen material propio (obstaclesView.js)
 const usedTags = new Map(); // tag → 'tipo (aspecto)'
 for (const [tipo, type] of Object.entries(OBSTACLE_TYPES)) {
   const variants = [{}];

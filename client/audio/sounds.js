@@ -39,6 +39,7 @@ export const SOUND_SETTINGS = {
   rodar: { volumen: 0.5, tono: 1, duracion: 1 },
   zumbido: { volumen: 0.25, tono: 1, duracion: 1 },
   cinta: { volumen: 0.25, tono: 1, duracion: 1 },
+  cascada: { volumen: 0.35, tono: 1, duracion: 1 }, // prompt 22a
   clic: { volumen: 0.4, tono: 1, duracion: 1 },
   chat: { volumen: 0.4, tono: 1, duracion: 1 },
   tic: { volumen: 0.35, tono: 1, duracion: 1 },
@@ -79,6 +80,7 @@ const INFO = {
   rodar: ['Rodar (continuo)', 'efectos', 1],
   zumbido: ['Molino / noria (continuo)', 'efectos', 0],
   cinta: ['Cinta (continuo)', 'efectos', 0],
+  cascada: ['Cascada (continuo)', 'efectos', 0],
   clic: ['Interfaz: clic', 'interfaz', 3],
   chat: ['Interfaz: mensaje de chat', 'interfaz', 3],
   tic: ['Cuenta atrás (30 s)', 'interfaz', 3],
@@ -88,7 +90,7 @@ const INFO = {
   podio: ['Podio', 'interfaz', 5],
 };
 
-const LOOPS = new Set(['rodar', 'zumbido', 'cinta']);
+const LOOPS = new Set(['rodar', 'zumbido', 'cinta', 'cascada']);
 
 // Recetas: p.tono multiplica las frecuencias, p.duracion las duraciones
 const RECIPES = {
@@ -286,6 +288,13 @@ const RECIPES = {
     const o = buffer(1.6);
     addNoise(o, { sustain: 1.6, decay: 1, attack: 0.001, gain: 0.6, seed: p.seed, lowpass: 500 * p.tono });
     for (let k = 0; k < 8; k++) addTone(o, { freq: 320 * p.tono, decay: 0.01, gain: 0.25, start: k * 0.2 }); // las juntas de la cinta
+    return makeLoop(o);
+  },
+  // Prompt 22a: cascada (agua que cae): ruido ancho y suave con un "rumor" lento
+  cascada: (p) => {
+    const o = buffer(2.4);
+    addNoise(o, { sustain: 2.4, decay: 1, attack: 0.001, gain: 0.7, seed: p.seed, lowpass: 2600 * p.tono, highpass: 180 });
+    for (let i = 0; i < o.length; i++) o[i] *= 0.8 + 0.2 * Math.sin((4 * Math.PI * i) / o.length);
     return makeLoop(o);
   },
   // Interfaz

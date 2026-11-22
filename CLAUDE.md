@@ -329,6 +329,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     (cinta de tierra de `ancho` m por `puntos: [{ x, z }]`, pegada al terreno: solo junto al recorrido,
     donde el terreno es llano). Prompt 18b: `granero` (paredes bajas de tablones, pilares y cerchas sin
     tejado alrededor de las casillas `x0…x1 × z0…z1`, con `margen` m). Modelos en `client/ruralModels.js`.
+    Prompt 22a (Las Cascadas): `roca` (roca musgosa), `helecho`, `nenufar` (pequeño, sobre el agua: con `y`
+    a la altura del agua) y `tronco` (tronco caído) en `client/natureModels.js`, y `cascada` (agua que cae
+    de `alto` m con `ancho` m desde x, z, y —arriba—, mirando hacia su `rot`; `client/waterfall.js`: lámina
+    con un shader de franjas que bajan, espuma que late al pie y bruma de puntos; suena con un bucle suave,
+    las 2 más cercanas a < 20 m).
     x, z en casillas; la altura con `y` (m), `nivel` o, sin ninguno, el terreno. La dibuja
     `client/holeDecor.js` (un InstancedMesh por tipo; las llamas, con `torches.js`). Va FUERA de las
     casillas de juego: esquinas, encima de los lienzos de muralla, junto al camino.
@@ -591,7 +596,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   Prompt 18b (Valle): `cinta` → `grano` (lona con grano entre dos tablones), `puerta` → `compuerta`
   (tablones con flejes entre guías de piedra y torno; sube desde el suelo como la puerta), `ventilador` →
   `molinillo` (molinillo de papel de colores sobre un poste de madera; el mismo viento) y `plataforma` →
-  `esclusa` (tablones mojados y argollas). La prueba 19 compara sus colisionadores.
+  `esclusa` (tablones mojados y argollas). Prompt 22a (Las Cascadas): `cinta` → `corriente` (agua turquesa
+  con vetas de espuma y ondas que avanzan —material propio `corriente` con `currentTexture()`— y piedras en
+  las orillas) y `plataforma` → `tronco` (balsa de tres troncos con anillos) y `hoja` (nenúfar gigante con su
+  muesca y una flor); en los dos últimos la losa choca igual pero no se dibuja (`addCollider`). La prueba 19
+  compara sus colisionadores (12 aspectos).
 - **Obstáculos del castillo** (prompt 15, con `pose(t)` y sin poder aplastar la bola):
   - `puente-levadizo` (`tiempoAbajo`, `tiempoArriba`, `duracion`, `angulo` 80°, `ancho`): tablero
     con bisagra en su borde S sobre una casilla `hueco` (foso); bajado es suelo, subido es una pared
@@ -777,8 +786,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   asequible; la primera y la de por defecto), **Valle de los Molinos** (prompts 18a y 18b: `valle1`–`6`, par 27,
   dificultad 3; tema `valle`; ver "Valle de los Molinos" en Notas), **La Fortaleza** (prompts 16a y 16b: `fortaleza1`–`6`, par 27, dificultad 4, el
   castillo por fuera; ver "La Fortaleza" en Notas), **Las Mazmorras** (prompts 17a y 17b: `mazmorras1`–`6`,
-  par 27, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas) y, vacíos y con `hoyos: []`,
-  **Las Cascadas** (pradera) y **El Torneo** (mezcla), que se irán rellenando. `courseStats(curso)` da `{ hoyos, par }` e
+  par 27, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas), **Las Cascadas** (prompt 22a:
+  `cascadas1`–`3`, par 13, dificultad 4, tema `cascadas`; ver "Las Cascadas" en Notas) y, vacío y con
+  `hoyos: []`, **El Torneo** (mezcla), que se irá rellenando. `COURSE_THEMES` incluye `cascadas`. `courseStats(curso)` da `{ hoyos, par }` e
   `isCourseAvailable(curso)` dice si se puede jugar (tiene hoyos y todos existen). Un recorrido no
   disponible sale como "próximamente" y NO se puede elegir: `lobbySettings.js` lo rechaza
   ("Ese recorrido aún no está disponible") y `game.startCourse()` devuelve `false` si no se puede
@@ -846,7 +856,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   < 15 %. Prompt 17b: también la ventana de TIEMPO de cada golpe con `momento` (se golpea en 40
   instantes del ciclo con la fuerza de la ruta; el tramo seguido que contiene el momento de la ruta):
   **FALLO** si mide < 25 % del ciclo. En F, un salto que emboca con ese mismo golpe cuenta como bueno.
-  D. el flujo real, para CADA recorrido que se puede jugar (Pradera, Valle de los Molinos, La Fortaleza y Las Mazmorras; el anfitrión
+  D. el flujo real, para CADA recorrido que se puede jugar (Pradera, Valle de los Molinos, La Fortaleza, Las Mazmorras y Las Cascadas; el anfitrión
   lo elige en la sala), con la colisión entre bolas activada y desactivada (prompt 20): servidor + cliente falso; en los hoyos con ruta, la juega entera (cada golpe al ver la bola parada en las
   instantáneas, y en los golpes con `momento`, esperando al `ht` de las instantáneas); en los
   demás, emboca con un putt de verdad. Herramientas en
@@ -1043,6 +1053,8 @@ GOLF/
 │   ├── vegetation.js     # Colocación de árboles, rocas, flores… (InstancedMesh)
 │   ├── vegetationModels.js # Modelos low-poly de la vegetación
 │   ├── castleModels.js   # Torre, estandarte, barril, caja (prompt 15), reja y cadena colgante (17a)
+│   ├── natureModels.js   # Roca musgosa, helecho, nenúfar y tronco caído (prompt 22a)
+│   ├── waterfall.js      # Cascada decorativa: lámina que cae, espuma y bruma (prompt 22a)
 │   ├── ruralModels.js    # Oveja, vaca, valla, molino de fondo (y sus aspas) y trigo (prompt 18a);
 │   │                     #   mata de trigo baja y granero (18b)
 │   ├── enclosure.js      # Recinto de muros altos con antorchas (mazmorras, prompt 15)
@@ -1140,7 +1152,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–3, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js e index.js
 ```
 
@@ -1281,6 +1293,23 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
   un putt largo en diagonal falla a menudo: que el último golpe deje la bola en línea recta con el hoyo;
   y un poste de pared en la esquina de un verde (por una casilla que falta) para la bola que sale de
   un tubo.
+
+**5d. Las Cascadas** (prompt 22a)
+- Tema `cascadas`; rocas, helechos, troncos y cascadas a mano en `decoracion` (fuera de las casillas; los
+  nenúfares pequeños, solo en los rincones del agua por donde no pasa la bola).
+- **El agua al mismo nivel que el suelo no pone pared**: un verde o una piedra junto a un río deja caer la
+  bola al agua. Donde tenga que parar algo, una bala de paja (las piedras del hoyo 1 y el verde).
+- **El agua pone pared contra lo que no conecta** (el lado de una rampa de salto, una orilla más alta, un
+  tablón): con `abierto` en el agua no la pone. Sin eso, la pared del agua cae justo en el labio de la rampa.
+- **Rebote rasante**: necesita una orilla plana a ras del agua; desde una rampa de bajada o un borde
+  alto, la bola cae al agua demasiado inclinada (≈ 20°) y se hunde.
+- **Corriente** (`cinta` con aspecto `corriente`): arrastra a 2,5 m/s y frena la bola rápida hacia esa
+  velocidad (`arrastre` 4 m/s²). Una losa de `hielo` (con aspecto `losas`) al final de la corriente hace que lo
+  que llega siempre caiga por la cascada (sobre piedra, una bola floja se paraba encima).
+- **Lagos de varias casillas `hueco`**: desde el 22a no dibujan faldones entre dos huecos seguidos (antes se
+  veía una cuadrícula de piscinas). El tronco y la hoja usan el esquema de mazmorras3 (ciclo de 8 s, suelo
+  de `arena`, barandas).
+- Un tablón muy estrecho (`pasarela` con `ancho` 0,12 = 24 cm) es un atajo de puntería: ±4° desde la salida.
 
 **6. Revisión con capturas** (antes de dar un hoyo por bueno)
 - Capturas con `golf.vista(posición, objetivo)` desde varios ángulos: general, salida, cada obstáculo,
@@ -1503,7 +1532,8 @@ Depuración (solo desarrollo):
 - **Temas** (`client/themes/`): cada hoyo dice su `tema`; el tema da todos los colores, la luz,
   la niebla, el agua, el terreno y la decoración (tipos y cantidades). Para crear otro tema,
   copiar `pradera.js`, cambiar valores y registrarlo en `themes/index.js` (`npm run check:themes`).
-  - Hay cuatro: `pradera`, **`valle`** (prompt 18a: la pradera con ambiente rural; ver 5c en la Guía), **`castillo`** (exterior al atardecer: piedra gris cálida,
+  - Hay cinco: `pradera`, **`cascadas`** (prompt 22a: bosque fresco con agua turquesa, bruma, muchos pinos
+    y rocas; tarjeta turquesa con una gota; ver 5d en la Guía), **`valle`** (prompt 18a: la pradera con ambiente rural; ver 5c en la Guía), **`castillo`** (exterior al atardecer: piedra gris cálida,
     madera oscura, estandartes rojos y azules, cielo de tarde —cenit azul violeta, horizonte
     melocotón—, sol bajo y anaranjado y foso de agua verdosa; decoración con torres, estandartes,
     barriles y cajas) y **`mazmorras`** (interior SIN TECHO: cielo, niebla y "sol" casi negros y
@@ -1576,7 +1606,7 @@ Depuración (solo desarrollo):
   la piscina salía blanca de espuma) y en el océano la profundidad real del terreno bajo el nivel del
   mar. Con ella, el agua es más clara junto a las orillas y más oscura al centro, y hace espuma en
   costas, paredes y pilares de la pasarela.
-- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Valle de los Molinos (18a, vista general, 2 pasadas): baja 156–169 / media 112–122 / alta 52–57 FPS (64–103 llamadas de dibujo; el hoyo 3, con el molino grande y la noria, la más alta). Hoyos 4–6 del Valle (18b, mismas condiciones, 2 pasadas): baja 114–150 / media 100–106 / alta 41–54 FPS (85–110 llamadas de dibujo; hasta ~183.000 triángulos en alta con los trigales). Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
+- **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Valle de los Molinos (18a, vista general, 2 pasadas): baja 156–169 / media 112–122 / alta 52–57 FPS (64–103 llamadas de dibujo; el hoyo 3, con el molino grande y la noria, la más alta). Hoyos 4–6 del Valle (18b, mismas condiciones, 2 pasadas): baja 114–150 / media 100–106 / alta 41–54 FPS (85–110 llamadas de dibujo; hasta ~183.000 triángulos en alta con los trigales). Las Cascadas (22a, vista general, 2 pasadas): baja 74–97 / media 78–86 / alta 45–49 FPS (65–91 llamadas de dibujo, hasta ~108.000 triángulos); ese día el PC iba más lento: valle1/valle2 dieron en la misma sesión 74–89 (baja) y 85 (media), así que rinde igual que el Valle. Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
 - Sin modelos 3D externos: todo con geometrías de Three.js.
 - Estela del color del jugador detrás de la bola, partículas y temblor de cámara (prompt 21; ver "Sonido y
   efectos").
@@ -1662,15 +1692,16 @@ Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3, y "18b" del usuari
 Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), opciones y cámara libre
 (parte del 13), y "20" del usuario: colisión entre bolas (el 11 de esta lista), y "20b" del usuario:
 medir el rebote y presets de rebote en vivo, y "20c" del usuario: uniones de pared limpias por defecto, y
-"21" del usuario: sonido, efectos visuales y tutorial del golpe (el 15 de esta lista).
+"21" del usuario: sonido, efectos visuales y tutorial del golpe (el 15 de esta lista), y "22a" del usuario:
+Las Cascadas, hoyos 1 a 3.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "21" del usuario (sonido, efectos visuales y tutorial del golpe) terminado. Siguiente:
-  ajustar los sonidos escuchándolos (F1 → Sonido), Las Cascadas o El Torneo.
+- Prompt actual: "22a" del usuario (Las Cascadas, hoyos 1 a 3, y el tema `cascadas`) terminado. Siguiente:
+  Las Cascadas, hoyos 4 a 6, o El Torneo.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1819,7 +1850,42 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     (apagada por defecto), estelas, partículas, temblor de cámara, tutorial animado del golpe clásico,
     F1 → Sonido y `npm run test:audio` (7 pruebas). La simulación no cambia: `sim` y `test:holes` dan lo
     mismo que antes.
+  - "22a" del usuario: Las Cascadas con 3 hoyos (par 13, dificultad 4; deja de estar "próximamente"):
+    - tema `cascadas` con su tarjeta;
+    - aspectos `corriente` (cinta), `tronco` y `hoja` (plataforma);
+    - decoración `cascada` (con sonido), `roca`, `helecho`, `nenufar` y `tronco`;
+    - los huecos seguidos sin faldones entre ellos;
+    - `test:holes` D juega los 5 recorridos.
 - Notas:
+  - **Las Cascadas** (prompt 22a; tema `cascadas`; "J" = ventana de fuerza de cada golpe del camino seguro;
+    el par es el de la ruta o menos):
+    - `cascadas1` "Las piedras del río" (par 4, ~27 m):
+      - la salida en una orilla medio metro más alta, un río ancho de piezas `agua` y dos piedras de 2
+        casillas (losas con soportes de roca), cada una con paja en la punta; el verde al nordeste;
+      - ruta (3 saltos y putt): 270° 7 m/s a la piedra A (rampa media; F 59–79 %), 0° 8,5 m/s a la
+        piedra B (F 66–100 %), 90° 8,5 m/s al verde (F 68–100 %) y putt; J 20 / 35 / 32,5 %;
+      - atajo: desde la salida, 0° 9,5 m/s por la rampa de bajada a la orilla baja y rebotando en el río
+        hasta el verde (F 89–100 %, el 12 %; ±5° de puntería) y putt: 2.
+    - `cascadas2` "La corriente" (par 4):
+      - la salida en la orilla norte (n2); al sur, una corriente de 4 casillas que arrastra al este hasta
+        una cascada pequeña (caída de 1 m, losa de hielo) sobre una poza; al otro lado, el verde (n0), en
+        columna;
+      - ruta: 180° 6 m/s cruzando la corriente y bajando las dos rampas (flojo, 20–30 %, la corriente lo
+        lleva al agua), 90° 7 m/s por la orilla baja al verde y putt: 3; J 20 / 40 %;
+      - atajo: 102° 9,4 m/s, dejarse llevar por la corriente con fuerza: salta la poza desde la cascada y
+        cae en el verde (F 88–100 %, el 13 %; 100–108°) y putt: 2.
+    - `cascadas3` "El lago de los nenúfares" (par 5):
+      - un lago de 3 × 3 casillas `hueco` con agua (y dos más al este); el tronco va y viene de sur a
+        norte junto a la salida y la hoja de oeste a este (ciclo común de 8 s);
+      - camino seguro, rodeándolo: 270° 6 m/s a la paja de la esquina sur, 0° 8 m/s rampa arriba y por los
+        tablones de 1 m de la orilla alta, 90° 6 m/s por la orilla norte y la caída al verde, y putt: 4;
+        J 85 / 45 / 97,5 %;
+      - camino de los troncos (`rutaAlternativa`): al tronco 3,25 m/s (momento 0–0,5 de 8), a la hoja
+        5 m/s (momento 4–4,5), a la orilla este 5 m/s (momento 0–0,5) y putt: 4; J 85 / 37,5 / 72,5 %;
+        tiempo 98 / 38 / 40 %;
+      - atajo: 90° 6 m/s por un tablón de 24 cm (86–94°) hasta el trampolín (fijo, 45°, 9 m/s), que la
+        deja en el verde, y putt: 2.
+    - Lecciones: ver 5d en la Guía.
   - **Ventanas tras el 20c** (uniones de pared limpias; `test:holes -- --ventanas` antes y después; 0
     fallos y 0 avisos, ningún hoyo ni ruta cambiados; las notas de cada hoyo de abajo son las de antes
     del 20c). Sin cambios: hole01, fortaleza6, mazmorras2, mazmorras4, valle1 y valle6. Cambian

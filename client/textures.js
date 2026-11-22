@@ -77,6 +77,41 @@ export function beltTexture() {
   return toTexture(canvas);
 }
 
+// Corriente de río (prompt 22a, cinta con aspecto 'corriente'): agua turquesa con vetas de espuma a lo
+// largo (en la dirección en que corre: v) y ondas atravesadas. Repetible: la desplaza obstacleEffects.js.
+export function currentTexture() {
+  const size = 128;
+  const { canvas, ctx } = makeCanvas(size, size);
+  const random = createRandom(22);
+  const g = ctx.createLinearGradient(0, 0, size, 0);
+  g.addColorStop(0, '#1f9fb0');
+  g.addColorStop(0.5, '#38c6cf');
+  g.addColorStop(1, '#1f9fb0');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  // Ondas: arcos claros atravesados que se repiten (envolviendo el borde de arriba y de abajo)
+  ctx.strokeStyle = 'rgba(210, 250, 255, 0.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 10; i++) {
+    const y = random() * size;
+    const x = random() * size;
+    for (const dy of [-size, 0, size]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y + dy, 14 + random() * 10, 4, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  // Vetas de espuma a lo largo de la corriente
+  for (let i = 0; i < 26; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const length = 10 + random() * 28;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.35 + random() * 0.4})`;
+    for (const dy of [-size, 0, size]) ctx.fillRect(x, y + dy, 1.5 + random() * 1.5, length);
+  }
+  return toTexture(canvas);
+}
+
 // Zócalo: capas de tierra con piedrecitas. 1 × 1 m.
 export function dirtTexture(theme) {
   const size = 256;

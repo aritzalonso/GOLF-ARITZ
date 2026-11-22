@@ -67,6 +67,12 @@ export default {
     runa: 0xffb347, // runas de los portales (prompt 17b): brillan solas
     paja: 0xe3bb52, // balas de paja (prompt 16b)
     cuerdaPaja: 0x7a5a30,
+    // Prompt 22a: tronco y hoja que flotan, piedras de la corriente
+    corteza: 0x6b4a2f,
+    anillo: 0xd9b98a,
+    nenufar: 0x3f9b4a,
+    flor: 0xff8fb1,
+    roca: 0x8b8a84,
   },
 
   sky: {

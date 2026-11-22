@@ -23,6 +23,8 @@ import { towerGeometry, bannerGeometry, barrelGeometry, gateGeometry, hangingCha
 import { createTorches } from './torches.js';
 import { sheepGeometry, cowGeometry, fenceGeometry, windmillGeometry, windmillSailsGeometry, wheatGeometry, wheatLowGeometry, barnGeometry, WINDMILL_HUB } from './ruralModels.js';
 import { fieldAt, FIELD_PIECES_TYPES } from '@shared/course/fieldPieces.js';
+import { mossyRockGeometry, fernGeometry, lilyPadGeometry, fallenLogGeometry } from './natureModels.js'; // prompt 22a
+import { createWaterfall } from './waterfall.js';
 
 const TORCH_STAKE = 1.1; // alto del palo de la antorcha
 const DEG = Math.PI / 180;
@@ -46,9 +48,25 @@ function torchStakeGeometry() {
 
 // Prompt 17a (mazmorras): reja de celda, cadena que cuelga (`alto`: metros, de su `y`/`nivel` hacia
 // arriba) y barril
-const MODELS = { torre: towerGeometry, estandarte: bannerGeometry, antorcha: torchStakeGeometry, reja: gateGeometry, cadena: hangingChainGeometry, barril: barrelGeometry, molino: windmillGeometry, oveja: sheepGeometry, vaca: cowGeometry };
-// Tipos que no son un modelo suelto (se construyen aparte, más abajo)
-const SPECIAL = ['luz', 'valla', 'campo', 'camino', 'granero'];
+// Prompt 22a (Las Cascadas): roca musgosa, helecho, nenúfar (pequeño, sobre el agua) y tronco caído
+const MODELS = {
+  torre: towerGeometry,
+  estandarte: bannerGeometry,
+  antorcha: torchStakeGeometry,
+  reja: gateGeometry,
+  cadena: hangingChainGeometry,
+  barril: barrelGeometry,
+  molino: windmillGeometry,
+  oveja: sheepGeometry,
+  vaca: cowGeometry,
+  roca: mossyRockGeometry,
+  helecho: fernGeometry,
+  nenufar: lilyPadGeometry,
+  tronco: fallenLogGeometry,
+};
+// Tipos que no son un modelo suelto (se construyen aparte, más abajo). 'cascada' (prompt 22a): agua que
+// cae de `alto` m con `ancho` m, desde x, z, nivel (arriba), mirando hacia su rot (0 = al norte)
+const SPECIAL = ['luz', 'valla', 'campo', 'camino', 'granero', 'cascada'];
 const COW_COLORS = [0xffffff, 0x9a6440, 0x4a403a];
 
 // Charco de luz bajo una antorcha (prompt 17a, theme.visibility.torchPools): disco naranja suave, de
@@ -373,11 +391,25 @@ export function createHoleDecor(holeData, course, theme) {
     poolMesh.name = 'decoracion-charcos-de-luz';
     group.add(poolMesh);
   }
+  // Prompt 22a: cascadas (cada una con su sonido continuo: soundSources, que usa world.js)
+  const waterfalls = items
+    .filter((i) => i.tipo === 'cascada')
+    .map((item) => {
+      const x = item.x * TILE_SIZE;
+      const z = item.z * TILE_SIZE;
+      const fall = createWaterfall({ x, y: heightOf(item, x, z), z, rot: item.rot ?? 0, ancho: item.ancho ?? 1.6, alto: item.alto ?? 2 });
+      group.add(fall.object);
+      return fall;
+    });
+
   return {
     object: group,
+    soundSources: waterfalls.map((fall) => ({ position: fall.soundPosition, sound: 'cascada' })),
+    setViewportHeight: (height) => waterfalls.forEach((fall) => fall.setViewportHeight(height)),
     update: (time) => {
       torches.update(time);
       if (sails) placeSails(time);
+      for (const fall of waterfalls) fall.update(time);
     },
   };
 }

@@ -50,9 +50,12 @@ const FACTORIES = {
   },
 
   cinta(obstacle, bodies) {
-    const map = bodies.get('cinta').meshes.get('cinta').material.map;
-    const tile = 0.5; // la textura cubre 50 cm de cinta
-    map.repeat.set(1, obstacle.params.largo / tile);
+    // La corriente (prompt 22a) avanza igual que la cinta; su textura cubre 1,5 m de río
+    const meshes = bodies.get('cinta').meshes;
+    const current = meshes.get('corriente');
+    const map = (current ?? meshes.get('cinta')).material.map;
+    const tile = current ? 1.5 : 0.5; // la textura de la cinta cubre 50 cm
+    map.repeat.set(current ? obstacle.params.ancho / tile : 1, obstacle.params.largo / tile);
     return { update: (t) => (map.offset.y = -((t * obstacle.params.velocidadCinta) / tile) % 1) };
   },
 

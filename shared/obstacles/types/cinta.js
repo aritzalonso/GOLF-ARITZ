@@ -23,7 +23,8 @@ export default {
     // Prompt 17b: 'railes' = vía de vagoneta de la mina (mazmorras): grava, traviesas, dos raíles de
     // hierro y una cadena de arrastre en el centro que avanza. Choca igual (test:obstacles 19)
     // Prompt 18b: 'grano' = cinta de lona del granero con grano encima, entre dos tablones
-    aspecto: { default: 'cinta', options: ['cinta', 'railes', 'grano'] },
+    // Prompt 22a: 'corriente' = agua turquesa de un río con espuma y ondas que avanzan (Las Cascadas)
+    aspecto: { default: 'cinta', options: ['cinta', 'railes', 'grano', 'corriente'] },
   },
 
   build(p) {
@@ -41,6 +42,10 @@ export default {
     }
     if (p.aspecto === 'grano') {
       buildGrainBelt(cinta, p, box);
+      return { cuerpos: { cinta } };
+    }
+    if (p.aspecto === 'corriente') {
+      buildCurrent(cinta, p, box);
       return { cuerpos: { cinta } };
     }
     addBox(cinta, { ...box, tag: 'cinta' });
@@ -93,5 +98,21 @@ function buildGrainBelt(body, p, box) {
   }
   for (const z of [-p.largo / 2, p.largo / 2]) {
     addDecoration(body, { geometry: new THREE.CylinderGeometry(0.035, 0.035, p.ancho, 12).rotateZ(Math.PI / 2), at: [0, TOP - 0.033, z], tag: 'maderaOscura' });
+  }
+}
+
+// Corriente de río (prompt 22a): el MISMO colisionador que la cinta (sin dibujo) y, encima, una lámina de
+// agua (tag 'corriente': material propio con espuma y ondas, que avanza como la cinta en
+// obstacleEffects.js) y unas piedras de la orilla a los lados (solo se ven)
+function buildCurrent(body, p, box) {
+  addCollider(body, { size: box.size, at: box.at, material: box.material, surface: box.surface, conveyor: box.conveyor });
+  addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho, 0.006, p.largo), at: [0, TOP + 0.002, 0], tag: 'corriente' });
+  const stones = Math.max(2, Math.round(p.largo / 0.7));
+  for (let i = 0; i < stones; i++) {
+    for (const sign of [-1, 1]) {
+      const r = 0.05 + ((i * 7 + (sign > 0 ? 3 : 0)) % 5) * 0.012;
+      const z = -p.largo / 2 + (p.largo / stones) * (i + 0.3 + ((i * 3) % 4) * 0.12);
+      addDecoration(body, { geometry: new THREE.DodecahedronGeometry(r, 0).scale(1.3, 0.6, 1), at: [sign * (p.ancho / 2 - r * 0.8), TOP + r * 0.2, z], tag: 'roca' });
+    }
   }
 }

@@ -58,9 +58,14 @@ export function createMotionTracker(obstacle) {
   };
 }
 
-export function createObstacleSounds({ engine, obstacles }) {
+// extraSources (prompt 22a): otros sonidos continuos que no son obstáculos, en un sitio fijo
+// [{ position, sound }] (las cascadas de la decoración)
+export function createObstacleSounds({ engine, obstacles, extraSources = [] }) {
   const trackers = obstacles.filter((o) => TIMED.has(o.tipo) || SWINGING.has(o.tipo)).map((o) => createMotionTracker(o));
-  const ambient = obstacles.filter((o) => AMBIENT[o.tipo]).map((o) => ({ obstacle: o, sound: AMBIENT[o.tipo], handle: null }));
+  const ambient = [
+    ...obstacles.filter((o) => AMBIENT[o.tipo]).map((o) => ({ obstacle: o, sound: AMBIENT[o.tipo], handle: null })),
+    ...extraSources.map((source) => ({ obstacle: null, position: source.position, sound: source.sound, handle: null, range: 20 })),
+  ];
   let lastT = null;
 
   const centerOf = (o, t) => {
@@ -87,11 +92,11 @@ export function createObstacleSounds({ engine, obstacles }) {
     // Continuos: los más cercanos
     const near = ambient
       .map((a) => {
-        const p = centerOf(a.obstacle, t);
-        const on = a.obstacle.tipo !== 'ventilador' || fanIsOn(a.obstacle.params, t);
+        const p = a.obstacle ? centerOf(a.obstacle, t) : a.position;
+        const on = !a.obstacle || a.obstacle.tipo !== 'ventilador' || fanIsOn(a.obstacle.params, t);
         return { a, p, d: Math.hypot(p.x - listener.x, p.y - listener.y, p.z - listener.z), on };
       })
-      .filter((x) => x.on && x.d < AMBIENT_RANGE)
+      .filter((x) => x.on && x.d < (x.a.range ?? AMBIENT_RANGE))
       .sort((x, y) => x.d - y.d)
       .slice(0, MAX_AMBIENT);
     const keep = new Set(near.map((x) => x.a));

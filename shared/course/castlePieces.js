@@ -239,12 +239,19 @@ const hueco = {
     const depth = clamp(ctx.params.profundidad ?? 0.3, 0.1, 2);
     const bottom = water ? -depth - 0.05 : ctx.bottom;
     const t = 0.02;
+    // Prompt 22a: sin faldón entre dos huecos seguidos al mismo nivel (un lago de varias casillas se veía
+    // como una cuadrícula de piscinas). Lados locales: 0 = N, 1 = E, 2 = S, 3 = O
+    const level = ctx.params.nivel ?? 0;
+    const open = (side) => {
+      const next = ctx.neighbor(side);
+      return next?.type === hueco && next.level === level;
+    };
     const skirts = [
-      block({ x0: -HALF, x1: HALF, z0: -HALF, z1: -HALF + t, bottom, top: -0.002, withTop: false }),
-      block({ x0: -HALF, x1: HALF, z0: HALF - t, z1: HALF, bottom, top: -0.002, withTop: false }),
-      block({ x0: -HALF, x1: -HALF + t, z0: -HALF, z1: HALF, bottom, top: -0.002, withTop: false }),
-      block({ x0: HALF - t, x1: HALF, z0: -HALF, z1: HALF, bottom, top: -0.002, withTop: false }),
-    ];
+      !open(0) && block({ x0: -HALF, x1: HALF, z0: -HALF, z1: -HALF + t, bottom, top: -0.002, withTop: false }),
+      !open(2) && block({ x0: -HALF, x1: HALF, z0: HALF - t, z1: HALF, bottom, top: -0.002, withTop: false }),
+      !open(3) && block({ x0: -HALF, x1: -HALF + t, z0: -HALF, z1: HALF, bottom, top: -0.002, withTop: false }),
+      !open(1) && block({ x0: HALF - t, x1: HALF, z0: -HALF, z1: HALF, bottom, top: -0.002, withTop: false }),
+    ].filter(Boolean);
     // Faldones de piedra si las paredes son de piedra (como el zócalo de los muros), de tierra si no
     const parts = { [skirtTag(ctx.wallStyle)]: skirts };
     if (water) parts.agua = [polygon(SQUARE, [], -depth)];

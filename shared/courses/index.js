@@ -10,7 +10,7 @@
 
 import { getHole } from '../holes/index.js';
 
-export const COURSE_THEMES = ['pradera', 'castillo', 'mazmorras', 'mezcla'];
+export const COURSE_THEMES = ['pradera', 'castillo', 'mazmorras', 'cascadas', 'mezcla'];
 
 export const COURSES = {
   pradera: {
@@ -48,10 +48,10 @@ export const COURSES = {
   cascadas: {
     id: 'cascadas',
     nombre: 'Las Cascadas',
-    descripcion: 'Saltos de agua, puentes y rápidos en un río de montaña.',
-    tema: 'pradera',
+    descripcion: 'Un bosque con agua por todas partes: piedras en el río, corrientes y un lago de nenúfares.',
+    tema: 'cascadas',
     dificultad: 4,
-    hoyos: [],
+    hoyos: ['cascadas1', 'cascadas2', 'cascadas3'], // 22a: 1-3
   },
   torneo: {
     id: 'torneo',

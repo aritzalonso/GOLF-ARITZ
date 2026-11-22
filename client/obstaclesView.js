@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { arrowsTexture, beltTexture } from './textures.js';
+import { arrowsTexture, beltTexture, currentTexture } from './textures.js';
 
 const ROUGHNESS = { metal: 0.35, acento: 0.45, peligro: 0.5, rojo: 0.5, ventana: 0.2, trampolin: 0.6, tubo: 0.4, hierro: 0.45, cadena: 0.4, hoja: 0.25, sillar: 0.95 };
 const METALLIC = ['metal', 'tubo', 'hierro', 'cadena', 'hoja'];
@@ -18,6 +18,8 @@ const GLOWING = ['runa']; // se dibujan sin luz (brillan)
 const SPECIAL = {
   flechas: () => new THREE.MeshStandardMaterial({ map: arrowsTexture(), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }),
   cinta: () => new THREE.MeshStandardMaterial({ map: beltTexture(), roughness: 0.8 }),
+  // Prompt 22a: agua de la corriente (brilla un poco: roughness baja)
+  corriente: () => new THREE.MeshStandardMaterial({ map: currentTexture(), roughness: 0.12, metalness: 0.05 }),
   portal: () =>
     new THREE.MeshBasicMaterial({ color: 0xc9a2ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }),
 };

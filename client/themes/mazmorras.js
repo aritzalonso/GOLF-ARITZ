@@ -70,6 +70,12 @@ export default {
     runa: 0xffb347, // runas de los portales (prompt 17b): brillan solas
     paja: 0xb89a4a, // balas de paja (prompt 16b)
     cuerdaPaja: 0x5e4626,
+    // Prompt 22a: tronco y hoja que flotan, piedras de la corriente
+    corteza: 0x4e3826,
+    anillo: 0xd9b98a,
+    nenufar: 0x2f6e3a,
+    flor: 0xff8fb1,
+    roca: 0x5c5a55,
   },
 
   // Cielo y niebla del mismo color casi negro: no se ve dónde acaba nada. El "sol" también, para que

@@ -77,7 +77,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, qualit
   const particles = createParticles(root);
   const trails = createTrails(root, getBallColor);
   const rolling = audio ? createRolling({ engine: audio, course }) : null;
-  const obstacleSounds = audio ? createObstacleSounds({ engine: audio, obstacles: course.obstacles }) : null;
+  const obstacleSounds = audio ? createObstacleSounds({ engine: audio, obstacles: course.obstacles, extraSources: decor.soundSources }) : null;
   const setEffectsQuality = (name) => {
     particles.setQuality(name);
     trails.setQuality(name);
@@ -86,6 +86,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, qualit
   const setViewport = () => {
     particles.setViewportHeight(renderer.domElement.height);
     trails.setViewportHeight(renderer.domElement.height);
+    decor.setViewportHeight(renderer.domElement.height); // bruma de las cascadas (prompt 22a)
   };
   setViewport();
 

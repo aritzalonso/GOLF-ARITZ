@@ -26,6 +26,8 @@ export const icons = {
   gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'),
   // Temas de los recorridos (tarjetas de la sala): hoja, castillo, antorcha y escudo
   leaf: svg('<path d="M5 19C5 10 10 5 19 5c0 9-5 14-14 14z"/><path d="M5 19L14 10"/>'),
+  // Prompt 22a: gota de agua con una onda (Las Cascadas)
+  drop: svg('<path d="M12 3c3.5 4.6 6 8 6 11a6 6 0 0 1-12 0c0-3 2.5-6.4 6-11z"/><path d="M9.5 14.5a2.6 2.6 0 0 0 2.5 2.5"/>'),
   castle: svg('<path d="M4 21V7h3v2h2V7h6v2h2V7h3v14z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>'),
   torch: svg('<path d="M12 21v-8"/><path d="M9 13h6"/><path d="M12 3c3 3 4 5 4 7a4 4 0 0 1-8 0c0-1.5.8-2.6 2-3.6.2 1 .6 1.6 1.2 2C11.2 6.6 11.4 5 12 3z"/>'),
   shield: svg('<path d="M12 3L4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6z"/><path d="M12 3v18"/>'),
