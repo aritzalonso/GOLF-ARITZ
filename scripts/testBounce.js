@@ -2,12 +2,14 @@
 // Para cada preset (Actual, Realista, Golf It), contra la pared oeste de la pista del laboratorio:
 // 1. Ángulo de salida: el esperado con su rebote, atan(e · tan θ / conservación de la parte paralela),
 //    con ±5° a 30, 45 y 60° (5 m/s, centro de un tramo). Con uniones limpias (WALL_JOINT_FIX), también a
-//    10 y 15° y en la unión de dos tramos, con ±4°. En "Actual" la unión es un AVISO conocido (es justo
-//    el fallo que se arregla con WALL_JOINT_FIX), no un fallo.
+//    10 y 15° y en la unión de dos tramos, con ±4° (sin uniones limpias sería solo un AVISO: es el fallo
+//    que arregla WALL_JOINT_FIX; desde el prompt 20c todos los presets las llevan).
 // 2. Velocidad conservada: la parte normal de salida, a 0,15 o menos de su rebote (de frente y en ángulo).
 // 3. Sin dobles botes: un solo cambio de sentido por choque y saltito < 2 cm a 8 m/s o menos.
 // 4. Determinista: el mismo golpe dos veces da lo mismo bit a bit.
-// 5. "Actual" = los valores de siempre: la tabla de medidas sale idéntica con el preset y sin él.
+// 5. Uniones (prompt 20c): el mismo golpe en la unión de dos tramos y en el centro de un tramo sale igual
+//    (±0,5° y ±2 puntos de velocidad normal), a 5, 10, 15, 30 y 45°.
+// 6. "Actual" = los valores por defecto: la tabla de medidas sale idéntica con el preset y sin él.
 // (Con un preset distinto de "Actual" NO se prueban los hoyos: eso será otro paso.)
 
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -108,10 +110,31 @@ for (const [id, preset] of Object.entries(BOUNCE_PRESETS)) {
     const two = JSON.stringify(wallShot(world, 37, 6, CENTER));
     report('4. Determinista: el mismo golpe da lo mismo', one === two ? [] : ['dos golpes iguales dan resultados distintos']);
   }
+
+  // 5. Uniones: igual en la unión que en el centro de un tramo
+  {
+    const problems = [];
+    const info = [];
+    for (const angle of [5, 10, 15, 30, 45]) {
+      const center = wallShot(world, angle, 5, CENTER);
+      const joint = wallShot(world, angle, 5, JOINT);
+      if (!center || !joint) {
+        problems.push(`${angle}°: no llega a la pared`);
+        continue;
+      }
+      const dAngle = Math.abs(joint.outAngle - center.outAngle);
+      const dNormal = Math.abs(joint.normal - center.normal);
+      info.push(`${angle}°: ${center.outAngle.toFixed(1)}° / ${joint.outAngle.toFixed(1)}°`);
+      if (dAngle > 0.5 || dNormal > 0.02) {
+        problems.push(`${angle}°: centro ${center.outAngle.toFixed(1)}° (${Math.round(center.normal * 100)} %), unión ${joint.outAngle.toFixed(1)}° (${Math.round(joint.normal * 100)} %)`);
+      }
+    }
+    report('5. En una unión de pared sale igual que en el centro de un tramo', problems, `centro / unión: ${info.join(' · ')}`);
+  }
   world.physics.dispose();
 }
 
-// 5. "Actual" = los valores de siempre
+// 6. "Actual" = los valores por defecto
 {
   const courses = { lab: course, castillo: buildCourse(labCastillo), labData: lab, castilloData: labCastillo };
   const preset = defaultParams();
@@ -119,7 +142,7 @@ for (const [id, preset] of Object.entries(BOUNCE_PRESETS)) {
   const a = JSON.stringify(measureBounceTable(RAPIER, courses, defaultParams()).sections);
   const b = JSON.stringify(measureBounceTable(RAPIER, courses, preset).sections);
   console.log();
-  report('5. El preset "Actual" mide exactamente lo mismo que los valores de siempre', a === b ? [] : ['la tabla cambia']);
+  report('6. El preset "Actual" mide exactamente lo mismo que los valores por defecto', a === b ? [] : ['la tabla cambia']);
 }
 
 console.log(`\n${total - failures} de ${total} pruebas OK${warnings ? ` · ${warnings} con aviso` : ''}`);

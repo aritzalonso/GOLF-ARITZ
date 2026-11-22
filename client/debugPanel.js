@@ -163,7 +163,8 @@ export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityCha
   physicsFolder.close();
 
   const lab = createLabFolder(gui, { network, onLoadHole });
-  const bounce = createBounceFolder(gui, { network, physicsParams });
+  // Prompt 20c: el selector de rebote, solo en desarrollo (en modo partida el servidor lo ignoraría)
+  const bounce = import.meta.env.DEV ? createBounceFolder(gui, { network, physicsParams }) : null;
 
   gui.add({ copy: () => copyConstants(physicsParams) }, 'copy').name('Copiar constantes');
 
@@ -191,7 +192,7 @@ export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityCha
       // Se copian los valores dentro de los objetos que ya usan los controles del panel
       for (const [surface, values] of Object.entries(devParams.SURFACES)) Object.assign(physicsParams.SURFACES[surface], values);
       for (const controller of physicsControllers) controller.updateDisplay();
-      bounce.refresh();
+      bounce?.refresh();
     }
   }
 

@@ -221,8 +221,20 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   45°, el salto, caídas desde 1 y 2 m sobre césped y goma, cruzar el hoyo rápido y los carriles
   de hielo, arena y goma; y (prompt 20b) la **tabla del rebote** con su referencia real
   (`-- --preset realista|golfit` para medir con otro preset).
-- **Presets de rebote** (prompt 20b, `bouncePresets.js`; F1 → Rebote). La física por defecto NO
-  cambia: el preset "Actual" son los valores de siempre y con él están medidas las rutas y ventanas.
+- **Física por defecto del rebote (prompt 20c): "Actual + uniones limpias"** = todo como siempre y
+  `WALL_JOINT_FIX = 1`. Se eligió porque arregla lo que más se notaba:
+  - el empujón en las uniones entre tramos de pared (rasante a 5°: salía a 39°; ahora a 0,3°, igual que
+    en el centro del tramo);
+  - el rebote irregular por los contactos de arista (del 59 % al 141 %; ahora el 59 % en todos los
+    ángulos);
+  - la curva normal, que desviaba la bola 18° y ahora 4°.
+
+  Y es el que menos cambia los hoyos: los 21 se revalidaron sin tocar ninguno (ver "Ventanas tras el
+  20c" en Notas). Lo que NO cambia: el umbral de 0,5 m/s (una bola muy rasante y lenta sigue rozando la
+  pared, como en Golf It!) y el giro recolocado. De frente a 10 m/s el saltito sube de 2,5 a 3,8 cm.
+- **Presets de rebote** (prompt 20b, `bouncePresets.js`; F1 → Rebote, solo en desarrollo). "Actual" se
+  calcula desde `constants.js` (desde el 20c, con las uniones limpias) y con él están medidas las rutas
+  y ventanas.
   - **Lo que se midió** (`bounceTable.js`, la misma tabla en `check:bounce` y en F1 → "Mostrar
     tabla"; pared oeste de la pista del laboratorio, con una unión entre tramos cada 2 m):
     - de frente conserva 59–63 % (real ~60 %);
@@ -243,7 +255,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     No hay dobles botes con la base, el saltito es pequeño (2,5 cm de frente a 10 m/s) y la curva
     normal desviaba la bola 18° a 5 m/s (con uniones limpias, 0°).
   - **Parámetros nuevos** (valor de siempre por defecto; en F1 → Física):
-    - `WALL_JOINT_FIX` (0/1): con 1, `courseColliders.rebuildWalls` rehace en vivo las paredes
+    - `WALL_JOINT_FIX` (0/1; **1 por defecto desde el 20c**): `courseColliders.rebuildWalls` rehace en vivo las paredes
       soldadas. `wallWeld.js` une los vértices, quita las caras interiores (las tapas que se tocan entre
       dos tramos) y les pone `FIX_INTERNAL_EDGES` y normales de cara (los contactos de arista se
       descartan, como en el suelo). En la unión rebota igual que en el centro (59 % en todos los
@@ -260,16 +272,16 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     | `BOUNCE_THRESHOLD` | 0,5 | 0,1 | 0,5 |
     | `WALL_RESTITUTION` / `WALL_FRICTION` | −1 / −1 (madera 0,6 / 0,1) | 0,6 / 0,05 | 0,5 / 0,1 |
     | `WALL_SPIN_ALIGN` | 1 | 0 | 0,75 |
-    | `WALL_JOINT_FIX` | 0 | 1 | 1 |
-  - `npm run test:bounce` (13 pruebas), para cada preset:
+    | `WALL_JOINT_FIX` | 1 (antes del 20c, 0) | 1 | 1 |
+  - `npm run test:bounce` (16 pruebas, sin avisos desde el 20c), para cada preset:
     - ángulo de salida = el esperado con su rebote, atan(e · tan θ / paralela), ±5° a 30–60°. Con
       uniones limpias, también ±4° a 10–15° y en la unión; en "Actual", la unión es un AVISO conocido;
     - velocidad normal a ±0,15 de su rebote;
     - sin dobles botes y saltito < 2 cm;
     - determinista;
-    - "Actual" mide exactamente lo mismo que los valores de siempre.
-    Los presets distintos de "Actual" aún NO se han probado en `test:holes`: eso será otro paso, cuando
-    se elija uno.
+    - (20c) en una unión sale igual que en el centro de un tramo (±0,5° y ±2 puntos, de 5 a 45°);
+    - "Actual" mide exactamente lo mismo que los valores por defecto.
+    Realista y Golf It NO se han probado en `test:holes`.
 - **Uniones del suelo**: el suelo de un hoyo se combina en una sola malla con los vértices
   unidos, así la corrección de bordes internos funciona también entre piezas. Después,
   `splitTJunctions` (geometry.js) parte los triángulos que tienen un vértice de otra pieza en
@@ -1492,8 +1504,9 @@ Depuración (solo desarrollo):
   con y sin colisión, dos bolas en la salida, empujada al agua vuelve sin penalización, embocada y cañón
   no chocan, portal y cañón dejan fantasma, determinismo con 8 bolas, bolas apiladas, ascensor y cinta,
   y el coste por paso con 1 y 8 bolas.
-- `npm run test:bounce`: pruebas de los presets de rebote (prompt 20b): ángulo de salida, velocidad
-  conservada, sin dobles botes, determinismo y "Actual" = lo de siempre.
+- `npm run test:bounce`: pruebas de los presets de rebote (prompt 20b; 16 pruebas): ángulo de salida,
+  velocidad conservada, sin dobles botes, determinismo, uniones = centro del tramo (20c) y "Actual" =
+  los valores por defecto.
 - `npm run test:stroke`: pruebas del golpe clásico (prompt 19): el mismo gesto a 30, 60 y 144 FPS da
   exactamente la misma velocidad, gestos rápido/suave, cancelar, tope hacia atrás, mínimo y ratón a
   1000 Hz frente a 125 Hz.
@@ -1550,15 +1563,15 @@ decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortale
 Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3, y "18b" del usuario: Valle de los
 Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), opciones y cámara libre
 (parte del 13), y "20" del usuario: colisión entre bolas (el 11 de esta lista), y "20b" del usuario:
-medir el rebote y presets de rebote en vivo.
+medir el rebote y presets de rebote en vivo, y "20c" del usuario: uniones de pared limpias por defecto.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "20b" del usuario (medir el rebote, causas y presets en vivo) terminado. Siguiente:
-  elegir un preset de rebote y probarlo en los 21 hoyos (`test:holes`), Las Cascadas o El Torneo.
+- Prompt actual: "20c" del usuario ("Actual + uniones limpias" como rebote por defecto y los 21 hoyos
+  revalidados) terminado. Siguiente: Las Cascadas o El Torneo.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1699,7 +1712,33 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     pared, contactos de arista, umbral, giro); parámetros `WALL_JOINT_FIX` (paredes soldadas en vivo),
     `WALL_SPIN_ALIGN`, `WALL_RESTITUTION` y `WALL_FRICTION`; presets Actual (por defecto, sin cambios),
     Realista y Golf It en F1 → Rebote, para todos al momento; `npm run test:bounce` (13 pruebas).
+  - "20c" del usuario: `WALL_JOINT_FIX = 1` por defecto ("Actual + uniones limpias"); el selector de
+    rebote solo en desarrollo; `test:bounce` con la prueba de uniones (16 pruebas, sin avisos); los 21
+    hoyos revalidados sin cambiar ninguno.
 - Notas:
+  - **Ventanas tras el 20c** (uniones de pared limpias; `test:holes -- --ventanas` antes y después; 0
+    fallos y 0 avisos, ningún hoyo ni ruta cambiados; las notas de cada hoyo de abajo son las de antes
+    del 20c). Sin cambios: hole01, fortaleza6, mazmorras2, mazmorras4, valle1 y valle6. Cambian
+    ("J" = ventana de fuerza de un golpe del camino seguro, "F" = de un salto, "tiempo" = de momento):
+    - hole02, J golpe 3: 25 → 22,5 %;
+    - hole03, J golpes 1/2/3: 30/22,5/22,5 → 32,5/40/35 %; F de la pasarela: 10 → 11 %;
+    - fortaleza1: F del puente 34 → 33 %; J golpe 3: 40 → 45 %; tiempo: 60 → 58 %;
+    - fortaleza2: F de la brecha 17 → 18 %; J golpe 3: 65 → 67,5 %;
+    - fortaleza3: F de la brecha 23 → 16 % (77–92 %); J golpe 2: 32,5 → 25 %; tiempo del golpe 4:
+      50 → 53 %;
+    - fortaleza4: J golpes 1–4: 27,5/42,5/27,5/25 → 35/45/37,5/27,5 %; tiempo del golpe 5: 33 → 30 %;
+    - fortaleza5, J golpe 3: 47,5 → 45 %;
+    - mazmorras1: J golpe 1: 32,5 → 25 %; golpe 2: 40 → 77,5 %;
+    - mazmorras3, J golpe 4: 32,5 → 40 %;
+    - mazmorras5, J golpe 1: 30 → 50 %; la ruta emboca en 5 (antes, en 4);
+    - mazmorras6: F de la caída 29 → 37 %; J golpe 3: 37,5 → 20 %;
+    - valle2, J golpe 2: 35 → 40 %;
+    - valle3: J golpes 1–4: 35/20/35/52,5 → 37,5/17,5/55/50 %; noria, golpe 4: 52,5 → 57,5 %;
+    - valle4, J golpe 1: 45 → 52,5 %;
+    - valle5, tiempo del golpe 2: 48 → 43 %.
+
+    Las más justas: valle3 golpe 2 (17,5 %), fortaleza3 brecha (16 %) y, en tiempo, fortaleza4 golpe 5
+    (30 %). Los atajos no cambian.
   - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
     el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):
     - `fortaleza1` "El foso" (par 4, el más asequible): salida en una colina → camino de adoquines a

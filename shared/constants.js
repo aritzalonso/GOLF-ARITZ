@@ -60,13 +60,16 @@ export const BALL_DENSITY = 1;
 export const BOUNCE_THRESHOLD = 0.5;
 
 // Prompt 20b (presets de rebote, F1 → Rebote; ver shared/physics/bouncePresets.js). Los valores de
-// aquí son los de siempre (preset "Actual"):
+// aquí son el preset "Actual" (prompt 20c: el de siempre + uniones limpias):
 // - WALL_SPIN_ALIGN: cuánto se recoloca el giro al tocar una pared (1 = rueda ya en la nueva
 //   dirección, el ajuste arcade del prompt 6b; 0 = física pura: efecto billar, la bola se curva).
 // - WALL_JOINT_FIX: 1 = uniones de pared limpias (sin el empujón de los cantos entre dos tramos de
-//   pared ni los contactos de arista de sus triángulos); 0 = como siempre.
+//   pared ni los contactos de arista de sus triángulos); 0 = como antes del prompt 20c.
+//   Prompt 20c: activado por defecto. Una bola rasante que pasaba por la unión de dos tramos de pared
+//   salía disparada (a 5° y 5 m/s, a 39° con 6 veces la velocidad hacia fuera) y el rebote iba del 59 %
+//   al 141 % según el ángulo; ahora rebota igual en todas partes (59 %). Los 21 hoyos se revalidaron.
 export const WALL_SPIN_ALIGN = 1;
-export const WALL_JOINT_FIX = 0;
+export const WALL_JOINT_FIX = 1;
 // - WALL_RESTITUTION / WALL_FRICTION: rebote y rozamiento de las paredes del recorrido, aparte de su
 //   material (madera y piedra también son suelos: tablones y losas). −1 = el del material (como siempre)
 export const WALL_RESTITUTION = -1;

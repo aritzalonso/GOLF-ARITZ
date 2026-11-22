@@ -18,7 +18,8 @@ const KEYS = ['BOUNCE_THRESHOLD', 'WALL_RESTITUTION', 'WALL_FRICTION', 'WALL_SPI
 export const BOUNCE_PRESETS = {
   // −1 en WALL_RESTITUTION / WALL_FRICTION = el del material de la pared (madera 0,6 / 0,1; piedra
   // 0,55 / 0,6), como siempre
-  actual: { nombre: 'Actual', values: Object.fromEntries(KEYS.map((key) => [key, constants[key]])) },
+  // Prompt 20c: el de siempre con las uniones de pared limpias (WALL_JOINT_FIX = 1)
+  actual: { nombre: 'Actual (uniones limpias)', values: Object.fromEntries(KEYS.map((key) => [key, constants[key]])) },
   realista: {
     nombre: 'Realista',
     values: { BOUNCE_THRESHOLD: 0.1, WALL_RESTITUTION: 0.6, WALL_FRICTION: 0.05, WALL_SPIN_ALIGN: 0, WALL_JOINT_FIX: 1 },
