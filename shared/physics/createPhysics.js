@@ -164,8 +164,10 @@ export function createPhysics(RAPIER, course) {
   function applyParams() {
     world.gravity = { x: 0, y: -params.GRAVITY, z: 0 };
     world.timestep = params.PHYSICS_STEP;
-    for (const { collider, material } of courseColliders.surfaces) {
-      applySurfaceMaterial(RAPIER, collider, material, params);
+    // Prompt 20b: uniones de pared limpias (WALL_JOINT_FIX) → se rehacen los colisionadores de pared
+    if (courseColliders.rebuildWalls()) ctx.staticHandles = undefined; // preventTunneling los vuelve a buscar
+    for (const { collider, material, tag } of courseColliders.surfaces) {
+      applySurfaceMaterial(RAPIER, collider, material, params, tag === 'pared');
     }
     obstacles.applyParams();
     for (const ball of balls.values()) {

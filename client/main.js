@@ -148,6 +148,8 @@ const network = createNetwork({
     lastShotStats = stats;
     panel.setShotStats(stats);
   },
+  // Solo en desarrollo (prompt 20b): alguien ha cambiado el preset de rebote
+  onDevParams: (params) => panel.setServerState({ devParams: params }),
   onDisconnect: () => {
     world?.putter.cancel();
     connection.show('Reconectando…');

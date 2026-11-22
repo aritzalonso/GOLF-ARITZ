@@ -20,7 +20,8 @@
     "test:game": "node scripts/testGame.js",
     "test:holes": "node scripts/testHoles.js",
     "test:stroke": "node scripts/testClassicStroke.js",
-    "test:collision": "node scripts/testCollision.js"
+    "test:collision": "node scripts/testCollision.js",
+    "test:bounce": "node scripts/testBounce.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

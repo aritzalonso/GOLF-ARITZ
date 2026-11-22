@@ -46,8 +46,10 @@ export function partMaterial(tag, material) {
 }
 
 // material: nombre del material de la parte, o null para el suelo
-export function applySurfaceMaterial(RAPIER, collider, material, params) {
-  collider.setFriction(material ? params.SURFACES[material].friction : 1);
+// wall (prompt 20b): es una pared del recorrido → WALL_FRICTION, si no es −1, manda sobre el material
+export function applySurfaceMaterial(RAPIER, collider, material, params, wall = false) {
+  const wallFriction = wall && params.WALL_FRICTION >= 0 ? params.WALL_FRICTION : null;
+  collider.setFriction(wallFriction ?? (material ? params.SURFACES[material].friction : 1));
   collider.setRestitution(0);
   collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Average);
   collider.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Average);

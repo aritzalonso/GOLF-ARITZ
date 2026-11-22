@@ -66,6 +66,7 @@ export function createNetwork(handlers) {
   socket.on(S2C.EVENT, (event) => handlers.onEvent(event));
   socket.on(S2C.PLAYERS, (players) => handlers.onPlayers(players));
   socket.on(S2C.DEBUG_SHOT_STATS, (stats) => handlers.onShotStats?.(stats));
+  socket.on(S2C.DEBUG_PARAMS, (params) => handlers.onDevParams?.(params)); // prompt 20b
   socket.on('disconnect', () => handlers.onDisconnect());
 
   setInterval(() => {
@@ -77,10 +78,10 @@ export function createNetwork(handlers) {
     send(type, data) {
       socket.emit(type, data);
     },
-    // Mensaje con respuesta del servidor: devuelve una promesa (con error si tarda demasiado)
-    request(type, data) {
+    // Mensaje con respuesta del servidor: devuelve una promesa (con error si tarda más de timeout ms)
+    request(type, data, timeout = 5000) {
       return new Promise((resolve) => {
-        socket.timeout(5000).emit(type, data, (error, reply) => resolve(error ? { ok: false, error: 'El servidor no responde' } : reply));
+        socket.timeout(timeout).emit(type, data, (error, reply) => resolve(error ? { ok: false, error: 'El servidor no responde' } : reply));
       });
     },
     // Hora estimada del servidor (ms)

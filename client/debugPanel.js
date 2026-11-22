@@ -5,6 +5,7 @@
 import GUI from 'lil-gui';
 import { PHYSICS_PARAM_NAMES, SURFACE_FIELDS, defaultParams } from '@shared/physics/params.js';
 import { C2S } from '@shared/protocol.js';
+import { BOUNCE_PRESETS, currentBouncePreset, bouncePresetConstants } from '@shared/physics/bouncePresets.js';
 import { BALL_RADIUS } from '@shared/constants.js';
 import { shotParams } from './putter.js';
 import { settings } from './settings.js';
@@ -33,6 +34,10 @@ const PHYSICS_RANGES = {
   BALL_BALL_FRICTION: [0, 1, 0.01],
   GHOST_CLEAR_DISTANCE: [0, 2, 0.05],
   BALL_UNSTICK_SPEED: [0, 2, 0.05],
+  WALL_SPIN_ALIGN: [0, 1, 0.05],
+  WALL_JOINT_FIX: [0, 1, 1],
+  WALL_RESTITUTION: [-1, 1, 0.05],
+  WALL_FRICTION: [-1, 1, 0.01],
 };
 
 // Rango de cada campo de un material (tabla SURFACES)
@@ -158,6 +163,7 @@ export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityCha
   physicsFolder.close();
 
   const lab = createLabFolder(gui, { network, onLoadHole });
+  const bounce = createBounceFolder(gui, { network, physicsParams });
 
   gui.add({ copy: () => copyConstants(physicsParams) }, 'copy').name('Copiar constantes');
 
@@ -176,13 +182,16 @@ export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityCha
 
   // Al recibir la bienvenida: valores actuales del servidor (devParams solo llega en desarrollo)
   function setServerState({ config, devParams }) {
-    Object.assign(rulesConfig, config);
-    for (const controller of rulesControllers) controller.updateDisplay();
+    if (config) {
+      Object.assign(rulesConfig, config);
+      for (const controller of rulesControllers) controller.updateDisplay();
+    }
     if (devParams) {
       for (const name of PHYSICS_PARAM_NAMES) physicsParams[name] = devParams[name];
       // Se copian los valores dentro de los objetos que ya usan los controles del panel
       for (const [surface, values] of Object.entries(devParams.SURFACES)) Object.assign(physicsParams.SURFACES[surface], values);
       for (const controller of physicsControllers) controller.updateDisplay();
+      bounce.refresh();
     }
   }
 
@@ -201,6 +210,65 @@ export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityCha
   }
 
   return { update, setServerState, setHole: lab.setHole, setShotStats: lab.setShotStats, physicsParams };
+}
+
+// --- Rebote (prompt 20b): presets para todos, tabla de medidas y constantes del preset ---
+function createBounceFolder(gui, { network, physicsParams }) {
+  const folder = gui.addFolder('Rebote');
+  const names = Object.fromEntries(Object.entries(BOUNCE_PRESETS).map(([id, p]) => [p.nombre, id]));
+  const state = { preset: 'actual', table: 'Mostrar tabla' };
+  const selector = folder
+    .add(state, 'preset', names)
+    .name('Preset')
+    .onChange((preset) => network.send(C2S.DEBUG_BOUNCE_PRESET, { preset }));
+  const tableButton = folder
+    .add(
+      {
+        show: async () => {
+          tableButton.name('Midiendo…');
+          const reply = await network.request(C2S.DEBUG_BOUNCE_TABLE, {}, 30000);
+          tableButton.name('Mostrar tabla');
+          showText(reply.ok ? reply.texto : `No se ha podido medir: ${reply.error}`);
+        },
+      },
+      'show',
+    )
+    .name('Mostrar tabla');
+  folder.add({ copy: () => copyText(bouncePresetConstants(state.preset), `preset "${BOUNCE_PRESETS[state.preset].nombre}"`) }, 'copy').name('Copiar constantes del preset');
+  folder.close();
+  return {
+    // Tras la bienvenida o un cambio de preset: el selector dice el preset que hay en el servidor
+    refresh() {
+      const current = currentBouncePreset(physicsParams);
+      if (current) state.preset = current;
+      selector.name(current ? 'Preset' : 'Preset (cambiado a mano)');
+      selector.updateDisplay();
+    },
+  };
+}
+
+// Panel de texto encima del juego (la tabla del rebote). Se cierra con su botón
+let textPanel = null;
+function showText(text) {
+  if (!textPanel) {
+    textPanel = document.createElement('div');
+    Object.assign(textPanel.style, {
+      position: 'fixed', left: '12px', top: '12px', bottom: '12px', maxWidth: 'calc(100vw - 280px)', overflow: 'auto',
+      zIndex: 1000, background: 'rgba(8, 14, 24, 0.92)', color: '#e8f0ff', borderRadius: '8px', padding: '10px 14px',
+      font: '12px/1.35 ui-monospace, Consolas, monospace',
+    });
+    const close = document.createElement('button');
+    close.textContent = 'Cerrar';
+    close.style.cssText = 'position:sticky;top:0;float:right;font:inherit;cursor:pointer';
+    close.addEventListener('click', () => (textPanel.style.display = 'none'));
+    const pre = document.createElement('pre');
+    pre.style.margin = '0';
+    textPanel.append(close, pre);
+    document.body.appendChild(textPanel);
+  }
+  textPanel.querySelector('pre').textContent = text; // texto plano, nunca innerHTML
+  textPanel.style.display = 'block';
+  console.log(text);
 }
 
 // --- Laboratorio de física (shared/holes/lab.js) ---
@@ -294,10 +362,13 @@ function copyConstants(physicsParams) {
     .map(([name, value]) => `  ${name}: ${formatValue(name, value)},`)
     .join('\n')}\n};`;
   const text = `// --- shared/constants.js ---\n${shared}\n\n${surfaces}\n\n// --- client/settings.js ---\n${client}`;
-  console.log(`Constantes actuales:\n${text}`);
+  copyText(text, 'constantes actuales');
+}
 
-  // El portapapeles solo funciona en "contexto seguro" (https o localhost). Si se abre el
-  // juego por la IP de la red (http), el navegador no lo permite
+// El portapapeles solo funciona en "contexto seguro" (https o localhost). Si se abre el juego por la
+// IP de la red (http), el navegador no lo permite: entonces se copia de la consola
+function copyText(text, what) {
+  console.log(`Copiar (${what}):\n${text}`);
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(text).then(
       () => console.log('Copiadas al portapapeles.'),

@@ -17,6 +17,7 @@ import { getHole } from '../shared/holes/index.js';
 import { createLobby } from './lobby.js';
 import { createSession } from './session.js';
 import { createGame } from './game.js';
+import { runBounceTable } from './bounceWorker.js';
 
 const PLAYERS_ROOM = 'jugadores';
 const EXPIRE_EVERY_MS = 250; // cada cuánto se mira si alguien ha superado el tiempo de reconexión
@@ -119,6 +120,20 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
       socket.on(C2S.DEBUG_DROP, (position) => playing() && session.debug.drop(playerId, position));
       socket.on(C2S.DEBUG_PHYSICS, (data) => playerId && session.debug.physics(data));
       socket.on(C2S.DEBUG_RULES, (data) => playerId && session.debug.rules(data));
+      // Prompt 20b: presets de rebote y su tabla de medidas (en un hilo aparte: no para el juego)
+      socket.on(C2S.DEBUG_BOUNCE_PRESET, (data) => {
+        if (playerId && session.debug.bouncePreset(data?.preset)) log(`Preset de rebote "${data.preset}" (lo ha pedido ${lobby.get(playerId).nombre}).`);
+      });
+      socket.on(C2S.DEBUG_BOUNCE_TABLE, async (_data, reply) => {
+        if (!playerId || typeof reply !== 'function') return;
+        const params = session.debug.params();
+        if (!params) return reply({ ok: false, error: 'No hay ningún hoyo en juego' });
+        try {
+          reply({ ok: true, ...(await runBounceTable(params)) });
+        } catch (error) {
+          reply({ ok: false, error: String(error?.message ?? error) });
+        }
+      });
       socket.on(C2S.DEBUG_LOAD_HOLE, (data) => {
         if (!playerId || !getHole(data?.holeId)) return;
         log(`Juego libre: "${data.holeId}" (lo ha pedido ${lobby.get(playerId).nombre}).`);

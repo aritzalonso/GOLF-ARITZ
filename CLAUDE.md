@@ -219,7 +219,57 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     paso, 8 sin colisión 1,71 ms, 8 con colisión 1,89 ms (+10 %; presupuesto 8,3 ms a 120 pasos/s).
 - `npm run check:bounce` mide en el laboratorio: distancia al 25/50/100 %, choques de frente y a
   45°, el salto, caídas desde 1 y 2 m sobre césped y goma, cruzar el hoyo rápido y los carriles
-  de hielo, arena y goma.
+  de hielo, arena y goma; y (prompt 20b) la **tabla del rebote** con su referencia real
+  (`-- --preset realista|golfit` para medir con otro preset).
+- **Presets de rebote** (prompt 20b, `bouncePresets.js`; F1 → Rebote). La física por defecto NO
+  cambia: el preset "Actual" son los valores de siempre y con él están medidas las rutas y ventanas.
+  - **Lo que se midió** (`bounceTable.js`, la misma tabla en `check:bounce` y en F1 → "Mostrar
+    tabla"; pared oeste de la pista del laboratorio, con una unión entre tramos cada 2 m):
+    - de frente conserva 59–63 % (real ~60 %);
+    - a 30/45/60° sale a 25/37/52° (con rebote 0,6 una pelota real sale a 19/31/46°);
+    - caídas: proporción de bote césped 0,18, madera 0,32, goma 0,65 y piedra 0,27 (una piedra dura
+      real daría ~0,56; es un suelo y los presets no lo tocan);
+    - esquina y borde de la copa, bien.
+  - **Causas de "rebote raro"**:
+    1. Las **uniones entre dos tramos de pared**: las paredes eran cajas sueltas sin
+       `FIX_INTERNAL_EDGES`, y la bola rasante que pasaba por la unión tocaba el canto de la caja de al
+       lado. A 5° y 5 m/s salía a 39° con 6,4 veces la velocidad normal; a 10°, a 41°.
+    2. Los **contactos de arista** de los triángulos de la pared: el rebote normal iba del 59 % al
+       141 % según el ángulo.
+    3. El **umbral de 0,5 m/s**: en un choque rasante y lento la bola no rebota y se queda pegada
+       rozando la pared (20° a 2 m/s: 1 s pegada).
+    4. El **giro recolocado** no cambia el ángulo de salida, pero sin él la bola se curva hacia la
+       pared tras rebotar (a 45°, en 0,3 s pasa de 31° a 9°).
+    No hay dobles botes con la base, el saltito es pequeño (2,5 cm de frente a 10 m/s) y la curva
+    normal desviaba la bola 18° a 5 m/s (con uniones limpias, 0°).
+  - **Parámetros nuevos** (valor de siempre por defecto; en F1 → Física):
+    - `WALL_JOINT_FIX` (0/1): con 1, `courseColliders.rebuildWalls` rehace en vivo las paredes
+      soldadas. `wallWeld.js` une los vértices, quita las caras interiores (las tapas que se tocan entre
+      dos tramos) y les pone `FIX_INTERNAL_EDGES` y normales de cara (los contactos de arista se
+      descartan, como en el suelo). En la unión rebota igual que en el centro (59 % en todos los
+      ángulos);
+    - `WALL_SPIN_ALIGN` (0–1): cuánto se recoloca el giro al tocar una pared (1 = el ajuste arcade
+      del 6b; 0 = billar real);
+    - `WALL_RESTITUTION` y `WALL_FRICTION` (−1 = el del material): rebote y rozamiento SOLO de las
+      paredes del recorrido (`courseColliders.wallHandles`). Madera y piedra son también suelos, y las
+      paredes de los obstáculos (la paja) no cambian.
+  - **Presets**:
+
+    | | Actual | Realista | Golf It |
+    |---|---|---|---|
+    | `BOUNCE_THRESHOLD` | 0,5 | 0,1 | 0,5 |
+    | `WALL_RESTITUTION` / `WALL_FRICTION` | −1 / −1 (madera 0,6 / 0,1) | 0,6 / 0,05 | 0,5 / 0,1 |
+    | `WALL_SPIN_ALIGN` | 1 | 0 | 0,75 |
+    | `WALL_JOINT_FIX` | 0 | 1 | 1 |
+  - `npm run test:bounce` (13 pruebas), para cada preset:
+    - ángulo de salida = el esperado con su rebote, atan(e · tan θ / paralela), ±5° a 30–60°. Con
+      uniones limpias, también ±4° a 10–15° y en la unión; en "Actual", la unión es un AVISO conocido;
+    - velocidad normal a ±0,15 de su rebote;
+    - sin dobles botes y saltito < 2 cm;
+    - determinista;
+    - "Actual" mide exactamente lo mismo que los valores de siempre.
+    Los presets distintos de "Actual" aún NO se han probado en `test:holes`: eso será otro paso, cuando
+    se elija uno.
 - **Uniones del suelo**: el suelo de un hoyo se combina en una sola malla con los vértices
   unidos, así la corrección de bordes internos funciona también entre piezas. Después,
   `splitTJunctions` (geometry.js) parte los triángulos que tienen un vértice de otra pieza en
@@ -638,9 +688,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   - cliente → servidor: `'golpe'` `{ dir: {x, z}, velocidad }`, `'reiniciar'`, `'ping'` (con
     respuesta), los de la sala y la partida (ver más abajo), y solo en desarrollo
     `'debug:colocar'`, `'debug:soltar'`, `'debug:fisica'` (`{ name, value }` o
-    `{ surface, field, value }`), `'debug:reglas'` y `'debug:cargarHoyo'` (`{ holeId }`: el
+    `{ surface, field, value }`), `'debug:reglas'`, `'debug:cargarHoyo'` (`{ holeId }`: el
     servidor rehace recorrido, física y reglas, conserva los ajustes y manda otra bienvenida a
-    todos);
+    todos) y, del prompt 20b, `'debug:rebote'` (`{ preset }`: para todos, al momento; el servidor
+    responde a todos con `'debug:parametros'`) y `'debug:tablaRebote'` (con respuesta: la tabla de
+    medidas con los parámetros actuales, que `server/bounceWorker.js` calcula en un hilo aparte, ~1 s);
   - servidor → cliente: `'bienvenida'` `{ you, holeId, config, players, snapshot, tick,
     devParams }`, `'instantanea'`, `'evento'` (eventos de las reglas con `id` y `tick`, fiables)
     y `'jugadores'` `[{ id, number, strokes, maxStrokes, status, respawning }]`; en desarrollo,
@@ -858,6 +910,7 @@ GOLF/
 │   ├── lobby.js          # Sala (lógica): jugadores, llaves, anfitrión, ajustes, límite de chat
 │   ├── session.js        # Hoyo en juego: física + reglas, bucle, instantáneas y eventos
 │   ├── snapshot.js       # Construye las instantáneas
+│   ├── bounceWorker.js   # Tabla del rebote en un hilo aparte (F1 → Rebote, prompt 20b)
 │   └── game.js           # Partida: máquina de estados, temporizador, marcador, clasificación
 ├── client/
 │   ├── index.html
@@ -936,6 +989,7 @@ GOLF/
 │   ├── testHoles.js      # ¿Se puede embocar en todos los hoyos? Rutas, saltos… (test:holes)
 │   ├── testClassicStroke.js # Golpe clásico: mismo gesto = misma fuerza a 30/60/144 FPS (test:stroke)
 │   ├── testCollision.js  # Colisión entre bolas: choques, fantasmas, empujones, determinismo (20)
+│   ├── testBounce.js     # Presets de rebote: ángulo, velocidad, sin dobles botes, determinismo (20b)
 │   └── holeRoutes.js     # Jugar rutas, ventanas de saltos, atajos y botes (para test:holes)
 └── shared/
     ├── constants.js
@@ -953,6 +1007,9 @@ GOLF/
     │   ├── obstacleBodies.js  # Cuerpos fijos y cinemáticos de los obstáculos, zonas y cintas
     │   ├── obstacleActions.js # Acciones de los obstáculos sobre la bola y captura del cañón
     │   ├── ballCollisions.js  # Colisión entre bolas: despertar, rebote, fantasmas, separar (prompt 20)
+    │   ├── bouncePresets.js   # Presets de rebote: Actual, Realista, Golf It (prompt 20b)
+    │   ├── bounceTable.js     # Tabla de medidas del rebote con su referencia real (prompt 20b)
+    │   ├── wallWeld.js        # Paredes soldadas para WALL_JOINT_FIX (prompt 20b)
     │   ├── water.js           # Agua: rebote de piedra o se hunde
     │   └── params.js          # Parámetros editables en vivo (y copia de SURFACES)
     ├── obstacles/
@@ -1249,8 +1306,9 @@ Depuración (solo desarrollo):
   bola en vivo, **Red** (ping, desfase del reloj, instantáneas/s, búfer, `INTERP_DELAY`
   editable y simulador de mala red: retraso y pérdida de instantáneas), reglas y física del
   servidor (se envían con `debug:*`, solo en desarrollo; la física incluye `BOUNCE_THRESHOLD` y
-  una carpeta por material), golpe, cámara y ratón, **Laboratorio** (ver abajo) y "Copiar
-  constantes" (incluye la tabla `SURFACES`).
+  una carpeta por material), golpe, cámara y ratón, **Laboratorio** (ver abajo), **Rebote** (prompt
+  20b: preset para todos, "Mostrar tabla" —un panel de texto encima del juego— y "Copiar constantes del
+  preset") y "Copiar constantes" (incluye la tabla `SURFACES`).
 - En la consola del navegador (solo `npm run dev`): `golf.cargarHoyo('lab')` /
   `golf.cargarHoyo('hole01')` (todos los conectados pasan a ese hoyo),
   `golf.place({ x: 4, y: 0.6, z: -10 })` (pide al servidor colocar tu bola),
@@ -1280,7 +1338,8 @@ Depuración (solo desarrollo):
     actúa** (zonas `acelerador`, `seta`, `trampolin`, `cinta`, `ventilador`, `teletransporte`,
     `canon` y `agua`); y un **carril por cada pieza del prompt 12** (zonas `salto-suave`,
     `salto-medio`, `salto-fuerte`, `pasarela`, `peralte`, `caida`, `caida-2`, `joroba`,
-    `medio-tubo` y `tubo`).
+    `medio-tubo` y `tubo`), y (prompt 20b) una `curva` normal en x = 68 (zona `curva`) para medir el
+    rebote contra paredes curvas.
   - "Cargar hole02 (obstáculos)" / "Cargar hole03 (cañón y agua)" o `golf.cargarHoyo('hole02')`
     / `golf.cargarHoyo('hole03')`: los hoyos 2 y 3 de verdad.
   - En desarrollo, cada vez que un obstáculo actúa sale en la consola del navegador una línea
@@ -1433,6 +1492,8 @@ Depuración (solo desarrollo):
   con y sin colisión, dos bolas en la salida, empujada al agua vuelve sin penalización, embocada y cañón
   no chocan, portal y cañón dejan fantasma, determinismo con 8 bolas, bolas apiladas, ascensor y cinta,
   y el coste por paso con 1 y 8 bolas.
+- `npm run test:bounce`: pruebas de los presets de rebote (prompt 20b): ángulo de salida, velocidad
+  conservada, sin dobles botes, determinismo y "Actual" = lo de siempre.
 - `npm run test:stroke`: pruebas del golpe clásico (prompt 19): el mismo gesto a 30, 60 y 144 FPS da
   exactamente la misma velocidad, gestos rápido/suave, cancelar, tope hacia atrás, mínimo y ratón a
   1000 Hz frente a 125 Hz.
@@ -1443,7 +1504,8 @@ Depuración (solo desarrollo):
   (`npm run sim -- <ángulo> <velocidad> [--traza]`).
 - `npm run test:rules`: pruebas automáticas de las reglas del hoyo (OK/FALLO por escenario).
 - `npm run check:bounce`: tabla de medidas de la bola en el laboratorio (distancias, choques,
-  salto, caídas, cruce del hoyo y materiales).
+  salto, caídas, cruce del hoyo, materiales y, del 20b, la tabla del rebote con su referencia real).
+  `npm run check:bounce -- --preset realista` (o `golfit`) mide con otro preset de rebote.
 
 ### Jugar desde otro dispositivo de la misma Wi-Fi
 1. En mi ordenador: `npm run partida` (o `npm run dev` para desarrollar).
@@ -1487,15 +1549,16 @@ decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortale
 "17b" del usuario: Las Mazmorras, hoyos 4 a 6, y la regla de momento, y "18a" del usuario: arreglar
 Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3, y "18b" del usuario: Valle de los
 Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), opciones y cámara libre
-(parte del 13), y "20" del usuario: colisión entre bolas (el 11 de esta lista).
+(parte del 13), y "20" del usuario: colisión entre bolas (el 11 de esta lista), y "20b" del usuario:
+medir el rebote y presets de rebote en vivo.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "20" del usuario (colisión entre bolas) terminado. Siguiente: Las Cascadas o El
-  Torneo.
+- Prompt actual: "20b" del usuario (medir el rebote, causas y presets en vivo) terminado. Siguiente:
+  elegir un preset de rebote y probarlo en los 21 hoyos (`test:holes`), Las Cascadas o El Torneo.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1632,6 +1695,10 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     Rapier, la parada se despierta antes del choque, rebote 0,8 casi sin rozamiento, bolas atascadas que
     se separan, empujón sin golpe ni penalización ("NOMBRE te ha dado"), fantasmas semitransparentes,
     ajuste de la sala activo, `test:collision` (9 pruebas) y la D de `test:holes` con y sin colisión.
+  - "20b" del usuario: el rebote medido (tabla en `check:bounce` y en F1) y sus causas (uniones de
+    pared, contactos de arista, umbral, giro); parámetros `WALL_JOINT_FIX` (paredes soldadas en vivo),
+    `WALL_SPIN_ALIGN`, `WALL_RESTITUTION` y `WALL_FRICTION`; presets Actual (por defecto, sin cambios),
+    Realista y Golf It en F1 → Rebote, para todos al momento; `npm run test:bounce` (13 pruebas).
 - Notas:
   - **La Fortaleza** (prompts 16a y 16b; rutas y ventanas medidas con `test:holes`; los momentos, con
     el tiempo del hoyo; "J" = ventana de cada golpe del camino seguro):

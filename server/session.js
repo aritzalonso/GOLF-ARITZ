@@ -13,6 +13,7 @@ import { performance } from 'node:perf_hooks';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';
 import { PHYSICS_PARAM_NAMES, SURFACE_FIELDS } from '../shared/physics/params.js';
+import { applyBouncePreset } from '../shared/physics/bouncePresets.js';
 import { createHoleRules } from '../shared/rules/holeRules.js';
 import { getHole } from '../shared/holes/index.js';
 import { S2C } from '../shared/protocol.js';
@@ -174,6 +175,16 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
       hole.physics.applyParams();
       devParams = structuredClone(params);
     },
+    // Prompt 20b: preset de rebote para todos, al momento (y se conserva al cambiar de hoyo)
+    bouncePreset(name) {
+      if (!hole || !applyBouncePreset(hole.physics.params, name)) return false;
+      hole.physics.applyParams();
+      devParams = structuredClone(hole.physics.params);
+      emit(S2C.DEBUG_PARAMS, devParams);
+      return true;
+    },
+    // Parámetros de la física en juego (para medir la tabla del rebote)
+    params: () => structuredClone(hole?.physics.params ?? null),
     rules(data) {
       if (!hole) return;
       const config = hole.rules.config;

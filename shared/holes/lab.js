@@ -164,6 +164,12 @@ add('tubo', NEW.tubo, -1, { nivel: 1, rot: 180, sube: true });
 add('tubo', NEW.tubo, -2, { nivel: 0, rot: 180, sube: true });
 add('suelo', NEW.tubo, -3);
 add('suelo', NEW.tubo, -4);
+// Prompt 20b: curva normal (pared curva) para medir los rebotes contra paredes curvas
+const CURVE_X = 68;
+lane(CURVE_X, 0, -1);
+add('curva', CURVE_X, -2); // entra por el sur y sale hacia el este
+add('suelo', CURVE_X + 1, -2);
+add('suelo', CURVE_X + 2, -2);
 
 // Puntos del suelo (centro de una casilla, a ras de suelo)
 const cellPoint = (x, z, level = 0) => ({ x: x * TILE_SIZE, y: level * RAMP_RISE, z: z * TILE_SIZE });
@@ -191,6 +197,7 @@ export default {
       ascensor: cellPoint(OX, -9),
       alto: cellPoint(OX, -12, 2),
       ...Object.fromEntries(Object.entries(ACTIVE).map(([name, x]) => [name, cellPoint(x, 0)])),
+      curva: cellPoint(CURVE_X, 0), // prompt 20b
       ...Object.fromEntries(Object.entries(NEW).map(([name, x]) => [name, cellPoint(x, 0, ['caida', 'caida-2', 'tubo'].includes(name) ? 2 : 0)])),
     },
     // "Dejar caer": el suelo de cada material de la plataforma

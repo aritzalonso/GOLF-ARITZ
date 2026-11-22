@@ -28,6 +28,8 @@ export const C2S = {
   DEBUG_SKIP_HOLE: 'debug:saltarHoyo', // termina el hoyo ya (en juego libre, lo vuelve a empezar)
   DEBUG_SET_TIME: 'debug:tiempo', // { segundos }: tiempo que le queda al hoyo
   DEBUG_END_GAME: 'debug:terminarPartida', // pasar ya a la clasificación final
+  DEBUG_BOUNCE_PRESET: 'debug:rebote', // { preset }: preset de rebote para todos (prompt 20b)
+  DEBUG_BOUNCE_TABLE: 'debug:tablaRebote', // (con respuesta) tabla de medidas del rebote actual
 };
 
 // --- Servidor → cliente ---
@@ -49,4 +51,5 @@ export const S2C = {
 
   // Solo en desarrollo
   DEBUG_SHOT_STATS: 'debug:datosGolpe', // medidas de tu último golpe al acabar (shotStats.js)
+  DEBUG_PARAMS: 'debug:parametros', // parámetros de la física tras un cambio de preset (a todos)
 };

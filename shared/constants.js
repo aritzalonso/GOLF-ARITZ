@@ -59,6 +59,19 @@ export const BALL_DENSITY = 1;
 // tiembla al rodar y acaba quedándose quieta tras unos botes.
 export const BOUNCE_THRESHOLD = 0.5;
 
+// Prompt 20b (presets de rebote, F1 → Rebote; ver shared/physics/bouncePresets.js). Los valores de
+// aquí son los de siempre (preset "Actual"):
+// - WALL_SPIN_ALIGN: cuánto se recoloca el giro al tocar una pared (1 = rueda ya en la nueva
+//   dirección, el ajuste arcade del prompt 6b; 0 = física pura: efecto billar, la bola se curva).
+// - WALL_JOINT_FIX: 1 = uniones de pared limpias (sin el empujón de los cantos entre dos tramos de
+//   pared ni los contactos de arista de sus triángulos); 0 = como siempre.
+export const WALL_SPIN_ALIGN = 1;
+export const WALL_JOINT_FIX = 0;
+// - WALL_RESTITUTION / WALL_FRICTION: rebote y rozamiento de las paredes del recorrido, aparte de su
+//   material (madera y piedra también son suelos: tablones y losas). −1 = el del material (como siempre)
+export const WALL_RESTITUTION = -1;
+export const WALL_FRICTION = -1;
+
 // Colisión entre bolas (prompt 20, ajuste de la sala). Rapier resuelve el choque con rebote 0 y
 // ballCollisions.js le pone el rebote de verdad: masas iguales con este coeficiente (0 = se quedan
 // juntas, 1 = rebote perfecto) y casi sin rozamiento (fracción de la diferencia tangencial que se pierde)

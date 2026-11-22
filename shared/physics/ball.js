@@ -238,7 +238,7 @@ export function afterStep(ctx, ball) {
   preventTunneling(ctx, ball);
   detectGround(ctx, ball, ctx.time + params.PHYSICS_STEP); // posición al final del paso
   const contacts = solverContacts(ctx, ball);
-  for (const contact of contacts) bounce(ball, contact, params);
+  for (const contact of contacts) bounce(ctx, ball, contact, params);
   limitLipHop(ctx, ball);
   if (handleWater(ctx, ball, contacts)) {
     ball.contacts = ['agua'];
@@ -250,7 +250,7 @@ export function afterStep(ctx, ball) {
     return;
   }
   ball.contacts = touchingTags(ctx, ball);
-  if (ball.onGround && ball.contacts.includes('pared')) alignSpinToVelocity(ball);
+  if (ball.onGround && ball.contacts.includes('pared')) alignSpinToVelocity(ball, params.WALL_SPIN_ALIGN);
 
   // ¿Ha llegado al sensor del fondo de la copa?
   const sensor = courseColliders.holeSensor;
@@ -553,14 +553,17 @@ function solverContacts(ctx, ball) {
 // es un contacto "predictivo" de una superficie que aún no toca, o que ya ha dejado de tocar).
 // Si dos triángulos con la misma normal tocan a la vez, el segundo ya no cambia nada.
 const MIN_SOLVER_PUSH = 0.1; // m/s: menos que esto es solo la gravedad de un paso
-function bounce(ball, { material, normal }, params) {
+function bounce(ctx, ball, { material, normal, handle }, params) {
   const before = dot(ball.velocityBefore, normal);
   const impact = -before;
   if (impact <= params.BOUNCE_THRESHOLD) return;
   const v = ball.body.linvel();
   const current = dot(v, normal);
   if (current - before < MIN_SOLVER_PUSH) return; // Rapier no la ha frenado contra esto
-  const target = params.SURFACES[material].restitution * impact; // velocidad de salida
+  // Paredes del recorrido: WALL_RESTITUTION (prompt 20b) si no es −1; si no, el rebote del material
+  const wall = params.WALL_RESTITUTION >= 0 && ctx.courseColliders.wallHandles.has(handle);
+  const restitution = wall ? params.WALL_RESTITUTION : params.SURFACES[material].restitution;
+  const target = restitution * impact; // velocidad de salida
   if (current >= target) return;
   const push = target - current;
   ball.body.setLinvel({ x: v.x + normal.x * push, y: v.y + normal.y * push, z: v.z + normal.z * push }, true);
@@ -570,17 +573,23 @@ function bounce(ball, { material, normal }, params) {
 // pero el giro no. En la realidad, ese giro "al revés" frena mucho la bola contra el suelo
 // (como en el billar). Para que rebote con alegría, tras tocar una pared ponemos el giro de
 // rodadura que corresponde a la nueva velocidad: ω = (normal del suelo × v) / r.
-export function alignSpinToVelocity(ball) {
+// amount (prompt 20b, WALL_SPIN_ALIGN): 1 = ese giro entero (lo de siempre); 0 = no se toca (física
+// pura); en medio, una mezcla ω_viejo + amount × (ω_rodar − ω_viejo)
+export function alignSpinToVelocity(ball, amount = 1) {
+  if (amount <= 0) return;
   const v = ball.body.linvel();
   const n = ball.groundNormal;
-  ball.body.setAngvel(
-    {
-      x: (n.y * v.z - n.z * v.y) / BALL_RADIUS,
-      y: (n.z * v.x - n.x * v.z) / BALL_RADIUS,
-      z: (n.x * v.y - n.y * v.x) / BALL_RADIUS,
-    },
-    true,
-  );
+  const roll = {
+    x: (n.y * v.z - n.z * v.y) / BALL_RADIUS,
+    y: (n.z * v.x - n.x * v.z) / BALL_RADIUS,
+    z: (n.x * v.y - n.y * v.x) / BALL_RADIUS,
+  };
+  if (amount >= 1) {
+    ball.body.setAngvel(roll, true);
+    return;
+  }
+  const w = ball.body.angvel();
+  ball.body.setAngvel({ x: w.x + amount * (roll.x - w.x), y: w.y + amount * (roll.y - w.y), z: w.z + amount * (roll.z - w.z) }, true);
 }
 
 // Ajuste arcade para el borde del agujero (ver CUP_LIP_MAX_UP_SPEED en constants.js): mientras la

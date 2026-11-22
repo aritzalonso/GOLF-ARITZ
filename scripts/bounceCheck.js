@@ -8,15 +8,39 @@
 // 4. Caídas desde 1 m y 2 m sobre césped y goma.
 // 5. Cruzar el hoyo rápido (¿salta por encima de las paredes?).
 // 6. Distancia al 50 % en los carriles de hielo, arena y goma.
+// 7. (prompt 20b) Tabla del rebote con su referencia real (shared/physics/bounceTable.js): caídas,
+//    de frente, en ángulo, rasante (centro y unión de dos tramos), esquina, pared curva y copa.
+// Con `-- --preset realista` (o golfit, actual) todo se mide con ese preset de rebote.
 
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';
 import { BALL_RADIUS, MAX_SHOT_SPEED } from '../shared/constants.js';
 import lab from '../shared/holes/lab.js';
+import labCastillo from '../shared/holes/labCastillo.js';
+import { defaultParams } from '../shared/physics/params.js';
+import { BOUNCE_PRESETS, applyBouncePreset } from '../shared/physics/bouncePresets.js';
+import { measureBounceTable, formatBounceTable } from '../shared/physics/bounceTable.js';
 
 await RAPIER.init();
 const course = buildCourse(lab);
+// Preset de rebote (por defecto, el de siempre)
+const presetArg = process.argv.indexOf('--preset');
+const PRESET = presetArg >= 0 ? process.argv[presetArg + 1] : 'actual';
+if (!BOUNCE_PRESETS[PRESET]) {
+  console.error(`No existe el preset "${PRESET}" (hay: ${Object.keys(BOUNCE_PRESETS).join(', ')})`);
+  process.exit(1);
+}
+const PARAMS = defaultParams();
+applyBouncePreset(PARAMS, PRESET);
+console.log(`Preset de rebote: ${BOUNCE_PRESETS[PRESET].nombre}`);
+// Un mundo de física con el preset elegido
+function createWorld() {
+  const physics = createPhysics(RAPIER, course);
+  Object.assign(physics.params, structuredClone(PARAMS));
+  physics.applyParams();
+  return physics;
+}
 const MAX_SECONDS = 25;
 
 const NORTH = { x: 0, z: -1 };
@@ -29,7 +53,7 @@ const cm = (v) => `${(v * 100).toFixed(1)} cm`;
 const pct = (v) => `${(v * 100).toFixed(0)} %`;
 
 function newWorld(start) {
-  const physics = createPhysics(RAPIER, course);
+  const physics = createWorld();
   physics.addBall('b', start);
   physics.step(physics.params.PHYSICS_STEP * 30); // que se asiente
   return physics;
@@ -152,7 +176,7 @@ console.log('   superficie   altura   botes   primer bote   tiempo hasta pararse
 for (const material of ['cesped', 'goma']) {
   for (const height of [1, 2]) {
     const floor = lab.laboratorio.caidas[material];
-    const physics = createPhysics(RAPIER, course);
+    const physics = createWorld();
     physics.addBall('b', at(floor));
     physics.dropBall('b', { x: floor.x, y: floor.y + BALL_RADIUS + height, z: floor.z });
     // Altura del primer bote: la más alta tras tocar el suelo por primera vez
@@ -196,4 +220,9 @@ for (const material of ['hielo', 'arena', 'goma']) {
   const st = run(physics);
   console.log(`   ${material.padEnd(8)}   ${pad(m(st.distance), 9)}   ${pad(m(st.straight), 14)}   ${pad(s(st.time), 7)}    ${ending(st)}`);
 }
+
+// --- 7. Tabla del rebote (prompt 20b) ---
+const courses = { lab: course, castillo: buildCourse(labCastillo), labData: lab, castilloData: labCastillo };
+console.log(`
+7. ${formatBounceTable(measureBounceTable(RAPIER, courses, PARAMS))}`);
 console.log();

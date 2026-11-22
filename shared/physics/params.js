@@ -27,6 +27,11 @@ export const PHYSICS_PARAM_NAMES = [
   'BALL_BALL_FRICTION',
   'GHOST_CLEAR_DISTANCE',
   'BALL_UNSTICK_SPEED',
+  // Prompt 20b: presets de rebote
+  'WALL_SPIN_ALIGN',
+  'WALL_JOINT_FIX',
+  'WALL_RESTITUTION',
+  'WALL_FRICTION',
 ];
 
 // Campos de cada material de SURFACES
