@@ -75,6 +75,13 @@ export const WALL_JOINT_FIX = 1;
 export const WALL_RESTITUTION = -1;
 export const WALL_FRICTION = -1;
 
+// Prompt 21: evento 'rebote' para el sonido y los efectos (la física solo AVISA: no cambia nada).
+// Solo si el choque pasa de BOUNCE_SOUND_SPEED (m/s); por bola, como mucho uno cada
+// BOUNCE_EVENT_COOLDOWN s y BOUNCE_EVENT_MAX por segundo (que no sature la red)
+export const BOUNCE_SOUND_SPEED = 0.8;
+export const BOUNCE_EVENT_COOLDOWN = 0.08;
+export const BOUNCE_EVENT_MAX = 8;
+
 // Colisión entre bolas (prompt 20, ajuste de la sala). Rapier resuelve el choque con rebote 0 y
 // ballCollisions.js le pone el rebote de verdad: masas iguales con este coeficiente (0 = se quedan
 // juntas, 1 = rebote perfecto) y casi sin rozamiento (fracción de la diferencia tangencial que se pierde)

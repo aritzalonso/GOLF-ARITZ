@@ -13,8 +13,9 @@ const QUALITIES = [
   ['alta', 'Alta'],
 ];
 
-// onQuality(nombre): cambiar la calidad gráfica; getQuality(): la actual; onChange(): tras cualquier cambio
-export function createOptions({ onQuality, getQuality, onChange = () => {} }) {
+// onQuality(nombre): cambiar la calidad gráfica; getQuality(): la actual; onChange(): tras cualquier cambio;
+// onTutorial(): volver a ver el tutorial del golpe (prompt 21)
+export function createOptions({ onQuality, getQuality, onChange = () => {}, onTutorial = () => {} }) {
   const root = document.createElement('div');
   root.className = 'options';
   root.hidden = true;
@@ -47,12 +48,35 @@ export function createOptions({ onQuality, getQuality, onChange = () => {} }) {
         <span class="options__label">Mostrar la fuerza tras el golpe</span>
         <input type="checkbox" data-key="mostrarFuerza">
       </label>
+      <label class="options__row">
+        <span class="options__label">Temblor de cámara en los golpes fuertes</span>
+        <input type="checkbox" data-key="temblor">
+      </label>
+      <div class="options__section">Sonido</div>
+      <label class="options__row">
+        <span class="options__label">Volumen general</span>
+        <input type="range" min="0" max="1" step="0.05" data-key="volGeneral">
+        <span class="options__value" data-value-of="volGeneral" data-percent></span>
+      </label>
+      <label class="options__row">
+        <span class="options__label">Efectos</span>
+        <input type="range" min="0" max="1" step="0.05" data-key="volEfectos">
+        <span class="options__value" data-value-of="volEfectos" data-percent></span>
+      </label>
+      <label class="options__row">
+        <span class="options__label">Música</span>
+        <input type="checkbox" data-key="musica">
+        <input type="range" min="0" max="1" step="0.05" data-key="volMusica">
+        <span class="options__value" data-value-of="volMusica" data-percent></span>
+      </label>
+      <div class="options__hint">M silencia todo el sonido.</div>
       <div class="options__row">
         <span class="options__label">Calidad gráfica</span>
         <span class="options__choice" data-key="calidad">
           ${QUALITIES.map(([value, label]) => `<button type="button" data-value="${value}">${label}</button>`).join('')}
         </span>
       </div>
+      <button class="options__link" type="button" data-action="tutorial">Ver el tutorial del golpe</button>
       <button class="menu__play options__close" type="button"><span>Listo</span></button>
     </div>`;
   document.body.appendChild(root);
@@ -66,7 +90,10 @@ export function createOptions({ onQuality, getQuality, onChange = () => {} }) {
     }
     for (const input of root.querySelectorAll('input[type="range"]')) input.value = preferences[input.dataset.key];
     for (const input of root.querySelectorAll('input[type="checkbox"]')) input.checked = preferences[input.dataset.key];
-    for (const span of root.querySelectorAll('[data-value-of]')) span.textContent = `${Number(preferences[span.dataset.valueOf]).toFixed(2)}×`;
+    for (const span of root.querySelectorAll('[data-value-of]')) {
+      const value = Number(preferences[span.dataset.valueOf]);
+      span.textContent = 'percent' in span.dataset ? `${Math.round(value * 100)} %` : `${value.toFixed(2)}×`;
+    }
     hint.textContent =
       preferences.modoGolpe === 'clasico'
         ? 'Mantén clic, lleva el ratón hacia ti y empújalo hacia delante: la fuerza es la velocidad del palo.'
@@ -90,6 +117,10 @@ export function createOptions({ onQuality, getQuality, onChange = () => {} }) {
     onChange();
   });
   root.querySelector('.options__close').addEventListener('click', () => close());
+  root.querySelector('[data-action="tutorial"]').addEventListener('click', () => {
+    close();
+    onTutorial();
+  });
   // Clic fuera de la tarjeta: cerrar
   root.addEventListener('mousedown', (event) => {
     if (event.target === root) close();

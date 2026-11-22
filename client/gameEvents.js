@@ -15,8 +15,13 @@ const strokesText = (n) => `${n} ${n === 1 ? 'golpe' : 'golpes'}`;
 // Con exclamación si es hoyo en uno o va a par o mejor: "¡Birdie!", pero "Bogey"
 const termText = (event) => (event.strokes === 1 || event.strokes <= event.par ? `¡${event.term}!` : event.term);
 
-// ctx: { world, myId, nameOf(id) }
-export function handleGameEvent(event, { world, myId, nameOf }) {
+// ctx: { world, myId, nameOf(id), sounds }  (sounds: createGameSounds, prompt 21)
+export function handleGameEvent(event, { world, myId, nameOf, sounds = null }) {
+  // Prompt 21: cada evento tiene su sonido y, si toca, su efecto visual (polvo, chispas, confeti…)
+  sounds?.onEvent(event);
+  world?.onFeedbackEvent(event);
+  if (event.type === 'rebote') return; // solo sonido y efectos
+
   // Un obstáculo ha actuado sobre una bola (o salpicadura en el agua): efecto visual y, en
   // desarrollo, una línea en la consola (más adelante, sonidos y partículas)
   if (event.type === 'obstaculo') {

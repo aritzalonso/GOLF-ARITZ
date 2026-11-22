@@ -13,6 +13,8 @@
 }
 
 .options__card {
+  max-height: 92vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: clamp(8px, 1.4vh, 14px);
@@ -92,4 +94,25 @@
 .options__close {
   align-self: center;
   margin-top: 6px;
+}
+
+/* Prompt 21: separador de la sección de sonido y el enlace al tutorial */
+.options__section {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.options__link {
+  align-self: center;
+  font: inherit;
+  font-size: var(--fs-s);
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
 }

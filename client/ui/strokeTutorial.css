@@ -1,0 +1,179 @@
+/* Tutorial del golpe clásico (prompt 21) */
+.tutorial {
+  position: fixed;
+  inset: 0;
+  z-index: 65; /* encima del menú y de las opciones */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 12, 22, 0.6);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: menu-in 0.2s ease-out;
+}
+
+.tutorial__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.4vh, 14px);
+  width: min(460px, 92vw);
+  padding: clamp(16px, 2.4vh, 26px) clamp(18px, 2vw, 30px);
+  border-radius: var(--radius-l);
+  background: var(--panel-strong);
+  text-align: center;
+}
+
+.tutorial__title {
+  font-size: var(--fs-l);
+  font-weight: 700;
+}
+
+.tutorial__stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: clamp(120px, 20vh, 170px);
+}
+
+.tutorial__mouse {
+  height: 100%;
+  transition: transform 0.6s ease-in-out;
+}
+.tutorial__body {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: var(--text);
+  stroke-width: 3;
+}
+.tutorial__line {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+.tutorial__button {
+  fill: transparent;
+  transition: fill 0.2s;
+}
+.tutorial__arrow {
+  height: 80%;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.3s;
+}
+.tutorial__arrow-path {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Paso 1: el botón izquierdo se enciende y late */
+.tutorial[data-step='0'] .tutorial__button {
+  fill: var(--gold);
+  animation: tutorial-press 0.9s ease-in-out infinite;
+}
+/* Paso 2: el ratón baja (hacia ti) con el botón pulsado */
+.tutorial[data-step='1'] .tutorial__button {
+  fill: var(--gold);
+}
+.tutorial[data-step='1'] .tutorial__mouse {
+  animation: tutorial-pull 1.3s ease-in-out infinite;
+}
+.tutorial[data-step='1'] .tutorial__arrow {
+  opacity: 1;
+}
+/* Paso 3: el ratón sube rápido (empujar) */
+.tutorial[data-step='2'] .tutorial__button {
+  fill: var(--gold);
+}
+.tutorial[data-step='2'] .tutorial__mouse {
+  animation: tutorial-push 1.3s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+.tutorial[data-step='2'] .tutorial__arrow {
+  opacity: 1;
+  transform: scaleY(-1);
+}
+
+@keyframes tutorial-press {
+  50% {
+    fill: #fff6c8;
+  }
+}
+@keyframes tutorial-pull {
+  0%,
+  15% {
+    transform: translateY(-14px);
+  }
+  85%,
+  100% {
+    transform: translateY(18px);
+  }
+}
+@keyframes tutorial-push {
+  0%,
+  30% {
+    transform: translateY(18px);
+  }
+  55%,
+  100% {
+    transform: translateY(-18px);
+  }
+}
+
+.tutorial__step {
+  font-size: var(--fs-m);
+  font-weight: 700;
+  color: var(--gold);
+}
+.tutorial__text {
+  min-height: 2.6em;
+  font-size: var(--fs-s);
+  color: var(--text-dim);
+}
+
+.tutorial__dots {
+  display: flex;
+  gap: 8px;
+}
+.tutorial__dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+}
+.tutorial__dots span.is-on {
+  background: var(--gold);
+}
+
+.tutorial__buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  margin-top: 4px;
+}
+.tutorial__skip {
+  font: inherit;
+  font-size: var(--fs-s);
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Pista de los primeros golpes: arriba en el centro, debajo del hoyo y el par */
+.tutorial-hint {
+  position: fixed;
+  left: 50%;
+  top: clamp(74px, 11vh, 110px);
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 0.3em 0.9em;
+  border-radius: var(--radius-s);
+  background: rgba(5, 12, 22, 0.45);
+  font-size: var(--fs-s);
+  pointer-events: none;
+  animation: menu-in 0.3s ease-out;
+}

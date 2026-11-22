@@ -14,13 +14,15 @@ import { getHole } from '@shared/holes/index.js';
 
 const MATCH_STATES = ['cargando', 'jugando', 'resultados'];
 
-export function createMatchView({ hud, onNext, onPlayAgain, onBackToLobby }) {
+// onTick(segundos) (prompt 21): cada segundo de los últimos 30 del hoyo, para el tic de la cuenta atrás
+export function createMatchView({ hud, onNext, onPlayAgain, onBackToLobby, onTick = () => {} }) {
   const intro = createHoleIntro();
   const scoreboard = createScoreboard({ onNext });
   const finalScreen = createFinalScreen({ onPlayAgain, onBackToLobby });
   let game = null;
   let introStartedAt = null; // serverNow() cuando empezó el vuelo de cámara
   let warned30 = false;
+  let lastTick = null; // último segundo de la cuenta atrás que ha sonado
 
   // Llega un estado nuevo de la partida. Devuelve el estado al que se acaba de entrar (o null)
   function setGame(state) {
@@ -64,6 +66,11 @@ export function createMatchView({ hud, onNext, onPlayAgain, onBackToLobby }) {
       if (remaining <= 30 && remaining > 0 && !warned30) {
         warned30 = true;
         showSideNotice('Quedan 30 segundos', { icon: 'warning', tone: 'orange' });
+      }
+      const second = Math.ceil(remaining);
+      if (second <= 30 && second > 0 && second !== lastTick) {
+        lastTick = second;
+        onTick(second);
       }
     } else {
       hud.setTimer(null);

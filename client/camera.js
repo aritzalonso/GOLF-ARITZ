@@ -37,6 +37,8 @@ export function createFollowCamera(camera, course) {
   const desiredLookAt = new THREE.Vector3();
   const offset = new THREE.Vector3();
   let hasTarget = false;
+  // Prompt 21: temblor MUY leve en los golpes fuertes (solo se ve; se quita en Opciones)
+  const shake = { time: 0, duration: 0.2, strength: 0 };
 
   const view = {
     yaw: 0,
@@ -101,6 +103,16 @@ export function createFollowCamera(camera, course) {
 
     camera.position.copy(lookAt).addScaledVector(offset, distance);
     camera.lookAt(lookAt);
+
+    // Temblor: unos milímetros arriba y abajo y un pelo de giro, que se apagan en 0,2 s
+    if (shake.time > 0) {
+      shake.time = Math.max(0, shake.time - dt);
+      const k = shake.strength * (shake.time / shake.duration);
+      const phase = shake.time * 90;
+      camera.position.y += Math.sin(phase) * 0.015 * k;
+      camera.position.x += Math.sin(phase * 1.3) * 0.008 * k;
+      camera.rotateZ(Math.sin(phase * 0.7) * 0.0026 * k); // como mucho 0,15°
+    }
   }
 
   // Hacia dónde mira la cámara, en horizontal: es la dirección del golpe
@@ -114,6 +126,11 @@ export function createFollowCamera(camera, course) {
     // La próxima vez salta directamente a la bola, sin viaje suavizado (al reaparecer)
     snap() {
       hasTarget = false;
+    },
+    // strength 0..1 (1 = el golpe más fuerte)
+    shake(strength) {
+      shake.strength = Math.min(1, Math.max(0, strength));
+      shake.time = shake.duration;
     },
     // Punto al que mira (la bola que sigue, un poco por encima), o null si aún no sigue nada
     get target() {

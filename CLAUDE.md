@@ -676,7 +676,8 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   campo: embocada, a los 1,2 s (se ve caer en la copa); máximo o tiempo, al momento.
 - Eventos: `'golpe'`, `'fuera'` (`reason`), `'reaparecida'` (`cause`: `'fuera'` | `'reinicio'`),
   `'embocada'` (`strokes`, `par`, `term`), `'maximo'`, `'tiempo'` (`strokes`) y `'obstaculo'`
-  (reenviado de la física); prompt 20: `'empujada'` (`id`, `por`) y `'choqueBolas'` (reenviado).
+  (reenviado de la física); prompt 20: `'empujada'` (`id`, `por`) y `'choqueBolas'` (reenviado); prompt 21:
+  `'rebote'` (reenviado, ver "Sonido y efectos") y `'golpe'` lleva `velocidad`.
 - **Fuera de límites** (`'fuera'`), con su motivo:
   - `'caida'`: la bola baja de `killY`;
   - `'pared'`: la bola se para encima de una pared;
@@ -873,6 +874,88 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   bolas botando, confeti), nombres y totales, el marcador completo y los botones del anfitrión.
   El chat sigue abierto en la pantalla final.
 
+### Sonido y efectos (prompt 21)
+- **La física solo AVISA**: nada de esto cambia la simulación (`sim` y `test:holes` dan exactamente lo
+  mismo que antes; `test:audio` 6 lo comprueba). En `shared/` solo hay dos cosas nuevas:
+  - el evento físico **`'rebote'`** `{ id, position, velocidad, superficie, tipo: 'pared' | 'suelo', t }`,
+    que sale de `bounce()` en `ball.js` (`bounceEvent`) cuando el choque pasa de `BOUNCE_SOUND_SPEED`
+    (0,8 m/s). Por bola, como mucho uno cada `BOUNCE_EVENT_COOLDOWN` (80 ms) y `BOUNCE_EVENT_MAX` (8) por
+    segundo, con un cubo de fichas en `ball.sound` (estado que la física no lee). Las reglas lo reenvían;
+    es fiable, como los demás eventos;
+  - la `velocidad` del golpe en el evento `'golpe'` (para el sonido del golpe de los demás).
+- **Motor de sonido** (`client/audio/`), sin archivos de audio: todo se sintetiza en JavaScript.
+  - `synth.js`: funciones puras (senos amortiguados, ruido, filtros de un polo, envolventes, bucles sin
+    costura) a 22.050 muestras/s.
+  - `sounds.js`: catálogo de 36 sonidos con su receta y `SOUND_SETTINGS` (volumen, tono, duración:
+    F1 → Sonido) y 3 variantes de tono (±4 %).
+  - `engine.js`:
+    - un `AudioContext` que se activa con el primer clic o tecla y se suspende con la pestaña oculta;
+    - los sonidos se generan una vez, poco a poco en ratos libres (~0,3 s en total), o al momento si
+      hacen falta antes;
+    - buses general → efectos, interfaz y música;
+    - sonido posicional: `StereoPanner` con el lado respecto a la cámara y volumen 1 / (1 + d/6),
+      callado a más de 40 m; los tuyos a volumen pleno;
+    - como mucho 24 voces (`voices.js`): se corta la que menos importa (prioridad × volumen); los
+      continuos cuentan, hasta 8;
+    - sin Web Audio, todo funciona en silencio. **M** silencia todo.
+  - `gameSounds.js`: `soundsForEvent(evento)`, una tabla pura de qué suena con cada evento:
+    - golpe (volumen y tono según la fuerza; el tuyo, al soltar el palo, sin esperar a la red);
+    - rebotes por material: pared de madera, piedra, goma, paja; suelo de césped, arena,
+      piedra/madera, hielo y agua;
+    - bolas, copa (+ fanfarria en un hoyo en uno), salpicadura y rebote rasante, fuera y reaparecer;
+    - acelerador, seta y trampolín (boing), ventilador, portal, y cañón y catapulta (carga y disparo).
+  - `rolling.js`: rodar, calculado en el cliente con lo que se ve.
+    - Volumen y tono según la velocidad, filtro según el material (`course.materialAt`).
+    - Solo pegada al suelo y en las 4 bolas más cercanas (la tuya siempre).
+  - `obstacleSounds.js`: lo que se calcula con `pose(t)`, sin red:
+    - zumbido de los que se mueven siempre (molino, molino grande, noria grande, cinta, ventilador
+      encendido; los 4 más cercanos a < 15 m);
+    - traqueteo al arrancar y golpe seco al pararse en puente levadizo, trampilla,
+      puerta/rastrillo/compuerta y plataforma/esclusa;
+    - silbido de péndulo y ariete al pasar por abajo (máximo de velocidad).
+  - `music.js`: una pieza por tema, generada con semilla.
+    - 16 compases, melodía y bajo con osciladores, programados con 0,3 s de antelación.
+    - pradera: pentatónica, 92 bpm; valle: mixolidio, 84 bpm; castillo: dórico, 76 bpm, con bordón;
+      mazmorras: menor, 60 bpm, con campanita.
+    - APAGADA por defecto.
+  - `soundPanel.js`: F1 → "Sonido" (solo desarrollo). Escuchar cada sonido, deslizadores de volumen,
+    tono y duración (se rehace al soltar) y "Copiar constantes".
+  - Interfaz: clic de los botones, mensaje de chat, tic cada segundo de los últimos 30 (más agudo los 5
+    últimos, `matchView` `onTick`), inicio del hoyo (al acabar la presentación), resultados y podio.
+- **Efectos visuales** (`client/effects/`, solo cliente, una llamada de dibujo cada uno, con
+  `pointsMaterial.js`: puntos con color, transparencia y tamaño en metros):
+  - `trails.js`: estela del color del jugador (más clara) a > 2 m/s; 12 / 24 / 32 puntos por bola en
+    baja / media / alta;
+  - `particles.js`: hasta 150 / 400 / 800 partículas:
+    - polvo del color del suelo al botar a > 2 m/s;
+    - chispas en paredes de piedra a > 2,5 m/s;
+    - gotas en el agua;
+    - confeti al embocar (40; 120 en un hoyo en uno).
+  - `world.updateFeedback` / `world.onFeedbackEvent` los mueven y los lanzan.
+- **Temblor de cámara** (`camera.js` `shake`): en tus golpes de ≥ 80 %, 0,2 s, como mucho 1,5 cm y 0,15°.
+  Se quita en Opciones.
+- **Tutorial del golpe clásico** (`ui/strokeTutorial.js`):
+  - al pulsar "Jugar" la primera vez en clásico, una tarjeta con un ratón dibujado que se mueve en 3
+    pasos ("Mantén el clic", "Lleva el ratón hacia ti", "Empuja hacia delante"; "Saltar");
+  - se puede volver a ver desde Opciones;
+  - pista arriba en los 3 primeros golpes.
+- **FPS medidos** (hole01, vista general, 8 bolas golpeando sin parar —7 jugadores falsos y el navegador—,
+  Chrome sin ventana con GPU a 1920×1080, 2 pasadas), con / sin efectos y sonido:
+  - baja: 164 / 160–162;
+  - media: 119–120 / 121;
+  - alta: 55 / 55.
+  Iguales dentro del ruido; 70–76 llamadas de dibujo.
+- `npm run test:audio` (7 pruebas):
+  1. cada evento de partidas simuladas dispara su sonido;
+  2. los 36 sonidos se generan sin NaN, con pico ≤ 1 y su duración;
+  3. límite de 24 voces;
+  4. sin Web Audio no hay errores, y con un Web Audio falso nunca suenan más de 24;
+  5. `'rebote'` limitado;
+  6. escuchar los eventos no cambia la simulación;
+  7. la música de los 4 temas.
+- **Lo que solo se ha revisado por código** (hay que escucharlo en F1 → Sonido y ajustar): todos los
+  sonidos.
+
 ### Cliente: pantallas (prompt 9)
 - `main.js` coordina: `'conectando'` → `'entrada'` → `'sala'` ⇄ `'juego'`.
 - `client/identity.js`: nombre y color preferidos en `localStorage`; **llave por pestaña** en
@@ -985,9 +1068,12 @@ GOLF/
 │   ├── network.js        # Conexión Socket.IO, reloj compartido y simulador de mala red
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
 │   ├── debugPanel.js     # Panel lil-gui, F1 (red, física y reglas del servidor…)
+│   ├── audio/            # Prompt 21: synth, sounds (catálogo), voices, engine (Web Audio), gameSounds
+│   │                     #   (evento → sonido), rolling, obstacleSounds, music, soundPanel (F1)
+│   ├── effects/          # Prompt 21: pointsMaterial, trails (estelas), particles (polvo, chispas, confeti)
 │   └── ui/               # theme.css, icons.js, logo, HUD, avisos, menú, conexión, entry
 │                         #   (entrada), lobby (sala), courseCards y courseThemes (tarjetas de recorrido), chat, holeIntro,
-│                         #   scoreboard, finalScreen; options (menú de opciones, prompt 19)
+│                         #   scoreboard, finalScreen; options (menú de opciones, prompt 19); strokeTutorial (21)
 ├── scripts/
 │   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
 │   ├── checkThemes.js    # Todos los temas tienen todas las claves y colores (npm run check:themes)
@@ -1001,6 +1087,7 @@ GOLF/
 │   ├── testHoles.js      # ¿Se puede embocar en todos los hoyos? Rutas, saltos… (test:holes)
 │   ├── testClassicStroke.js # Golpe clásico: mismo gesto = misma fuerza a 30/60/144 FPS (test:stroke)
 │   ├── testCollision.js  # Colisión entre bolas: choques, fantasmas, empujones, determinismo (20)
+│   ├── testAudio.js      # Sonido: evento → sonido, catálogo, voces, 'rebote' limitado, determinismo (21)
 │   ├── testBounce.js     # Presets de rebote: ángulo, velocidad, sin dobles botes, determinismo (20b)
 │   └── holeRoutes.js     # Jugar rutas, ventanas de saltos, atajos y botes (para test:holes)
 └── shared/
@@ -1278,7 +1365,9 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
     (~500 px en 0,26 s) da ~4,3 m/s y uno suave (~160 px en 0,3 s) ~0,9 m/s.
   - Sin barra de fuerza: los chevrones solo marcan la dirección. Tras cada golpe (en los dos modos) sale
     un momento la fuerza dada ("62 %", `hud.showShotPower`), si la opción está activada.
-  - La primera vez que alguien juega en clásico, un aviso explica el gesto (se recuerda que se vio).
+  - La primera vez que alguien juega en clásico, al pulsar "Jugar" sale el tutorial animado del golpe
+    (prompt 21, `ui/strokeTutorial.js`; se vuelve a ver desde Opciones) y en los 3 primeros golpes una
+    pista arriba.
 - **Modo alternativo** (más fácil) — **implementado en el prompt 4**:
   - Sin cursor bloqueado se ve el **menú** (logotipo, botón "Jugar"/"Continuar" y controles);
     el botón bloquea el cursor (`unadjustedMovement` si el navegador lo soporta). **Esc**
@@ -1298,6 +1387,7 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - **Enter**: abrir el chat.
 - **T**: abrir el chat (Enter envía, Esc cierra).
 - **H**: ocultar o mostrar la ayuda de teclas de abajo (se recuerda en el navegador).
+- **M**: silenciar todo el sonido (o volver a oírlo) (prompt 21).
 - **Tab** (mantener): marcador (implementado en el prompt 10).
 - **V**: cámara libre para mirar el hoyo (prompt 19, `client/freeCamera.js`): ratón para mirar, WASD
   para moverse en horizontal según hacia dónde se mira, Q/E bajar/subir, Shift el triple de rápido.
@@ -1306,7 +1396,9 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
 - **Espectador**: clic izquierdo para cambiar de jugador observado (prompt 10).
 - **Menú de opciones** (prompt 19, `ui/options.js` + `options.css`; botón "Opciones" en el menú de pausa
   y en la sala): modo de golpe (clásico / alternativo), sensibilidad de la cámara y del palo (0,25–3 ×),
-  invertir el eje vertical de la cámara, mostrar la fuerza tras el golpe y calidad gráfica. Se guarda en
+  invertir el eje vertical de la cámara, mostrar la fuerza tras el golpe y calidad gráfica; prompt 21:
+  temblor de cámara, volumen general, de efectos y de música, música sí/no (apagada por defecto) y "Ver el
+  tutorial del golpe". Se guarda en
   el navegador por jugador (`client/preferences.js`, `localStorage` con try/catch; la calidad, en
   `quality.js` como antes). Cada cambio se aplica al momento. La lista de controles del menú cambia según
   el modo de golpe.
@@ -1320,7 +1412,8 @@ Depuración (solo desarrollo):
   servidor (se envían con `debug:*`, solo en desarrollo; la física incluye `BOUNCE_THRESHOLD` y
   una carpeta por material), golpe, cámara y ratón, **Laboratorio** (ver abajo), **Rebote** (prompt
   20b: preset para todos, "Mostrar tabla" —un panel de texto encima del juego— y "Copiar constantes del
-  preset") y "Copiar constantes" (incluye la tabla `SURFACES`).
+  preset"), **Sonido** (prompt 21: escuchar y ajustar cada sonido) y "Copiar constantes" (incluye la tabla
+  `SURFACES`).
 - En la consola del navegador (solo `npm run dev`): `golf.cargarHoyo('lab')` /
   `golf.cargarHoyo('hole01')` (todos los conectados pasan a ese hoyo),
   `golf.place({ x: 4, y: 0.6, z: -10 })` (pide al servidor colocar tu bola),
@@ -1333,7 +1426,9 @@ Depuración (solo desarrollo):
   (superficies generadas y ms que han costado) y `golf.renderInfo()` (draw calls, triángulos,
   texturas y geometrías de Three.js). Del prompt 15: `golf.tema('castillo' | 'mazmorras' |
   'pradera')` rehace el mundo con ese tema SOLO en tu navegador (para ver cualquier hoyo con otro
-  tema); `golf.tema()` vuelve al del hoyo.
+  tema); `golf.tema()` vuelve al del hoyo. Del prompt 21: `golf.sonido('copa')` (escuchar uno),
+  `golf.audio` (el motor: `voices`, `running`…), `golf.efectos(false)` (sin estelas, partículas ni sonido,
+  para medir los FPS) y `golf.tutorial()`.
 - **Laboratorio del castillo** (`shared/holes/labCastillo.js`, `golf.cargarHoyo('lab-castillo')` o F1
   → Laboratorio → "Cargar laboratorio del castillo", tema castillo): pasillo en alto sobre murallas
   con almenas (adoquines, losas, tablones, alfombra, césped, arco y el hoyo; zona `pasillo`), estilos
@@ -1483,7 +1578,8 @@ Depuración (solo desarrollo):
   costas, paredes y pilares de la pasarela.
 - **Rendimiento (medido)**: Chrome sin ventana con tarjeta gráfica (`--headless=new`), 1920×1080 y sin límite de FPS, comparando con el código anterior al prompt 14. Los FPS salen **iguales dentro del ruido del equipo** (calidad media: hoyo 1 general ~57 antes / 51–64 ahora; laboratorio, con todas las superficies, ~37 antes / ~40 ahora; baja y alta, parecido). Dibujar las texturas de un hoyo cuesta solo la primera vez (después salen de la caché): unos 0,2 s en baja, 0,35–0,45 s en media y ~0,7 s en alta para las 9 superficies (la mayor parte, el mapa de normales de cada una; 20–60 ms por superficie a 512 px). Mazmorras (medido en el 16a, mismas condiciones, 2 pasadas): igual o algo mejor que el tema normal en la misma vista (hole03: baja 98–110 / media 84–89 / alta 63 FPS, frente a 88–90 / 90 / 54–56 con pradera; laboratorio del castillo: 96–108 / 60–64 / 59–61 frente a 100–106 / 57 / 53 con castillo), porque dibuja menos triángulos (sin árboles, nubes ni mar); el recinto y las antorchas añaden ~4 llamadas de dibujo. Los hoyos de Las Mazmorras (17a, vista general, 2 pasadas): baja 136–183 / media 82–87 / alta 45–55 FPS (la referencia del 16a, hole03 con mazmorras, dio en las mismas pasadas 153–176 / 93–108 / 52–53); el hoyo 2 llega a 128 llamadas de dibujo (cinco péndulos) y el 3 a ~105.000 triángulos (eslabones de las cadenas). Hoyos 4–6 (17b, vista general, 2 pasadas): baja 158–162 / media 120–126 / alta 62–68 FPS. Valle de los Molinos (18a, vista general, 2 pasadas): baja 156–169 / media 112–122 / alta 52–57 FPS (64–103 llamadas de dibujo; el hoyo 3, con el molino grande y la noria, la más alta). Hoyos 4–6 del Valle (18b, mismas condiciones, 2 pasadas): baja 114–150 / media 100–106 / alta 41–54 FPS (85–110 llamadas de dibujo; hasta ~183.000 triángulos en alta con los trigales). Aviso para futuras mediciones: en este PC el proceso gráfico de Chrome da parones intermitentes de ~20 s (también con el código antiguo: una carga de 19 s y otra de 108 s), así que hay que repetir cada medida varias veces y quedarse con la mediana.
 - Sin modelos 3D externos: todo con geometrías de Three.js.
-- Estela del color del jugador detrás de la bola (pendiente).
+- Estela del color del jugador detrás de la bola, partículas y temblor de cámara (prompt 21; ver "Sonido y
+  efectos").
 
 ## Comandos
 
@@ -1504,6 +1600,8 @@ Depuración (solo desarrollo):
   con y sin colisión, dos bolas en la salida, empujada al agua vuelve sin penalización, embocada y cañón
   no chocan, portal y cañón dejan fantasma, determinismo con 8 bolas, bolas apiladas, ascensor y cinta,
   y el coste por paso con 1 y 8 bolas.
+- `npm run test:audio`: pruebas del sonido (prompt 21; 7 pruebas): evento → sonido, catálogo, límite de
+  voces, sin Web Audio, `'rebote'` limitado, la simulación no cambia y la música.
 - `npm run test:bounce`: pruebas de los presets de rebote (prompt 20b; 16 pruebas): ángulo de salida,
   velocidad conservada, sin dobles botes, determinismo, uniones = centro del tramo (20c) y "Actual" =
   los valores por defecto.
@@ -1563,15 +1661,16 @@ decoración y obstáculos; los hoyos, después), y "16a" del usuario: La Fortale
 Pradera (regla del 15 %) y Valle de los Molinos, hoyos 1 a 3, y "18b" del usuario: Valle de los
 Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), opciones y cámara libre
 (parte del 13), y "20" del usuario: colisión entre bolas (el 11 de esta lista), y "20b" del usuario:
-medir el rebote y presets de rebote en vivo, y "20c" del usuario: uniones de pared limpias por defecto.
+medir el rebote y presets de rebote en vivo, y "20c" del usuario: uniones de pared limpias por defecto, y
+"21" del usuario: sonido, efectos visuales y tutorial del golpe (el 15 de esta lista).
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "20c" del usuario ("Actual + uniones limpias" como rebote por defecto y los 21 hoyos
-  revalidados) terminado. Siguiente: Las Cascadas o El Torneo.
+- Prompt actual: "21" del usuario (sonido, efectos visuales y tutorial del golpe) terminado. Siguiente:
+  ajustar los sonidos escuchándolos (F1 → Sonido), Las Cascadas o El Torneo.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1715,6 +1814,11 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
   - "20c" del usuario: `WALL_JOINT_FIX = 1` por defecto ("Actual + uniones limpias"); el selector de
     rebote solo en desarrollo; `test:bounce` con la prueba de uniones (16 pruebas, sin avisos); los 21
     hoyos revalidados sin cambiar ninguno.
+  - "21" del usuario: sonido sintetizado (36 sonidos, posicional, 24 voces, M, buses y volúmenes en
+    Opciones), evento `'rebote'` limitado, rodar y obstáculos calculados en el cliente, música por tema
+    (apagada por defecto), estelas, partículas, temblor de cámara, tutorial animado del golpe clásico,
+    F1 → Sonido y `npm run test:audio` (7 pruebas). La simulación no cambia: `sim` y `test:holes` dan lo
+    mismo que antes.
 - Notas:
   - **Ventanas tras el 20c** (uniones de pared limpias; `test:holes -- --ventanas` antes y después; 0
     fallos y 0 avisos, ningún hoyo ni ruta cambiados; las notas de cada hoyo de abajo son las de antes

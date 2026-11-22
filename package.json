@@ -21,7 +21,8 @@
     "test:holes": "node scripts/testHoles.js",
     "test:stroke": "node scripts/testClassicStroke.js",
     "test:collision": "node scripts/testCollision.js",
-    "test:bounce": "node scripts/testBounce.js"
+    "test:bounce": "node scripts/testBounce.js",
+    "test:audio": "node scripts/testAudio.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

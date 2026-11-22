@@ -23,10 +23,15 @@ import { createColliderView } from './debug.js';
 import { getTheme } from './themes/index.js';
 import { createRoofFade } from './roofFade.js';
 import { createHoleDecor } from './holeDecor.js';
+import { createParticles } from './effects/particles.js';
+import { createTrails } from './effects/trails.js';
+import { createRolling } from './audio/rolling.js';
+import { createObstacleSounds } from './audio/obstacleSounds.js';
 
 // putterOptions: { input, getBall, getMaxShotSpeed, canAim } (ver putter.js)
 // themeName: para ver el hoyo con otro tema (solo desarrollo: golf.tema); si no, el del hoyo
-export function createWorld({ scene, renderer, camera, holeData, quality, getBallColor, putterOptions, themeName = null }) {
+// audio (prompt 21): el motor de sonido (rodar y obstáculos de este hoyo); qualityName: 'baja'…
+export function createWorld({ scene, renderer, camera, holeData, quality, qualityName = 'media', getBallColor, putterOptions, themeName = null, audio = null }) {
   const theme = getTheme(themeName ?? holeData.tema);
   const root = new THREE.Group();
   scene.add(root);
@@ -68,6 +73,22 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
   const colliders = createColliderView(course);
   root.add(colliders.object);
 
+  // Prompt 21: efectos (estelas y partículas) y sonidos que se calculan aquí (rodar, obstáculos)
+  const particles = createParticles(root);
+  const trails = createTrails(root, getBallColor);
+  const rolling = audio ? createRolling({ engine: audio, course }) : null;
+  const obstacleSounds = audio ? createObstacleSounds({ engine: audio, obstacles: course.obstacles }) : null;
+  const setEffectsQuality = (name) => {
+    particles.setQuality(name);
+    trails.setQuality(name);
+  };
+  setEffectsQuality(qualityName);
+  const setViewport = () => {
+    particles.setViewportHeight(renderer.domElement.height);
+    trails.setViewportHeight(renderer.domElement.height);
+  };
+  setViewport();
+
   let elapsed = 0;
 
   return {
@@ -80,7 +101,33 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
     readyRing,
     followCamera,
     putter,
-    applyQuality: (preset) => environment.applyQuality(preset),
+    applyQuality: (preset, name) => {
+      environment.applyQuality(preset);
+      if (name) setEffectsQuality(name);
+    },
+    particles,
+    trails,
+    setViewport,
+
+    // Prompt 21: estelas, rodar y sonidos de los obstáculos (balls: lo que se dibuja; listener: la cámara)
+    updateFeedback(balls, dt, holeTime, listener, myId) {
+      trails.update(balls, dt);
+      particles.update(dt);
+      rolling?.update(balls, dt, listener, myId);
+      obstacleSounds?.update(holeTime, listener);
+    },
+    // Efectos visuales de los eventos: polvo, chispas, gotas y confeti
+    onFeedbackEvent(event) {
+      if (event.type === 'rebote') {
+        if (event.tipo === 'suelo' && event.velocidad > 2) particles.dust(event.position, event.superficie, event.velocidad);
+        else if (event.tipo === 'pared' && event.superficie === 'piedra' && event.velocidad > 2.5) particles.sparks(event.position, event.velocidad);
+        else if (event.tipo === 'pared' && event.velocidad > 4) particles.dust(event.position, event.superficie, event.velocidad * 0.5);
+      } else if (event.type === 'obstaculo' && event.tipo === 'agua') {
+        particles.droplets(event.position, event.accion === 'hundida' ? 4 : 2);
+      } else if (event.type === 'embocada' && course.hole) {
+        particles.confetti(course.hole.position, event.strokes === 1);
+      }
+    },
 
     // holeTime: tiempo del hoyo en el instante que se dibuja (el de las bolas), para los obstáculos
     update(dt, holeTime) {
@@ -103,6 +150,10 @@ export function createWorld({ scene, renderer, camera, holeData, quality, getBal
     // Quita todo de la escena y libera la memoria de la tarjeta gráfica
     dispose() {
       putter.cancel();
+      rolling?.dispose();
+      obstacleSounds?.dispose();
+      particles.dispose();
+      trails.dispose();
       colliders.dispose();
       scene.remove(root);
       root.traverse((object) => {

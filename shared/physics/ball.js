@@ -9,7 +9,7 @@
 // pegado a su plataforma), apoyada en una posición exacta y sin nada acumulado. Así el mismo golpe
 // da SIEMPRE lo mismo, da igual cuánto tiempo lleve quieta (ver restBall).
 
-import { BALL_RADIUS, CUP_DEPTH, DEFAULT_FLOOR_MATERIAL } from '../constants.js';
+import { BALL_RADIUS, CUP_DEPTH, DEFAULT_FLOOR_MATERIAL, BOUNCE_SOUND_SPEED, BOUNCE_EVENT_COOLDOWN, BOUNCE_EVENT_MAX } from '../constants.js';
 import { applyBallMaterial } from './materials.js';
 import { handleWater } from './water.js';
 import { runObstacleActions, updateCapture } from './obstacleActions.js';
@@ -553,7 +553,7 @@ function solverContacts(ctx, ball) {
 // es un contacto "predictivo" de una superficie que aún no toca, o que ya ha dejado de tocar).
 // Si dos triángulos con la misma normal tocan a la vez, el segundo ya no cambia nada.
 const MIN_SOLVER_PUSH = 0.1; // m/s: menos que esto es solo la gravedad de un paso
-function bounce(ctx, ball, { material, normal, handle }, params) {
+function bounce(ctx, ball, { material, normal, handle, tag }, params) {
   const before = dot(ball.velocityBefore, normal);
   const impact = -before;
   if (impact <= params.BOUNCE_THRESHOLD) return;
@@ -567,6 +567,32 @@ function bounce(ctx, ball, { material, normal, handle }, params) {
   if (current >= target) return;
   const push = target - current;
   ball.body.setLinvel({ x: v.x + normal.x * push, y: v.y + normal.y * push, z: v.z + normal.z * push }, true);
+  bounceEvent(ctx, ball, impact, material, tag === 'pared' || normal.y < 0.7 ? 'pared' : 'suelo');
+}
+
+// Prompt 21: aviso 'rebote' para el sonido y los efectos del cliente. Solo AVISA: lee la bola pero no
+// cambia nada de la simulación (ball.sound no lo usa la física). Limitado por bola: un enfriamiento y un
+// "cubo de fichas" de BOUNCE_EVENT_MAX por segundo
+function bounceEvent(ctx, ball, impact, material, tipo) {
+  if (impact < BOUNCE_SOUND_SPEED) return;
+  const t = ctx.time + ctx.params.PHYSICS_STEP;
+  const sound = (ball.sound ??= { last: -Infinity, refill: t, tokens: BOUNCE_EVENT_MAX });
+  sound.tokens = Math.min(BOUNCE_EVENT_MAX, sound.tokens + (t - sound.refill) * BOUNCE_EVENT_MAX);
+  sound.refill = t;
+  if (t - sound.last < BOUNCE_EVENT_COOLDOWN || sound.tokens < 1) return;
+  sound.tokens -= 1;
+  sound.last = t;
+  const p = ball.body.translation();
+  const mm = (x) => Math.round(x * 1000) / 1000;
+  ctx.events.push({
+    type: 'rebote',
+    id: ball.id,
+    position: { x: mm(p.x), y: mm(p.y), z: mm(p.z) },
+    velocidad: Math.round(impact * 100) / 100,
+    superficie: material,
+    tipo,
+    t: Math.round(t * 10000) / 10000,
+  });
 }
 
 // Ajuste arcade para los rebotes: al chocar con una pared la velocidad cambia de sentido,

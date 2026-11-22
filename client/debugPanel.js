@@ -6,6 +6,7 @@ import GUI from 'lil-gui';
 import { PHYSICS_PARAM_NAMES, SURFACE_FIELDS, defaultParams } from '@shared/physics/params.js';
 import { C2S } from '@shared/protocol.js';
 import { BOUNCE_PRESETS, currentBouncePreset, bouncePresetConstants } from '@shared/physics/bouncePresets.js';
+import { createSoundFolder } from './audio/soundPanel.js';
 import { BALL_RADIUS } from '@shared/constants.js';
 import { shotParams } from './putter.js';
 import { settings } from './settings.js';
@@ -85,7 +86,7 @@ const SETTINGS_RANGES = {
 // onLoadHole(id): pedir al servidor que todos pasen a jugar ese hoyo ('lab', 'hole01'…)
 // onQualityChange(nombre): se ha elegido otra calidad gráfica
 // onToggle(visible): el panel se ha abierto o cerrado (empieza cerrado)
-export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityChange, onToggle }) {
+export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityChange, onToggle, audio = null }) {
   const gui = new GUI({ title: 'Ajustes (F1)' });
 
   gui.add({ skip: onSkipHole }, 'skip').name('Saltar hoyo');
@@ -165,6 +166,8 @@ export function createDebugPanel({ network, onSkipHole, onLoadHole, onQualityCha
   const lab = createLabFolder(gui, { network, onLoadHole });
   // Prompt 20c: el selector de rebote, solo en desarrollo (en modo partida el servidor lo ignoraría)
   const bounce = import.meta.env.DEV ? createBounceFolder(gui, { network, physicsParams }) : null;
+  // Prompt 21: escuchar y ajustar cada sonido (solo desarrollo)
+  if (import.meta.env.DEV && audio) createSoundFolder(gui, { audio, copyText });
 
   gui.add({ copy: () => copyConstants(physicsParams) }, 'copy').name('Copiar constantes');
 

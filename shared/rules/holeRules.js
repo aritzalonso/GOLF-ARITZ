@@ -25,6 +25,7 @@
 //   { type: 'maximo', id, strokes }
 //   { type: 'tiempo', id, strokes }               (se acabó el tiempo: máximos + 2)
 //   { type: 'obstaculo', tipo, obstaculo, id, accion, position, t }  (un obstáculo ha actuado)
+//   { type: 'rebote', id, position, velocidad, superficie, tipo: 'pared' | 'suelo', t }   (prompt 21: para el sonido)
 //   { type: 'empujada', id, por }   (prompt 20: la bola parada de id la ha movido la bola de por)
 //   { type: 'choqueBolas', ids, position, fuerza }   (dos bolas han chocado)
 //
@@ -94,7 +95,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     player.knocked = null;
     player.strokes++;
     player.movingTime = 0;
-    events.push({ type: 'golpe', id, strokes: player.strokes });
+    events.push({ type: 'golpe', id, strokes: player.strokes, velocidad: Math.round(speed * 100) / 100 }); // velocidad: para el sonido (prompt 21)
     return true;
   }
 
@@ -149,7 +150,7 @@ export function createHoleRules(physics, course, holeData, config = {}) {
     // 1. Lo que ha pasado en la física
     for (const event of physics.drainEvents()) {
       // Un obstáculo ha actuado (o salpicadura en el agua): se reenvía tal cual a los clientes
-      if (event.type === 'obstaculo' || event.type === 'choqueBolas') {
+      if (event.type === 'obstaculo' || event.type === 'choqueBolas' || event.type === 'rebote') {
         events.push(event);
         continue;
       }

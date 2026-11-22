@@ -46,9 +46,13 @@ import { createConnectionNotice } from './ui/connection.js';
 import { createEntryScreen } from './ui/entry.js';
 import { createLobbyScreen } from './ui/lobby.js';
 import { createChat } from './ui/chat.js';
-import { showSideNotice, showBigNotice } from './ui/notices.js';
+import { showSideNotice } from './ui/notices.js';
 import { GAME_NAME } from './gameInfo.js';
 import { THEMES } from './themes/index.js';
+import { createAudioEngine } from './audio/engine.js'; // prompt 21: sonido, música y tutorial
+import { createGameSounds } from './audio/gameSounds.js';
+import { createMusic } from './audio/music.js';
+import { createStrokeTutorial } from './ui/strokeTutorial.js';
 
 // Tema con el que se ve el hoyo en este navegador (solo desarrollo: golf.tema). null = el del hoyo
 let themeOverride = null;
@@ -68,16 +72,64 @@ const camera = createCamera();
 const debugCamera = createDebugCamera(camera, renderer.domElement);
 const input = createInput(renderer.domElement);
 
+// --- Prompt 21: sonido ---
+// El navegador no deja sonar nada hasta que el jugador hace algo: el primer clic o tecla lo activa
+const audio = createAudioEngine();
+const sounds = createGameSounds({ engine: audio, getContext: () => soundContext() });
+const music = createMusic({ engine: audio });
+const tutorial = createStrokeTutorial();
+const unlockAudio = () => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio, true);
+window.addEventListener('keydown', unlockAudio, true);
+window.addEventListener('click', unlockAudio, true);
+// Clic de cualquier botón de la interfaz
+document.addEventListener('click', (event) => event.target.closest?.('button') && sounds.ui('clic'), true);
+function applyAudioPreferences() {
+  audio.setVolume('general', preferences.volGeneral);
+  audio.setVolume('efectos', preferences.volEfectos);
+  audio.setVolume('interfaz', preferences.volEfectos);
+  audio.setVolume('musica', preferences.volMusica);
+  music.setEnabled(preferences.musica);
+}
+applyAudioPreferences();
+// Lo que el sonido necesita saber del juego: quién eres, dónde está cada bola, el hoyo y los obstáculos
+function soundContext() {
+  return {
+    myId: me?.id ?? null,
+    ballPosition: (id) => world?.ballsView.getPosition(id) ?? null,
+    holePosition: world?.course.hole?.position ?? null,
+    obstacle: (id) => world?.course.obstacles.find((o) => o.id === id) ?? null,
+  };
+}
+// M: silenciar todo (o volver a oírlo)
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyM' || event.repeat || event.target.closest?.('input, textarea, select')) return;
+  const muted = audio.toggleMute();
+  showSideNotice(muted ? 'Sonido silenciado (M para volver a oírlo)' : 'Sonido activado', { icon: 'info' });
+});
+
 const hud = createHud();
 const menu = createMenu({
-  onPlay: () => input.requestLock(),
+  // Prompt 21: la primera vez que se juega en clásico, antes de empezar, el tutorial del golpe
+  onPlay: async () => {
+    if (screen === 'juego' && preferences.modoGolpe === 'clasico' && !preferences.tutorialVisto) {
+      await tutorial.show();
+      saveOptions({ tutorialVisto: true });
+    }
+    return input.requestLock();
+  },
   onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY),
   onEndHole: () => network.send(C2S.END_HOLE),
   onOptions: () => options.open(),
   getStrokeMode: () => preferences.modoGolpe,
 });
 // Prompt 19: menú de opciones (pausa y sala) y cámara libre (V)
-const options = createOptions({ onQuality: (name) => changeQuality(name), getQuality: () => settings.QUALITY });
+const options = createOptions({
+  onQuality: (name) => changeQuality(name),
+  getQuality: () => settings.QUALITY,
+  onChange: () => applyAudioPreferences(),
+  onTutorial: () => tutorial.show(),
+});
 const freeCamera = createFreeCamera(camera);
 const connection = createConnectionNotice();
 const fps = createFpsCounter();
@@ -88,6 +140,8 @@ const match = createMatchView({
   onNext: () => network.send(C2S.NEXT),
   onPlayAgain: () => network.send(C2S.PLAY_AGAIN),
   onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY),
+  // Prompt 21: cuenta atrás de los últimos 30 s (tic suave; los 5 últimos, más agudo)
+  onTick: (seconds) => sounds.ui(seconds <= 5 ? 'ticAgudo' : 'tic'),
 });
 setupWireframeToggle(scene);
 setupColliderToggle();
@@ -137,11 +191,14 @@ const amHost = () => Boolean(me && lobby?.anfitrion === me.id);
 const network = createNetwork({
   onConnect: () => (firstLobbyAfterConnect = true),
   onLobby: handleLobby,
-  onChat: (message) => chat.add(message),
+  onChat: (message) => {
+    chat.add(message);
+    if (message.id !== me?.id) sounds.ui('chat');
+  },
   onGame: handleGame,
   onWelcome: handleWelcome,
   onSnapshot: (snapshot) => buffer.push(snapshot),
-  onEvent: (event) => handleGameEvent(event, { world, myId: me?.id, nameOf }),
+  onEvent: (event) => handleGameEvent(event, { world, myId: me?.id, nameOf, sounds }),
   onPlayers: setPlayers,
   onShotStats: (stats) => {
     // Solo en desarrollo: medidas de tu último golpe (panel F1 → Laboratorio, y golf.ultimoGolpe)
@@ -189,6 +246,8 @@ function setScreen(name) {
 function handleGame(state) {
   const entered = match.setGame(state);
   if (!me) return;
+  if (entered === 'resultados') sounds.ui('resultados');
+  if (entered === 'final') sounds.ui('podio');
   if (entered === 'final') setScreen('final');
   // Entre hoyos se suelta el cursor para poder pulsar "Siguiente" o mirar el marcador
   if (entered === 'resultados') {
@@ -287,6 +346,8 @@ function ensureWorld(holeData) {
     holeData,
     themeName: themeOverride,
     quality: QUALITY_PRESETS[settings.QUALITY],
+    qualityName: settings.QUALITY,
+    audio,
     getBallColor: colorOf,
     putterOptions: {
       input,
@@ -297,10 +358,17 @@ function ensureWorld(holeData) {
       // Prompt 19: modo de golpe y sensibilidad del palo de las opciones; la fuerza dada, un momento
       getMode: () => preferences.modoGolpe,
       getClubSensitivity: () => preferences.sensPalo,
-      onShot: (percent) => preferences.mostrarFuerza && hud.showShotPower(percent),
+      onShot: (percent) => {
+        if (preferences.mostrarFuerza) hud.showShotPower(percent);
+        // Prompt 21: el sonido del palo (al momento, en tu pantalla) y el temblor en los golpes fuertes
+        sounds.shot(percent / 100);
+        if (preferences.temblor && percent >= 80) world.followCamera.shake(0.3 + ((percent - 80) / 20) * 0.7);
+        if (preferences.pistasGolpe < 3) saveOptions({ pistasGolpe: preferences.pistasGolpe + 1 });
+      },
     },
   });
   if (me) world.readyRing.setColor(colorOf(me.id));
+  music.setTheme(themeOverride ?? holeData.tema);
 }
 
 function setPlayers(list) {
@@ -374,6 +442,7 @@ const panel = createDebugPanel({
   onLoadHole: (holeId) => loadHoleForEveryone(holeId),
   onQualityChange: changeQuality,
   onToggle: (visible) => fps.setVisible(visible), // los FPS solo se ven con el panel abierto
+  audio,
 });
 
 // Calidad elegida en el panel: se aplica en vivo y se guarda para la próxima vez.
@@ -381,7 +450,7 @@ const panel = createDebugPanel({
 function changeQuality(name) {
   const preset = QUALITY_PRESETS[name];
   settings.QUALITY = name;
-  world?.applyQuality(preset);
+  world?.applyQuality(preset, name);
   setTextureSize(preset.textureSize); // redibuja las texturas ya generadas, en el mismo objeto
   saveQuality(name);
   if (preset.antialias !== quality.antialias) {
@@ -430,6 +499,17 @@ if (import.meta.env.DEV) {
     saltarHoyo: () => network.send(C2S.DEBUG_SKIP_HOLE), // termina el hoyo ya
     tiempo: (segundos) => network.send(C2S.DEBUG_SET_TIME, { segundos }), // tiempo que le queda al hoyo
     terminarPartida: () => network.send(C2S.DEBUG_END_GAME), // directo a la clasificación final
+    // Prompt 21: sonido y efectos
+    audio, // el motor (golf.audio.voices, golf.audio.running…)
+    sonido: (id) => (audio.unlock(), audio.play(id, { own: true })), // golf.sonido('copa')
+    efectos(on = true) {
+      // Para medir los FPS: sin estelas, partículas ni sonido
+      effectsEnabled = Boolean(on);
+      if (!effectsEnabled) world?.updateFeedback(NO_BALLS, 0, null, camera.position, null);
+      if (audio.muted === effectsEnabled) audio.toggleMute();
+      return effectsEnabled;
+    },
+    tutorial: () => tutorial.show(),
     // Cámara de depuración en un sitio fijo, para hacer capturas: golf.vista({ x, y, z }, { x, y, z })
     vista(position, target) {
       if (!debugCamera.active) toggleDebugCamera();
@@ -485,11 +565,22 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  world?.setViewport(); // tamaño de las partículas y estelas
 });
 
 // --- Bucle principal ---
 
 const timer = new THREE.Timer();
+const NO_BALLS = new Map();
+let effectsEnabled = true; // golf.efectos(false) los quita (solo para medir)
+const listenerRight = new THREE.Vector3();
+let lastIntroProgress = null;
+// El "oído" del sonido posicional: la cámara (su posición y hacia dónde queda su derecha)
+function updateListener() {
+  camera.updateMatrixWorld();
+  listenerRight.setFromMatrixColumn(camera.matrixWorld, 0);
+  audio.setListener(camera.position, listenerRight);
+}
 const lastPosition = new THREE.Vector3();
 let estimatedSpeed = 0;
 
@@ -505,11 +596,8 @@ function updateGame(delta) {
     if (on) world.putter.cancel();
     else world.followCamera.snap();
   }
-  // La primera vez que se juega en clásico, un aviso corto con el gesto
-  if (input.locked && preferences.modoGolpe === 'clasico' && !preferences.ayudaClasicoVista && gameState() === 'jugando') {
-    showBigNotice('Golpe clásico', 'Mantén clic, lleva el ratón hacia ti y empújalo hacia delante: la fuerza es la velocidad del palo', 'blue');
-    saveOptions({ ayudaClasicoVista: true });
-  }
+  // Prompt 21: pista del golpe clásico en los 3 primeros golpes (el tutorial sale al pulsar "Jugar")
+  tutorial.setHint(input.locked && preferences.modoGolpe === 'clasico' && preferences.pistasGolpe < 3 && canAim() && !world.putter.busy);
   if (!chat.isOpen && (input.keyPressed('KeyT') || input.keyPressed('Enter'))) openChat();
 
   // Bolas: se dibujan un poco en el pasado, interpolando entre instantáneas del servidor.
@@ -568,6 +656,13 @@ function updateGame(delta) {
   // Anillo de "lista para golpear"
   world.readyRing.update(delta, myPosition, canAim() && !world.putter.busy);
 
+  // Prompt 21: el oído está en la cámara; estelas, partículas, rodar y obstáculos
+  updateListener();
+  if (effectsEnabled) world.updateFeedback(balls, delta, holeTime, camera.position, me.id);
+  // Al acabar la presentación, el "¡empieza!"
+  if (lastIntroProgress !== null && introProgress === null && estado !== 'resultados') sounds.ui('inicioHoyo');
+  lastIntroProgress = introProgress;
+
   // Nombres sobre las bolas de los demás
   const others = [...balls.keys()].filter((id) => id !== me.id);
   nameTags.update(
@@ -588,6 +683,8 @@ function updateLobby(delta) {
   lobbyTime += delta;
   orbitCamera(camera, world.course.bounds, lobbyTime);
   world.readyRing.update(delta, null, false);
+  tutorial.setHint(false);
+  world.updateFeedback(NO_BALLS, delta, null, camera.position, null); // en la sala, sin sonidos del hoyo
   world.update(delta, lobbyTime);
 }
 
