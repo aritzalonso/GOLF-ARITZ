@@ -29,11 +29,17 @@ import valle6 from './valle6.js';
 import cascadas1 from './cascadas1.js'; // Las Cascadas (prompt 22a)
 import cascadas2 from './cascadas2.js';
 import cascadas3 from './cascadas3.js';
+import cascadas4 from './cascadas4.js'; // prompt 22b
+import cascadas5 from './cascadas5.js';
+import cascadas6 from './cascadas6.js';
 
 export const HOLES = {
   [cascadas1.id]: cascadas1,
   [cascadas2.id]: cascadas2,
   [cascadas3.id]: cascadas3,
+  [cascadas4.id]: cascadas4,
+  [cascadas5.id]: cascadas5,
+  [cascadas6.id]: cascadas6,
   [valle1.id]: valle1,
   [valle2.id]: valle2,
   [valle3.id]: valle3,

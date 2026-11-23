@@ -48,10 +48,10 @@ export const COURSES = {
   cascadas: {
     id: 'cascadas',
     nombre: 'Las Cascadas',
-    descripcion: 'Un bosque con agua por todas partes: piedras en el río, corrientes y un lago de nenúfares.',
+    descripcion: 'Un bosque con agua por todas partes: piedras en el río, corrientes, un lago de nenúfares, una cueva tras la cascada y el gran salto.',
     tema: 'cascadas',
     dificultad: 4,
-    hoyos: ['cascadas1', 'cascadas2', 'cascadas3'], // 22a: 1-3
+    hoyos: ['cascadas1', 'cascadas2', 'cascadas3', 'cascadas4', 'cascadas5', 'cascadas6'], // 22a: 1-3; 22b: 4-6
   },
   torneo: {
     id: 'torneo',
