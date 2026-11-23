@@ -319,6 +319,7 @@ function testShotWindows(holeId, field = 'rutaPrueba') {
   const route = data[field] ?? [];
   const lines = [];
   const warnings = [];
+  const widths = []; // anchos de ventana de fuerza (prompt 23b: para la comprobación K)
   route.forEach((shot, index) => {
     if (shot.velocidad === undefined) return;
     const works = (percent) => {
@@ -338,9 +339,10 @@ function testShotWindows(holeId, field = 'rutaPrueba') {
     const width = to - from + 2.5; // cada prueba representa un tramo de 2,5 %
     const text = `golpe ${index + 1}${shot.momento ? ' (con momento)' : ''}: ${from} %–${to} % (${width} %)`;
     lines.push(text);
+    widths.push(width);
     if (width < SAFE_WINDOW) warnings.push(`J. ${text}: menos del ${SAFE_WINDOW} % (camino seguro)`);
   });
-  return { lines, warnings, timing: testShotTiming(data, route) };
+  return { lines, warnings, widths, timing: testShotTiming(data, route) };
 }
 
 // --- J de tiempo (prompt 17b) ---
@@ -352,6 +354,7 @@ const TIME_STEPS = 40;
 function testShotTiming(data, route) {
   const lines = [];
   const problems = [];
+  const percents = [];
   route.forEach((shot, index) => {
     if (!shot.momento) return;
     const { periodo, desde } = shot.momento;
@@ -382,9 +385,56 @@ function testShotTiming(data, route) {
     const from = ((first * periodo) / TIME_STEPS).toFixed(2);
     const text = `golpe ${index + 1}: ${count ? `desde ${from} s, ` : ''}${seconds.toFixed(2)} s de ${Number(periodo.toFixed(2))} s (${percent} %)`;
     lines.push(text);
+    percents.push(percent);
     if (percent < SAFE_TIME) problems.push(`${text}: menos del ${SAFE_TIME} % del ciclo (camino seguro)`);
   });
-  return { lines, problems, info: lines.length ? `${lines.length} golpe(s) con momento` : 'sin golpes con momento' };
+  return { lines, problems, percents, info: lines.length ? `${lines.length} golpe(s) con momento` : 'sin golpes con momento' };
+}
+
+// --- K. El atajo es más estrecho que el camino seguro (prompt 23b) ---
+// Tres medidas, para el primer golpe de cada ruta que lleva ángulo: la tolerancia de puntería (grados a cada lado en
+// los que la ruta sigue emboca en par), la ventana de fuerza más estrecha de la ruta y la ventana de momento más
+// estrecha. El atajo tiene que ser MÁS ESTRECHO que el camino seguro en alguna de las tres, y no puede ahorrar más de
+// 2 golpes. Se imprime la tabla.
+function aimTolerance(data, route) {
+  const index = route.findIndex((shot) => shot.angulo !== undefined);
+  if (index < 0) return null;
+  const works = (delta) => {
+    const shots = route.map((s, j) => (j === index ? { ...s, angulo: s.angulo + delta } : s));
+    const r = playShots(data, shots);
+    return r.holedAt !== null && r.strokes <= data.par;
+  };
+  if (!works(0)) return 0;
+  let up = 0;
+  let down = 0;
+  while (up < 20 && works(up + 1)) up++;
+  while (down < 20 && works(-(down + 1))) down++;
+  return Math.min(up, down);
+}
+function testShortcutTightness(holeId) {
+  const data = getHole(holeId);
+  if (!data.rutaAtajo || !data.rutaPrueba) return null;
+  const measure = (field) => {
+    const w = testShotWindows(holeId, field);
+    return {
+      force: w.widths.length ? Math.min(...w.widths) : null,
+      time: w.timing.percents.length ? Math.min(...w.timing.percents) : null,
+      aim: aimTolerance(data, data[field]),
+      strokes: playShots(data, data[field]).strokes,
+    };
+  };
+  const safe = measure('rutaPrueba');
+  const shortcut = measure('rutaAtajo');
+  const problems = [];
+  const narrower = [];
+  if (shortcut.force !== null && safe.force !== null && shortcut.force < safe.force) narrower.push('fuerza');
+  if (shortcut.time !== null && safe.time !== null && shortcut.time < safe.time) narrower.push('momento');
+  if (shortcut.aim !== null && safe.aim !== null && shortcut.aim < safe.aim) narrower.push('puntería');
+  if (narrower.length === 0) problems.push(`el atajo no es más estrecho que el camino seguro en nada (seguro: fuerza ${safe.force} %, momento ${safe.time ?? '—'} %, puntería ±${safe.aim}°; atajo: fuerza ${shortcut.force ?? '—'} %, momento ${shortcut.time ?? '—'} %, puntería ±${shortcut.aim}°)`);
+  const saved = safe.strokes - shortcut.strokes;
+  if (saved > 2) problems.push(`el atajo ahorra ${saved} golpes (máximo 2 en El Torneo)`);
+  const fmt = (m) => `fuerza ${m.force ?? '—'} %, momento ${m.time ?? '—'} %, puntería ±${m.aim ?? '—'}°, ${m.strokes} golpes`;
+  return { problems, info: `seguro [${fmt(safe)}] · atajo [${fmt(shortcut)}] → más estrecho en: ${narrower.join(', ') || 'nada'}; ahorra ${saved}` };
 }
 
 function testJumpWindows(holeId) {
@@ -602,6 +652,10 @@ for (const holeId of onlyFlow ? [] : holeIds) {
     for (const warning of shotWindows.warnings) warn(prefix ? warning.replace('J. ', `J. ${prefix}`) : warning);
     for (const line of shotWindows.timing.lines) console.log(`  ·      J. ${prefix}tiempo, ${line}`);
     if (shotWindows.timing.lines.length) report(`J. Ventanas de tiempo del ${prefix ? 'camino alternativo' : 'camino seguro'} (≥ ${SAFE_TIME} % del ciclo)`, shotWindows.timing);
+  }
+  if (runShotWindows && holeId.startsWith('torneo')) {
+    const tight = testShortcutTightness(holeId);
+    if (tight) report('K. El atajo es más estrecho que el camino seguro y ahorra ≤ 2 golpes', tight);
   }
   const shortcuts = randomHoleInOnes(data);
   if (shortcuts.length === 0) console.log('  ·      G. Atajos: ningún golpe al azar desde la salida emboca de un golpe (400 probados)');

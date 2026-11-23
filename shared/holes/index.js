@@ -35,6 +35,9 @@ import cascadas6 from './cascadas6.js';
 import torneo1 from './torneo1.js'; // El Torneo (prompt 23a)
 import torneo2 from './torneo2.js';
 import torneo3 from './torneo3.js';
+import torneo4 from './torneo4.js'; // prompt 23b
+import torneo5 from './torneo5.js';
+import torneo6 from './torneo6.js';
 
 export const HOLES = {
   [cascadas1.id]: cascadas1,
@@ -46,6 +49,9 @@ export const HOLES = {
   [torneo1.id]: torneo1,
   [torneo2.id]: torneo2,
   [torneo3.id]: torneo3,
+  [torneo4.id]: torneo4,
+  [torneo5.id]: torneo5,
+  [torneo6.id]: torneo6,
   [valle1.id]: valle1,
   [valle2.id]: valle2,
   [valle3.id]: valle3,

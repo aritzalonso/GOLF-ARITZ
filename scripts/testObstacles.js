@@ -510,7 +510,7 @@ const collidersOf = (data) => {
   const [obstacle] = buildObstacles({ obstaculos: [{ x: 0, z: 0, ...data }] }, () => {});
   return JSON.stringify(Object.fromEntries(obstacle.bodies.map((b) => [b.name, b.colliders])));
 };
-test('19. Los aspectos (rastrillo, noria, catapulta, runas, raíles, grano, compuerta, molinillo, esclusa, corriente, tronco, hoja, lanza y valla) chocan igual que el original', () => {
+test('19. Los aspectos (rastrillo, noria, catapulta, runas, raíles, grano, compuerta, molinillo, esclusa, corriente, tronco, hoja, lanza, valla, martillo, fuelle, mesa, carro, feria y yunque) chocan igual que el original', () => {
   const problems = [];
   const pairs = [
     [{ tipo: 'puerta' }, { tipo: 'puerta', aspecto: 'rastrillo' }],
@@ -531,6 +531,14 @@ test('19. Los aspectos (rastrillo, noria, catapulta, runas, raíles, grano, comp
     // Prompt 23a (El Torneo): la lanza y la valla de justas
     [{ tipo: 'barra', largo: 1.8 }, { tipo: 'barra', largo: 1.8, aspecto: 'lanza' }],
     [{ tipo: 'paja', largo: 1.8, fondo: 0.45, alto: 0.9 }, { tipo: 'paja', largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'valla' }],
+    // Prompt 23b (El Torneo, hoyos 4-6): martillo de forja, fuelle, mesa de forja, carro (ariete y plataforma), puerta de feriante y yunque
+    [{ tipo: 'pendulo', cabeza: 'martillo' }, { tipo: 'pendulo', aspecto: 'martillo' }],
+    [{ tipo: 'ventilador', fuerza: 8 }, { tipo: 'ventilador', fuerza: 8, aspecto: 'fuelle' }],
+    [{ tipo: 'cinta', velocidadCinta: 2, largo: 3.8 }, { tipo: 'cinta', velocidadCinta: 2, largo: 3.8, aspecto: 'mesa' }],
+    [{ tipo: 'ariete' }, { tipo: 'ariete', aspecto: 'carro' }],
+    [{ tipo: 'plataforma', destino: { x: 0, z: -1, nivel: 0 }, barandas: ['E', 'O'] }, { tipo: 'plataforma', destino: { x: 0, z: -1, nivel: 0 }, barandas: ['E', 'O'], aspecto: 'carro' }],
+    [{ tipo: 'teletransporte', nombre: 'A', destino: 'B' }, { tipo: 'teletransporte', nombre: 'A', destino: 'B', aspecto: 'feria' }],
+    [{ tipo: 'paja', largo: 1.8, fondo: 0.45, alto: 0.9 }, { tipo: 'paja', largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'yunque' }],
   ];
   for (const [normal, skin] of pairs) {
     // Los tags de color de los colisionadores no cuentan (no existen: el tag es 'pared' o 'suelo')
@@ -676,6 +684,47 @@ test('25. Trigal: la bola que entra en el trigo vuelve ("zona-fuera"); la del se
   if (intoWheat !== 'zona-fuera') problems.push(`hacia el trigo: ${intoWheat ?? 'no sale'}`);
   if (alongPath) problems.push(`por el sendero sale "${alongPath}"`);
   return { problems, info: `trigo: ${intoWheat}; sendero: ${alongPath ?? 'sigue en juego'}` };
+});
+
+// Prompt 23b: las brasas de la herrería son zona prohibida: una bola que rueda sobre ellas vuelve a su último golpe
+// con el motivo 'brasas'; una que rueda por el suelo de al lado, no
+test('27. Brasas: la bola que entra en ellas vuelve ("brasas"); la del suelo de al lado, no', () => {
+  const hole = {
+    id: 'prueba-brasas', nombre: 'brasas', par: 3, tema: 'torneo',
+    piezas: [
+      { tipo: 'salida', x: 0, z: 0, nivel: 0 },
+      { tipo: 'suelo', x: 1, z: 0, nivel: 0 },
+      { tipo: 'brasas', x: 2, z: 0, nivel: 0 },
+      { tipo: 'suelo', x: 3, z: 0, nivel: 0 },
+      { tipo: 'hoyo', x: 4, z: 0, nivel: 0 },
+      { tipo: 'suelo', x: 0, z: 1, nivel: 0 },
+      { tipo: 'suelo', x: 1, z: 1, nivel: 0 },
+      { tipo: 'suelo', x: 2, z: 1, nivel: 0 },
+      { tipo: 'suelo', x: 3, z: 1, nivel: 0 },
+    ],
+  };
+  const course = buildCourse(hole);
+  const run = (z, speed) => {
+    const world = createPhysics(RAPIER, course);
+    const rules = createHoleRules(world, course, hole, { maxStrokes: 99 });
+    rules.addPlayer('p');
+    world.placeBall('p', { x: 0, y: BALL_RADIUS, z });
+    rules.drainEvents();
+    rules.hit('p', { x: 1, z: 0 }, speed);
+    let reason = null;
+    for (let i = 0; i < 360 && !reason; i++) {
+      rules.step(world.params.PHYSICS_STEP);
+      for (const e of rules.drainEvents()) if (e.type === 'fuera') reason = e.reason;
+    }
+    world.dispose();
+    return reason;
+  };
+  const onCoals = run(0, 3); // por la fila de las brasas
+  const beside = run(2, 3); // por la fila de al lado
+  const problems = [];
+  if (onCoals !== 'brasas') problems.push(`sobre las brasas: ${onCoals ?? 'no sale'}`);
+  if (beside) problems.push(`por el suelo de al lado sale "${beside}"`);
+  return { problems, info: `brasas: ${onCoals}; suelo: ${beside ?? 'sigue en juego'}` };
 });
 
 // Prompt 19: las esclusas de valle6 bajan en diagonal (n8 → n4 y una casilla al sur). Una bola parada

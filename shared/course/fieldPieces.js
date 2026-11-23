@@ -101,4 +101,13 @@ const sendero = {
   },
 };
 
-export const FIELD_PIECES = { trigal, sendero };
+// Prompt 23b (El Torneo, la herrería): casilla de brasas. Misma idea que el trigal (zona prohibida, 1 cm por
+// debajo del camino, conecta por los 4 lados) con su propio tag 'brasas' para dibujarla como carbón al rojo
+const brasas = {
+  sides: [FLAT, FLAT, FLAT, FLAT],
+  build(ctx) {
+    return { parts: { brasas: [polygon(SQUARE, [], -FIELD_DROP)], base: [bottomPlate(SQUARE, ctx)] } };
+  },
+};
+
+export const FIELD_PIECES = { trigal, sendero, brasas };

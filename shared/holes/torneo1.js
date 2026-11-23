@@ -22,8 +22,8 @@ const N3 = 3;
 const N4 = 4;
 const TIERRA = { aspecto: 'tierra', soportes: 'roca' };
 const MADERA = { material: 'madera', aspecto: 'tablones', soportes: 'madera' };
-// Ciclo del rastrillo: abierta 5,35 + cerrada 3,5 + 2 × 0,575 de movimiento = 10 s
-const RASTRILLO = { tipo: 'puerta', aspecto: 'rastrillo', tiempoAbierta: 5.35, tiempoCerrada: 3.5, velocidad: 0.8 };
+// Ciclo del rastrillo (23b: más cerrado): abierta 3,3 + cerrada 5,55 + 2 × 0,575 de movimiento = 10 s
+const RASTRILLO = { tipo: 'puerta', aspecto: 'rastrillo', tiempoAbierta: 3.3, tiempoCerrada: 5.55, velocidad: 0.8 };
 
 export default {
   id: 'torneo1',
@@ -51,19 +51,18 @@ export default {
     { tipo: 'suelo', x: 1, z: 3, nivel: N2, ...TIERRA },
     { tipo: 'suelo', x: 0, z: 3, nivel: N2, ...TIERRA },
     { tipo: 'suelo', x: -1, z: 3, nivel: N2, ...TIERRA },
-    { tipo: 'suelo', x: -2, z: 3, nivel: N2, ...TIERRA },
-    { tipo: 'hoyo', x: -3, z: 3, nivel: N2, ...TIERRA },
-    { tipo: 'suelo', x: -4, z: 3, nivel: N2, ...TIERRA },
+    { tipo: 'hoyo', x: -2, z: 3, nivel: N2, ...TIERRA },
+    { tipo: 'suelo', x: -3, z: 3, nivel: N2, ...TIERRA },
     // El foso
     { tipo: 'hueco', x: 0, z: 2, nivel: N2, fondo: 'agua', abierto: ['N'] },
     { tipo: 'hueco', x: 2, z: 2, nivel: N2, fondo: 'agua' },
     { tipo: 'hueco', x: 2, z: 4, nivel: N2, fondo: 'agua' },
   ],
   obstaculos: [
-    { ...RASTRILLO, x: 3, z: 3, nivel: N2, rot: 270 },
+    { ...RASTRILLO, x: 3, z: 3, nivel: N2, rot: 270, desfase: -2.5 },
     // Topes de paja: PA, el fondo del campo y junto al foso
-    { tipo: 'paja', x: 5.39, z: 0, nivel: N3, rot: 90, largo: 1.8, fondo: 0.45, alto: 0.9 },
-    { tipo: 'paja', x: -4.39, z: 3, nivel: N2, rot: 90, largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'valla' },
+    { tipo: 'paja', x: 5.39, z: 0, nivel: N3, rot: 90, largo: 1.8, fondo: 0.45 },
+    { tipo: 'paja', x: -3.39, z: 3, nivel: N2, rot: 90, largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'valla' },
   ],
   decoracion: [
     // Banderines sobre el camino y tiendas y puestos a su lado (fuera de las casillas)
@@ -88,9 +87,9 @@ export default {
   ],
   rutaPrueba: [
     { angulo: 90, velocidad: 7, salto: { tipo: 'parada', nombre: 'A la plaza PA', zona: { x0: 5, x1: 5, z0: 0, z1: 0, nivel: N3 } } },
-    { angulo: 180, velocidad: 9, momento: { periodo: 10, desde: 0, hasta: 5 } },
-    { objetivo: { x: -2, z: 6 }, velocidad: 4.5 },
-    { objetivo: 'hoyo' },
+    { angulo: 180, velocidad: 9, momento: { periodo: 10, desde: 1, hasta: 4 } },
+    { angulo: 270, velocidad: 3.5 },
+    { objetivo: 'hoyo', velocidad: 2.5 },
   ],
   rutaAtajo: [
     { angulo: 180, velocidad: 6.5, salto: { nombre: 'El salto del foso', zona: { x0: 0, x1: 1, z0: 3, z1: 3, nivel: N2 } } },
@@ -98,7 +97,7 @@ export default {
     { objetivo: 'hoyo' },
   ],
   camara: [
-    { x: -3, z: 3, nivel: N2 },
+    { x: -2, z: 3, nivel: N2 },
     { x: 5, z: 3, nivel: N2 },
     { x: 5, z: 1, nivel: N2 },
     { x: 5, z: 0, nivel: N3 },

@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { TILE_SIZE, WALL_THICKNESS } from '../../constants.js';
-import { createBody, addBox, addCylinder, addSphere, addDecoration, addCollider, axisRotation } from '../parts.js';
+import { createBody, addBox, addCylinder, addSphere, addDecoration, addCollider, addCylinderCollider, axisRotation } from '../parts.js';
 
 const POST_X = TILE_SIZE / 2 + WALL_THICKNESS / 2; // los postes se apoyan en las paredes
 const BEAM_Y = 1.85;
@@ -21,10 +21,13 @@ export default {
     cabeza: { default: 'bola', options: ['bola', 'martillo'] },
     // Prompt 15: 'hacha' (hacha de doble hoja) o 'cuchilla' (media luna), con pórtico de piedra y
     // cadena. Con ellas no se usa 'cabeza'
-    aspecto: { default: 'clasico', options: ['clasico', 'hacha', 'cuchilla'] },
+    // Prompt 23b: 'martillo' = martillo de forja de herrero (mango largo y maza de hierro) que golpea un yunque
+    // en cada extremo; choca exactamente como el martillo clásico (cabeza 'martillo')
+    aspecto: { default: 'clasico', options: ['clasico', 'hacha', 'cuchilla', 'martillo'] },
   },
 
   build(p) {
+    if (p.aspecto === 'martillo') return buildForgeHammer();
     if (p.aspecto !== 'clasico') return buildBlade(p.aspecto);
     const arco = createBody(false);
     for (const sign of [-1, 1]) {
@@ -129,3 +132,31 @@ const extruded = (shape) => {
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: BLADE_THICK, bevelEnabled: false, curveSegments: 8 });
   return geometry.translate(0, 0, -BLADE_THICK / 2);
 };
+
+// Martillo de forja (prompt 23b): pórtico de vigas de hierro y madera oscura, un mango largo (la misma caja fina
+// que la varilla) y una maza de hierro (la misma caja del martillo clásico, addCollider); a cada lado del camino,
+// sobre la pared, un yunque decorativo donde "golpea" al llegar al extremo
+function buildForgeHammer() {
+  const arco = createBody(false);
+  for (const sign of [-1, 1]) {
+    addCylinderCollider(arco, { radius: 0.06, height: BEAM_Y, at: [sign * POST_X, BEAM_Y / 2, 0] });
+    addDecoration(arco, { geometry: new THREE.BoxGeometry(0.14, BEAM_Y, 0.14), at: [sign * POST_X, BEAM_Y / 2, 0], tag: 'hierro' });
+    addDecoration(arco, { geometry: new THREE.BoxGeometry(0.34, 0.16, 0.22), at: [sign * (POST_X + 0.28), 0.16, 0], tag: 'hierro' }); // yunque
+    addDecoration(arco, { geometry: new THREE.ConeGeometry(0.08, 0.2, 6).rotateZ(-sign * Math.PI / 2), at: [sign * (POST_X + 0.54), 0.2, 0], tag: 'hierro' }); // cuerno
+    addDecoration(arco, { geometry: new THREE.BoxGeometry(0.22, 0.14, 0.18), at: [sign * (POST_X + 0.28), 0.04, 0], tag: 'maderaOscura' });
+  }
+  addBox(arco, { size: [POST_X * 2 + 0.2, 0.12, 0.14], at: [0, BEAM_Y, 0], tag: 'maderaOscura', round: 0.02 });
+  addDecoration(arco, { geometry: new THREE.CylinderGeometry(0.05, 0.05, 0.2, 12), at: PIVOT, rotation: axisRotation('x', Math.PI / 2), tag: 'hierro' });
+
+  const pendulo = createBody(true);
+  const rod = LENGTH - 0.15;
+  addCollider(pendulo, { size: [0.05, rod, 0.05], at: [0, -rod / 2, 0] });
+  addDecoration(pendulo, { geometry: new THREE.CylinderGeometry(0.03, 0.03, rod, 6), at: [0, -rod / 2, 0], tag: 'maderaOscura' }); // mango
+  addCollider(pendulo, { size: [0.5, 0.26, 0.26], at: [0, -LENGTH - 0.03, 0], round: 0.05 });
+  addDecoration(pendulo, { geometry: new THREE.BoxGeometry(0.5, 0.26, 0.26), at: [0, -LENGTH - 0.03, 0], tag: 'hierro' }); // maza
+  for (const sign of [-1, 1]) {
+    addDecoration(pendulo, { geometry: new THREE.BoxGeometry(0.06, 0.3, 0.3), at: [sign * 0.22, -LENGTH - 0.03, 0], tag: 'peligroOscuro' });
+  }
+  addDecoration(pendulo, { geometry: new THREE.BoxGeometry(0.3, 0.05, 0.05), at: [0, -LENGTH + 0.1, 0], tag: 'acento' });
+  return { cuerpos: { arco, pendulo } };
+}

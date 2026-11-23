@@ -198,4 +198,4 @@ export const SERVER_LOOP_RATE = 120;
 // Superficies que sacan la bola de límites en cuanto las toca: el terreno de la isla (fuera del
 // recorrido) y las zonas prohibidas. El agua no está aquí: la física decide si la bola rebota
 // sobre ella o se hunde (y entonces avisa a las reglas con el evento 'hundida').
-export const OUT_OF_BOUNDS_SURFACES = ['zona-fuera', 'terreno', 'soporte-roca', 'soporte-madera', 'soporte-muralla'];
+export const OUT_OF_BOUNDS_SURFACES = ['zona-fuera', 'brasas', 'terreno', 'soporte-roca', 'soporte-madera', 'soporte-muralla'];

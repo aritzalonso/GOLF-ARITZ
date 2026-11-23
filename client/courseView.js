@@ -112,6 +112,8 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
     // Prompt 18b: la zona-fuera de los trigales es tierra de labranza en surcos (el trigo va encima,
     // en holeDecor.js)
     'zona-fuera': () => ({ material: surfaceMaterial(furrowMaps(), { normal: 1, roughness: 1 }), prepare: (g) => worldUV(g, GRASS_TILE) }),
+    // Prompt 23b: brasas de la herrería: carbón oscuro con grietas al rojo vivo, que brillan solas
+    brasas: () => ({ material: coalMaterial(), prepare: (g) => worldUV(g, GRASS_TILE) }),
     // Prompt 17a: bordes peligrosos, solo en los temas que los piden (theme.visibility.edges). Brillan
     // un poco (emisivos) para que se lean en la oscuridad; sin color, no se dibujan
     borde:
@@ -216,6 +218,49 @@ export function createCourseView(course, theme, { sunDirection } = {}) {
 // UV a partir de la posición en el mundo (x, z): la textura sigue continua de una pieza a otra.
 // La geometría física comparte vértices entre piezas; para dibujar usamos una copia con los
 // triángulos separados (la física no se toca).
+// Carbón al rojo (prompt 23b): textura de 128 px con piedras negras y grietas naranjas; la misma imagen hace de
+// color y de emisión, así las grietas brillan. Se genera una vez
+let coalCache = null;
+function coalMaterial() {
+  if (coalCache) return coalCache;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#1b1411';
+  g.fillRect(0, 0, size, size);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = `rgb(${30 + rnd() * 30}, ${22 + rnd() * 18}, ${18 + rnd() * 14})`;
+    g.beginPath();
+    g.arc(rnd() * size, rnd() * size, 3 + rnd() * 7, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    let x = rnd() * size;
+    let y = rnd() * size;
+    g.strokeStyle = i % 3 ? '#e8521a' : '#ffae3a';
+    g.lineWidth = 1 + rnd() * 2.2;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 4; k++) {
+      x += (rnd() - 0.5) * 30;
+      y += (rnd() - 0.5) * 30;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  coalCache = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xff5a1f, emissiveIntensity: 0.9, roughness: 1 });
+  return coalCache;
+}
+
 function worldUV(geometry, tileSize) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   g.computeVertexNormals(); // sin vértices compartidos, cada triángulo queda plano

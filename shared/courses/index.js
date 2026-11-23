@@ -59,7 +59,7 @@ export const COURSES = {
     descripcion: 'Tiendas, justas y gradas ante el castillo: el recorrido de los campeones.',
     tema: 'torneo',
     dificultad: 5,
-    hoyos: ['torneo1', 'torneo2', 'torneo3'], // 23a: 1-3
+    hoyos: ['torneo1', 'torneo2', 'torneo3', 'torneo4', 'torneo5', 'torneo6'], // 23a: 1-3; 23b: 4-6
   },
 };
 

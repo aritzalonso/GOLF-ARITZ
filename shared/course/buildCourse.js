@@ -58,6 +58,7 @@ export const TAGS = [
   'marcador',
   'agua',
   'zona-fuera',
+  'brasas', // prompt 23b: zona prohibida de la herrería (carbón al rojo)
   'tubo', // tubos cerrados (con física; se dibujan semitransparentes)
   'soporte-roca', // soportes bajo el recorrido (con física: tocarlos es estar fuera)
   'soporte-madera',

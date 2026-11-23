@@ -603,6 +603,14 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   las orillas) y `plataforma` → `tronco` (balsa de tres troncos con anillos) y `hoja` (nenúfar gigante con su
   muesca y una flor); en los dos últimos la losa choca igual pero no se dibuja (`addCollider`). La prueba 19
   compara sus colisionadores (12 aspectos).
+  Prompt 23a (El Torneo): `barra` → `lanza` (asta de madera con punta de hierro y banderín) y `paja` → `valla`
+  (valla de justas a rayas). Prompt 23b: `pendulo` → `martillo` (martillo de forja con yunques), `ventilador` →
+  `fuelle`, `cinta` → `mesa` (mesa de forja con barras al rojo), `ariete` → `carro`, `plataforma` → `carro`,
+  `teletransporte` → `feria` (puerta de feriante) y `paja` → `yunque`. Todos dibujan con `addCollider` /
+  `addCylinderCollider` (parts.js) lo mismo que chocan los originales (prueba 19, 21 pares).
+  **Brasas** (prompt 23b): pieza `brasas` (fieldPieces.js) = zona prohibida con su propio tag `brasas` (1 cm bajo el
+  camino, conecta por los 4 lados; "¡Las brasas!" y vuelve al último golpe); el cliente la dibuja como carbón con
+  grietas al rojo que brillan (`coalMaterial` en courseView.js). Prueba 27 de `test:obstacles`.
 - **Obstáculos del castillo** (prompt 15, con `pose(t)` y sin poder aplastar la bola):
   - `puente-levadizo` (`tiempoAbajo`, `tiempoArriba`, `duracion`, `angulo` 80°, `ancho`): tablero
     con bisagra en su borde S sobre una casilla `hueco` (foso); bajado es suelo, subido es una pared
@@ -650,7 +658,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - Cliente: `client/obstaclesView.js` (un grupo por cuerpo, una malla por tag de color con
   `theme.obstacles`, movido con `poseAt(t)` en cada fotograma). F3 también dibuja sus
   colisionadores moviéndose.
-- `npm run test:obstacles` (26 pruebas; la 26, del 19: la esclusa en diagonal de valle6 llega junto a
+- `npm run test:obstacles` (27 pruebas; la 27, del 23b: las brasas son zona prohibida; la 26, del 19: la esclusa en diagonal de valle6 llega junto a
   una bola que espera en el canal sin tocarla; la 25, del 18b: en valle5 la bola que entra en el trigo vuelve con
   "zona-fuera" y la del sendero no; la 23 y la 24, del prompt 18a: la noria de valle3 sube la bola y la
   saca arriba, igual dos veces, y el aspa del molino grande empuja sin aplastar; la 19 compara también los aspectos `runas` y `railes` (17b); la
@@ -790,7 +798,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   castillo por fuera; ver "La Fortaleza" en Notas), **Las Mazmorras** (prompts 17a y 17b: `mazmorras1`–`6`,
   par 27, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas), **Las Cascadas** (prompts 22a y 22b:
   `cascadas1`–`6`, par 27, dificultad 4, temas `cascadas` y `cueva`; ver "Las Cascadas" en Notas) y **El Torneo**
-  (prompt 23a: `torneo1`–`3`, par 13, dificultad 5, tema `torneo`; ver "El Torneo" en Notas; irá creciendo). Desde el
+  (prompts 23a y 23b: `torneo1`–`6`, par 27, dificultad 5, tema `torneo`; ver "El Torneo" en Notas). Desde el
   23a no queda ningún recorrido vacío (`test:lobby` solo prueba el rechazo de uno vacío si lo hay).
   `COURSE_THEMES` incluye `cascadas` y `torneo` (el tema `cueva` del hoyo 5 no es de recorrido). `courseStats(curso)` da `{ hoyos, par }` e
   `isCourseAvailable(curso)` dice si se puede jugar (tiene hoyos y todos existen). Un recorrido no
@@ -1158,7 +1166,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–6, torneo1–3, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–6, torneo1–6, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js e index.js
 ```
 
@@ -1368,6 +1376,33 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
 - **Catapulta con vector fijo**: se barre `fuerza` (16,7 m/s a 45°, `angulo` −126° con `rot: 180`) hasta que cae
   en una zona de **arena** (rebota poco: sobre madera la bola salta 0,8 m y se sale por encima de la paja).
 - **Trampolín fijo**: 45° y 11 m/s llevan la bola 4 m más arriba y 6 m más allá (aterrizaje en la grada alta).
+
+**5g. Lo aprendido en El Torneo 4–6 y al endurecer 1–3** (prompt 23b)
+- **`objetivo` va en CASILLAS, no en metros** (`{ objetivo: { x: 9.2, z: -5.6 } }` = casilla 9,2 × 2 m); `'hoyo'` es el
+  hoyo. Se tardó en verlo: un objetivo en metros apuntaba a otra punta del hoyo.
+- **Un hoyo a más de ~40 m del origen pierde la mitad de su copa** en la física de Rapier (rayos dentro del agujero
+  no tocaban nada: la prueba B lo detecta). Hoyos largos: centrarlos en el origen (torneo6 se desplaza 12 casillas
+  con `SHIFT`, al final del archivo).
+- **Ciclo común y momento ≥ 25 %**: el ariete solo admite `periodo` ≤ 8 s y la barra de bloqueo de un carro tapa el
+  carril ~60 % del ciclo con periodo 5. Con periodo 8 se llega a ~28 %. Cada `momento` lleva su propio `periodo`, así
+  que un hoyo puede mezclar ciclos de 8 y 10 s (torneo5: carro 8 s, tablado 10 s; torneo6: todo a 8 s).
+- **Golpes encadenados con `objetivo` fijo**: para que una ventana de momento no dependa del azar de dónde para la bola,
+  los golpes que la siguen llevan `velocidad` fija (`{ objetivo: 'hoyo', velocidad: 2.5 }`) o `angulo` fijo, y la ruta
+  que choca con un obstáculo cerrado FALLA (si el golpe siguiente se adapta, el obstáculo no cuesta nada: torneo1).
+- **`momento.desde/hasta` es solo el inicio del golpe**: si la ventana buena va de 3 a 5,5 s, la ruta tiene que
+  golpear en el centro ({3,8–4,4}), no en el borde (la bola tarda en llegar y llega al borde del obstáculo).
+- **Catapultas**: la bola nunca pasa de `MAX_BALL_SPEED` (20 m/s), así que `fuerza` > 20 no alcanza más; el alcance
+  útil es ~36 m con +4 m de altura. La gran catapulta de torneo6 cae exactamente en el ala de arena (36,3 m); la
+  arena frena (sobre madera la bola rebota 0,8 m y se sale por encima de la paja).
+- **Atajos ≤ 2 golpes**: se mide con la comprobación K (`test:holes`, solo `torneo*`): fuerza (la ventana de fuerza
+  más estrecha de la ruta), momento (el más estrecho) y puntería (± grados hasta que la ruta deja de embocar en
+  par). El atajo tiene que ser más estrecho que el camino seguro en alguna, y no ahorrar más de 2 golpes. Una
+  valla (paja `valla`) entre el aterrizaje y el hoyo, o un hoyo a ≥ 8 m, impiden que el atajo emboque de un putt.
+- **Presupuesto de triángulos** (≤ ~100.000 en alta): un `plataforma` con `cadenas: 4` pesa 11.000 triángulos
+  (usar 0 o 1), el estilo de pared `almena` en todas las piezas suma ~4.000 (mejor `piedra` y almenas solo donde
+  se vean) y el recuento de la vista general cuenta la sombra dos veces.
+- **Pasillo de brasas**: el foso de brasas entre dos calles sin paredes (como el trigo) da un castigo claro; un
+  fuelle que sopla hacia ellas con `encendido: 7, apagado: 3` da una ventana de momento del 28–30 %.
 
 **6. Revisión con capturas** (antes de dar un hoyo por bueno)
 - Capturas con `golf.vista(posición, objetivo)` desde varios ángulos: general, salida, cada obstáculo,
@@ -1756,15 +1791,16 @@ Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), 
 medir el rebote y presets de rebote en vivo, y "20c" del usuario: uniones de pared limpias por defecto, y
 "21" del usuario: sonido, efectos visuales y tutorial del golpe (el 15 de esta lista), y "22a" del usuario:
 Las Cascadas, hoyos 1 a 3, y "22b" del usuario: Las Cascadas, hoyos 4 a 6, y revisión del hoyo 3, y "23a" del
-usuario: El Torneo, hoyos 1 a 3, tema `torneo`, público y ajuste del aviso de ventanas.
+usuario: El Torneo, hoyos 1 a 3, tema `torneo`, público y ajuste del aviso de ventanas, y "23b" del usuario: El
+Torneo, hoyos 4 a 6 y endurecer los hoyos 1 a 3.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "23a" del usuario (El Torneo, hoyos 1 a 3, tema `torneo` y público) terminado. Siguiente: El
-  Torneo, hoyos 4 a 6.
+- Prompt actual: "23b" del usuario (El Torneo, hoyos 4 a 6 y hoyos 1 a 3 endurecidos) terminado. El Torneo está
+  completo (6 hoyos, par 27). Siguiente: lo que decidas.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -2022,6 +2058,41 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
         cae en la arena del palco a 2 m del hoyo, y putt (es el atajo más fuerte del juego: de par 5 a 2).
     - FPS (23a, vista general, 1 pasada): baja 159–160 / media 105–111 / alta 47–60; triángulos en alta 63.000, 75.000 y
       93.500; 91–153 llamadas de dibujo (el hoyo 2, con 3 lanzas, 2 arietes y 2 gradas, las más altas).
+  - **El Torneo, prompt 23b** (hoyos 4–6 nuevos y 1–3 endurecidos; "J" = ventana de fuerza de un golpe del camino
+    seguro; "tiempo" = ventana de momento; 0 avisos; comprobación K = atajo más estrecho y ≤ 2 golpes ahorrados):
+    - cambios de `torneo1`–`3`:
+      - `torneo1`: el rastrillo está cerrado 5,55 s de 10 (abierto 3,3 s) y los golpes siguientes llevan fuerza fija: con
+        el rastrillo cerrado la ruta no emboca en par (antes pasaba igual); el hoyo se aleja a 8 m;
+      - `torneo2`: la calle norte pasa a 10 casillas (PA en x = 9), el rastrillo abre 4,2 s de 10 (desfase −1,5),
+        valla de aterrizaje en el atajo y arietes de amplitud 55;
+      - `torneo3`: tablados con pausa 2,7 s (ciclo de 10 s con 2,3 s de movimiento), el hoyo del palco a 8 m del aterrizaje
+        (z = −10), la catapulta del atajo al final de un pasillo de 3 casillas con boca de 0,5 m (±2°), ala de arena
+        con una barandilla de vallas que obliga a rodear (antes el atajo dejaba el hoyo en 2; ahora en 3);
+    - `torneo1`: J 52,5 / 17,5 / 27,5 / 20 %; tiempo 35 %; atajo (rampa sobre el foso, F 12,5 %) en 3.
+    - `torneo2`: J 17,5 / 35 / 57,5 / 22,5 %; tiempo 33 y 45 %; atajo en 2 (F 15 %).
+    - `torneo3`: J 22,5 / 47,5 / 15 / 15 / 17,5 %; tiempo 33 / 35 / 38 / 43 %; atajo en 3 (puntería ±2° frente a ±4°).
+    - `torneo4` "La herrería" (par 4, ~38 m, 2 niveles: n4 y n3):
+      - calle norte con mesa de forja (cinta `mesa`) y martillo (periodo 10), foso de brasas sin paredes en medio y calle
+        sur con un fuelle (7 s encendido, 3 apagado) que sopla hacia las brasas; la rampa del final frena la bola;
+      - ruta (3 golpes): 90° 8 m/s (momento 1,5–3 de 10; J 17,5 %; tiempo 43 %), 180° 8 m/s por el fuelle (momento 3,8–4,4;
+        J 57,5 %; tiempo 28 %) y putt; atajo (2 golpes): 180° 5 m/s por un tablón de 0,5 m (F 28–55 %; ±2°).
+    - `torneo5` "El mercado" (par 5, ~40 m, 2 niveles):
+      - calle A con un carro (ariete `carro`, periodo 8), puesto de arena y bajada a las calles B y C; la B cruza un canal en
+        un carro de transbordo (plataforma `carro`, 10 s) y la C, por tablones de 1 m; la plaza y el hoyo a 8 m;
+      - ruta (5): 90° 9 m/s (momento 0,8–1,6 de 8; J 27,5 %; tiempo 28 %), 180° 3 m/s a la arena (J 37,5 %), 270° 6 m/s al
+        carro (momento 0,3–1,3 de 10; J 20 %; tiempo 40 %), 270° 5 m/s (tiempo 55 %) y putt;
+      - ruta alternativa (4): por los tablones sin esperar a nadie; atajo (3): 50° 4 m/s por la puerta de feriante A (±4°), que
+        sale por la B junto a la plaza, `objetivo: 'hoyo'` a 4 m/s y putt.
+    - `torneo6` "La gran final" (par 5, ~48 m, 4 m de desnivel, el más largo; ciclo común de 8 s):
+      - puente levadizo (abajo 3,6 s), ariete en el patio (desfase 3), torre de asedio (plataforma, sube 4 m), adarve de
+        almenas con dos hachas en ola, catapulta que cruza la brecha (8 m/s) al ala de arena del palco, rastrillo y hoyo;
+      - ruta (5, TODOS los golpes con momento): 90° 6,5 m/s (momento 0,2–1,2; J 17,5 %; tiempo 28 %), 90° 3 m/s a la torre
+        (J 27,5 %; 30 %), 90° 9 m/s por el adarve (J 27,5 %; 33 %), 90° 5 m/s por el rastrillo (53 %) y putt;
+      - atajo (3): la gran catapulta (20 m/s, 45°, −102,5°) al sur de la salida, tras un rastrillo que abre 1,6 s de 8 (23 %),
+        cruza todo el campo y cae en el ala de arena a 36,3 m; gradas llenas, castillo al fondo y público que celebra;
+      - el hoyo se dibuja con `SHIFT` = −12 casillas (ver 5g).
+    - FPS (23b, vista general, 1 pasada): baja 154–163 / media 58–120 / alta 46–58; triángulos en alta ~47.000 (torneo4),
+      ~70.000 (torneo5) y ~95.600 (torneo6, tras quitar las cadenas de la torre, las almenas del patio y 3 torres de decoración).
   - **Ventanas tras el 20c** (uniones de pared limpias; `test:holes -- --ventanas` antes y después; 0
     fallos y 0 avisos, ningún hoyo ni ruta cambiados; las notas de cada hoyo de abajo son las de antes
     del 20c). Sin cambios: hole01, fortaleza6, mazmorras2, mazmorras4, valle1 y valle6. Cambian

@@ -5,7 +5,7 @@
 // hoyo; con 0, siempre encendido). Apagado no empuja y sus aspas se paran.
 
 import * as THREE from 'three';
-import { createBody, addCylinder, addDecoration, addZone, axisRotation } from '../parts.js';
+import { createBody, addCylinder, addCylinderCollider, addDecoration, addZone, axisRotation } from '../parts.js';
 
 const HUB = [0, 0.38, 0]; // centro de las aspas
 const FACE = 0.12; // la zona de viento empieza un poco por delante de las aspas
@@ -55,11 +55,14 @@ export default {
     encendido: { default: 0, min: 0, max: 60 }, // s encendido (0 = siempre)
     apagado: { default: 0, min: 0, max: 60 }, // s apagado
     // Prompt 18b: 'molinillo' = molinillo de viento de colores sobre un poste de madera. Mismo viento
-    aspecto: { default: 'ventilador', options: ['ventilador', 'molinillo'] },
+    // Prompt 23b: 'fuelle' = fuelle de herrero (cuero y madera con boquilla de hierro) con una rueda que lo acciona.
+    // Mismo viento
+    aspecto: { default: 'ventilador', options: ['ventilador', 'molinillo', 'fuelle'] },
   },
 
   build(p) {
     if (p.aspecto === 'molinillo') return buildPinwheel(p);
+    if (p.aspecto === 'fuelle') return buildBellows(p);
     const carcasa = createBody(false);
     addCylinder(carcasa, { radius: 0.06, height: HUB[1], at: [0, HUB[1] / 2, 0.08], tag: 'metal' });
     addDecoration(carcasa, { geometry: new THREE.TorusGeometry(0.3, 0.035, 8, 24), at: HUB, tag: 'ventilador' });
@@ -107,3 +110,21 @@ export default {
     },
   },
 };
+
+// Fuelle de herrero (prompt 23b): el MISMO colisionador (el poste de la carcasa) y la MISMA zona de viento, pero se
+// ve un fuelle de cuero entre dos tablas de madera, con la boquilla de hierro hacia el viento y una rueda con
+// manivela que gira (el cuerpo `aspas`, con su misma pose)
+function buildBellows(p) {
+  const carcasa = createBody(false);
+  addCylinderCollider(carcasa, { radius: 0.06, height: HUB[1], at: [0, HUB[1] / 2, 0.08] });
+  addDecoration(carcasa, { geometry: new THREE.CylinderGeometry(0.06, 0.06, HUB[1], 8), at: [0, HUB[1] / 2, 0.08], tag: 'maderaOscura' });
+  addDecoration(carcasa, { geometry: new THREE.BoxGeometry(0.42, 0.04, 0.5), at: [0, HUB[1] + 0.12, 0.05], tag: 'madera' });
+  addDecoration(carcasa, { geometry: new THREE.BoxGeometry(0.42, 0.04, 0.5), at: [0, HUB[1] - 0.12, 0.05], tag: 'madera' });
+  addDecoration(carcasa, { geometry: new THREE.BoxGeometry(0.4, 0.2, 0.44), at: [0, HUB[1], 0.05], tag: 'maderaOscura' }); // el cuero plegado
+  addDecoration(carcasa, { geometry: new THREE.CylinderGeometry(0.03, 0.06, 0.26, 8).rotateX(-Math.PI / 2), at: [0, HUB[1], -0.2], tag: 'hierro' }); // boquilla
+  addZone(carcasa, { size: [p.ancho, 0.6, p.alcance], at: [0, 0.3, -FACE - p.alcance / 2], action: 'soplar' });
+  const aspas = createBody(true);
+  addDecoration(aspas, { geometry: new THREE.CylinderGeometry(0.12, 0.12, 0.03, 12).rotateX(Math.PI / 2), at: [0.25, 0, 0.16], tag: 'hierro' });
+  addDecoration(aspas, { geometry: new THREE.BoxGeometry(0.03, 0.22, 0.03), at: [0.25, 0.1, 0.17], tag: 'acento' });
+  return { cuerpos: { carcasa, aspas } };
+}

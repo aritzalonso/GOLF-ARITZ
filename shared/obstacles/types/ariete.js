@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { TILE_SIZE, WALL_THICKNESS } from '../../constants.js';
-import { createBody, addBox, addCylinder, addDecoration, axisRotation } from '../parts.js';
+import { createBody, addBox, addCylinder, addCylinderCollider, addDecoration, axisRotation } from '../parts.js';
 
 const POST_X = TILE_SIZE / 2 + WALL_THICKNESS / 2;
 const RADIUS = 0.13; // del tronco
@@ -25,9 +25,13 @@ export default {
   params: {
     amplitud: { default: 35, min: 10, max: 55 }, // grados hacia cada lado
     periodo: { default: 2.6, min: 1, max: 8 }, // segundos de una oscilación completa
+    // Prompt 23b: 'carro' = una carreta de mercado baja (caja de tablones, ruedas y un saco) que va y viene.
+    // Choca con el mismo cilindro que el tronco
+    aspecto: { default: 'ariete', options: ['ariete', 'carro'] },
   },
 
-  build() {
+  build(p) {
+    if (p.aspecto === 'carro') return buildCart();
     // Pórtico: dos postes sobre las paredes y una viga de lado a lado, con otra corta a lo largo
     // del camino de la que cuelgan las cadenas
     const marco = createBody(false);
@@ -74,3 +78,28 @@ export default {
     };
   },
 };
+
+// Carreta de mercado (prompt 23b): el MISMO pórtico, el MISMO cilindro de colisión y las mismas cadenas (cuerpos
+// fijos que se mueven con pose, sin eslabones), pero se ve una caja de tablones con dos ruedas por lado y un saco
+// encima. Todo lo que roza el suelo cabe dentro del cilindro del tronco (radio 13 cm)
+function buildCart() {
+  const marco = createBody(false);
+  for (const sign of [-1, 1]) {
+    addBox(marco, { size: [0.14, PIVOT_Y + 0.1, 0.14], at: [sign * POST_X, (PIVOT_Y + 0.1) / 2, 0], tag: 'maderaOscura' });
+  }
+  addBox(marco, { size: [POST_X * 2 + 0.2, 0.12, 0.14], at: [0, PIVOT_Y + 0.08, 0], tag: 'maderaOscura', round: 0.02 });
+  addDecoration(marco, { geometry: new THREE.BoxGeometry(0.1, 0.08, CHAIN_Z * 2 + 0.16), at: [0, PIVOT_Y + 0.0, 0], tag: 'maderaOscura' });
+  const tronco = createBody(true);
+  addCylinderCollider(tronco, { radius: RADIUS, height: LENGTH, rotation: axisRotation('x', Math.PI / 2) });
+  addDecoration(tronco, { geometry: new THREE.BoxGeometry(0.3, 0.2, LENGTH), at: [0, 0.02, 0], tag: 'madera' });
+  addDecoration(tronco, { geometry: new THREE.BoxGeometry(0.34, 0.04, LENGTH + 0.04), at: [0, 0.14, 0], tag: 'maderaOscura' });
+  for (const sx of [-1, 1]) {
+    for (const z of [-0.3, 0.3]) {
+      addDecoration(tronco, { geometry: new THREE.CylinderGeometry(0.1, 0.1, 0.04, 10).rotateZ(Math.PI / 2), at: [sx * 0.18, -0.03, z], tag: 'hierro' });
+    }
+  }
+  addDecoration(tronco, { geometry: new THREE.SphereGeometry(0.15, 8, 6).scale(1, 0.7, 1.3), at: [0, 0.24, 0.1], tag: 'paja' });
+  const cuerpos = { marco, tronco };
+  for (const name of ['cadenaN', 'cadenaS']) cuerpos[name] = createBody(false);
+  return { cuerpos };
+}

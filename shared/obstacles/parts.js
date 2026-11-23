@@ -104,3 +104,11 @@ export function ease(u) {
   const clamped = Math.min(Math.max(u, 0), 1);
   return 0.5 - 0.5 * Math.cos(Math.PI * clamped);
 }
+
+// Solo el colisionador de un cilindro vertical o de una bola (sin dibujo): para los aspectos del prompt 23b
+export function addCylinderCollider(body, { radius, height, at = [0, 0, 0], rotation = IDENTITY, material = 'madera', surface = 'pared', action }) {
+  body.colliders.push({ shape: 'cilindro', radius, halfHeight: height / 2, position: at, rotation, material, tag: surface, action });
+}
+export function addSphereCollider(body, { radius, at = [0, 0, 0], material = 'madera', surface = 'pared' }) {
+  body.colliders.push({ shape: 'bola', radius, position: at, rotation: IDENTITY, material, tag: surface });
+}

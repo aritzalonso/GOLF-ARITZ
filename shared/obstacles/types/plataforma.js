@@ -41,7 +41,8 @@ export default {
     // Prompt 18b: 'esclusa' = losa de tablones mojados con argollas (la presa). Misma física
     // Prompt 22a: 'tronco' (tronco que flota, con su corteza y los anillos en las puntas) y 'hoja' (nenúfar
     // gigante con una flor). Misma física
-    aspecto: { default: 'plataforma', options: ['plataforma', 'esclusa', 'tronco', 'hoja'] },
+    // Prompt 23b: 'carro' = una carreta de mercado grande (cama de tablones, ruedas y cajas). Misma física
+    aspecto: { default: 'plataforma', options: ['plataforma', 'esclusa', 'tronco', 'hoja', 'carro'] },
   },
 
   build(p) {
@@ -49,15 +50,24 @@ export default {
     const slab = { size: [p.ancho, THICKNESS, p.largo], at: [0, -THICKNESS / 2, 0], material: p.material, surface: 'suelo', round: 0.03 };
     // El tronco y la hoja (prompt 22a) chocan con la MISMA losa, pero sin dibujarla: se dibujan aparte
     if (p.aspecto === 'tronco' || p.aspecto === 'hoja') addCollider(losa, slab);
-    else addBox(losa, { ...slab, tag: p.aspecto === 'esclusa' ? 'maderaOscura' : 'plataforma' });
+    else addBox(losa, { ...slab, tag: p.aspecto === 'esclusa' || p.aspecto === 'carro' ? 'maderaOscura' : 'plataforma' });
     // Franja de color en los cantos (solo se ve); la esclusa, tablones y argollas de hierro
     if (p.aspecto === 'tronco' || p.aspecto === 'hoja') buildFloating(losa, p);
     else {
       addDecoration(losa, {
         geometry: new THREE.BoxGeometry(p.ancho + 0.02, 0.05, p.largo + 0.02),
         at: [0, -THICKNESS + 0.03, 0],
-        tag: p.aspecto === 'esclusa' ? 'hierro' : 'peligro',
+        tag: p.aspecto === 'esclusa' ? 'hierro' : p.aspecto === 'carro' ? 'madera' : 'peligro',
       });
+    }
+    if (p.aspecto === 'carro') {
+      // Ruedas grandes bajo la cama y un varal a un lado (solo se ven)
+      for (const sx of [-1, 1]) {
+        for (const z of [-p.largo * 0.3, p.largo * 0.3]) {
+          addDecoration(losa, { geometry: new THREE.CylinderGeometry(0.2, 0.2, 0.05, 12).rotateZ(Math.PI / 2), at: [sx * (p.ancho / 2 + 0.01), -0.17, z], tag: 'hierro' });
+        }
+      }
+      addDecoration(losa, { geometry: new THREE.BoxGeometry(0.05, 0.05, 0.7), at: [0, -0.1, -p.largo / 2 - 0.3], tag: 'maderaOscura' });
     }
     if (p.aspecto === 'esclusa') {
       for (let k = 1; k < 5; k++) {

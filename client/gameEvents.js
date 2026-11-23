@@ -8,6 +8,7 @@ const OUT_REASONS = {
   pared: 'Se ha quedado sobre una pared',
   agua: '¡Al agua!',
   'zona-fuera': 'Zona prohibida',
+  brasas: '¡Las brasas!',
   terreno: 'Fuera del recorrido',
   atascada: 'La bola no se paraba',
 };

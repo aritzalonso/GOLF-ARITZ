@@ -52,28 +52,32 @@ export default {
     { tipo: 'hueco', x: 9, z: -2, nivel: N8 },
     { tipo: 'hueco', x: 9, z: -3, nivel: N8 },
     // El palco real (n8)
-    ...[-4, -5, -6].map((z) => ({ tipo: 'suelo', x: 9, z, nivel: N8, ...MAD })),
-    { tipo: 'hoyo', x: 9, z: -7, nivel: N8, ...MAD },
-    { tipo: 'suelo', x: 9, z: -8, nivel: N8, ...MAD },
+    ...[-4, -5, -6, -7, -8, -9].map((z) => ({ tipo: 'suelo', x: 9, z, nivel: N8, ...MAD })),
+    { tipo: 'hoyo', x: 9, z: -10, nivel: N8, ...MAD },
+    { tipo: 'suelo', x: 9, z: -11, nivel: N8, ...MAD },
     // El ala oeste del palco: donde cae la bola de la catapulta
     ...[-4, -5, -6, -7, -8].map((z) => ({ tipo: 'suelo', x: 8, z, nivel: N8, material: 'arena', soportes: 'madera' })),
     // El atajo: la catapulta, al sur de la salida
     { tipo: 'suelo', x: 0, z: 1, nivel: N0, ...SUELO },
+    { tipo: 'suelo', x: 0, z: 2, nivel: N0, ...SUELO },
+    { tipo: 'suelo', x: 0, z: 3, nivel: N0, ...SUELO },
   ],
   obstaculos: [
     // Tablado 1: sube de n0 a n4 (2 m) en 2 s y espera 3 s arriba y abajo
-    { tipo: 'plataforma', x: 3, z: 0, nivel: N0, destino: { x: 0, z: 0, nivel: 4 }, duracion: 2, pausa: 3, material: 'arena', barandas: ['N', 'S'] },
+    { tipo: 'plataforma', x: 3, z: 0, nivel: N0, destino: { x: 0, z: 0, nivel: 4 }, duracion: 2.3, pausa: 2.7, material: 'arena', barandas: ['N', 'S'] },
     // El trampolín: lanza siempre hacia el este y arriba, a la grada alta
     { tipo: 'trampolin', x: 6, z: 0, nivel: N4, rot: 90, direccion: 'fija', angulo: 45, fuerza: 11, ancho: 0.8, largo: 0.8 },
     // Tablado 2: de la grada alta al palco, sobre el vacío (2 casillas, ciclo de 10 s)
-    { tipo: 'plataforma', x: 9, z: -2, nivel: N8, destino: { x: 0, z: -1, nivel: 0 }, duracion: 2, pausa: 3, material: 'arena', barandas: ['E', 'O'] },
+    { tipo: 'plataforma', x: 9, z: -2, nivel: N8, destino: { x: 0, z: -1, nivel: 0 }, duracion: 2.3, pausa: 2.7, material: 'arena', barandas: ['E', 'O'] },
     // La catapulta del atajo (boca al norte, hacia la salida)
-    { tipo: 'canon', aspecto: 'catapulta', x: 0, z: 1, nivel: N0, rot: 180, angulo: -126, inclinacion: 45, fuerza: 16.7, boca: 0.9, ancho: 1.5 },
+    { tipo: 'canon', aspecto: 'catapulta', x: 0, z: 3, nivel: N0, rot: 180, angulo: -136, inclinacion: 52, fuerza: 18, boca: 0.5, ancho: 1.5 },
     // Topes de paja
     { tipo: 'paja', x: 6.39, z: 0, nivel: N4, rot: 90, largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'valla' },
     { tipo: 'paja', x: 9.39, z: 0, nivel: N8, rot: 90, largo: 1.8, fondo: 0.45, alto: 0.9 },
     ...[-5, -6, -7].map((z) => ({ tipo: 'paja', x: 9.39, z, nivel: N8, rot: 90, largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'valla' })),
-    { tipo: 'paja', x: 9, z: -8.39, nivel: N8, largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'valla' },
+    // La barandilla entre el ala de arena y el palco: lo que cae de la catapulta tiene que rodearla (no hay hoyo directo)
+    ...[-7, -8, -9].map((z) => ({ tipo: 'paja', x: 8.5, z, nivel: N8, rot: 90, largo: 1.8, fondo: 0.3, aspecto: 'valla' })),
+    { tipo: 'paja', x: 9, z: -11.39, nivel: N8, largo: 1.8, fondo: 0.45, aspecto: 'valla' },
   ],
   decoracion: [
     // Las gradas del palco real, a los dos lados, con público (celebra cuando alguien emboca)
@@ -101,19 +105,20 @@ export default {
     { tipo: 'torre', x: -3, z: -6, escala: 2.1 },
   ],
   rutaPrueba: [
-    { angulo: 90, velocidad: 6.5, momento: { periodo: 10, desde: 0.3, hasta: 2.5 } },
+    { angulo: 90, velocidad: 5, momento: { periodo: 10, desde: 0.2, hasta: 1.6 } },
     { angulo: 90, velocidad: 8, momento: { periodo: 10, desde: 5.3, hasta: 7.5 } },
     { angulo: 0, velocidad: 4, momento: { periodo: 10, desde: 9, hasta: 11.5 } },
     { angulo: 0, velocidad: 6, momento: { periodo: 10, desde: 5.3, hasta: 7.5 } },
-    { objetivo: 'hoyo' },
+    { objetivo: 'hoyo', velocidad: 5.5 },
   ],
   rutaAtajo: [
-    { angulo: 180, velocidad: 3 },
-    { objetivo: 'hoyo' },
+    { angulo: 180, velocidad: 5 },
+    { objetivo: { x: 9.2, z: -5.6 }, velocidad: 5 },
+    { objetivo: 'hoyo', velocidad: 6 },
   ],
   camara: [
-    { x: 9, z: -7, nivel: N8 },
-    { x: 9, z: -4, nivel: N8 },
+    { x: 9, z: -10, nivel: N8 },
+    { x: 9, z: -5, nivel: N8 },
     { x: 9, z: -1, nivel: N8 },
     { x: 6, z: 0, nivel: N4 },
     { x: 3, z: 0, nivel: N4 },

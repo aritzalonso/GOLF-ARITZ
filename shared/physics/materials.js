@@ -14,7 +14,7 @@
 
 // Tags del recorrido que tienen física ('base', 'decoracion', 'remate' y 'marcador' son solo
 // visuales). 'agua' es la pieza de agua; 'zona-fuera' aún no la usa ninguna pieza.
-export const PHYSICAL_TAGS = ['suelo', 'pared', 'copa', 'terreno', 'agua', 'zona-fuera', 'tubo', 'soporte-roca', 'soporte-madera', 'soporte-muralla'];
+export const PHYSICAL_TAGS = ['suelo', 'pared', 'copa', 'terreno', 'agua', 'zona-fuera', 'brasas', 'tubo', 'soporte-roca', 'soporte-madera', 'soporte-muralla'];
 
 // Material de una parte del recorrido. Para el suelo no hay uno fijo (depende de la casilla:
 // course.materialAt), así que devuelve null.
@@ -39,6 +39,7 @@ export function partMaterial(tag, material) {
     // Fuera de límites: se comportan como el césped; las reglas sacan la bola al tocarlas
     case 'terreno':
     case 'zona-fuera':
+    case 'brasas':
       return 'cesped';
     default:
       throw new Error(`La superficie "${tag}" no tiene material`);

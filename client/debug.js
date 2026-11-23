@@ -28,6 +28,7 @@ const COLLIDER_COLORS = {
   terreno: 0x76ff03,
   agua: 0x2979ff,
   'zona-fuera': 0xff1744,
+  brasas: 0xff1744,
   'sensor-hoyo': 0xffffff,
   'soporte-muralla': 0xb388ff,
 };

@@ -24,7 +24,8 @@ export default {
     // hierro y una cadena de arrastre en el centro que avanza. Choca igual (test:obstacles 19)
     // Prompt 18b: 'grano' = cinta de lona del granero con grano encima, entre dos tablones
     // Prompt 22a: 'corriente' = agua turquesa de un río con espuma y ondas que avanzan (Las Cascadas)
-    aspecto: { default: 'cinta', options: ['cinta', 'railes', 'grano', 'corriente'] },
+    // Prompt 23b: 'mesa' = mesa de forja (losa de hierro negra con barras al rojo vivo y un reborde de ladrillo)
+    aspecto: { default: 'cinta', options: ['cinta', 'railes', 'grano', 'corriente', 'mesa'] },
   },
 
   build(p) {
@@ -42,6 +43,10 @@ export default {
     }
     if (p.aspecto === 'grano') {
       buildGrainBelt(cinta, p, box);
+      return { cuerpos: { cinta } };
+    }
+    if (p.aspecto === 'mesa') {
+      buildForgeTable(cinta, p, box);
       return { cuerpos: { cinta } };
     }
     if (p.aspecto === 'corriente') {
@@ -114,5 +119,21 @@ function buildCurrent(body, p, box) {
       const z = -p.largo / 2 + (p.largo / stones) * (i + 0.3 + ((i * 3) % 4) * 0.12);
       addDecoration(body, { geometry: new THREE.DodecahedronGeometry(r, 0).scale(1.3, 0.6, 1), at: [sign * (p.ancho / 2 - r * 0.8), TOP + r * 0.2, z], tag: 'roca' });
     }
+  }
+}
+
+// Mesa de forja (prompt 23b): el MISMO colisionador que la cinta (sin dibujo) y, encima, una losa de hierro oscura,
+// cuatro barras de hierro al rojo (tag 'peligro', ámbar) y la tira central con la textura que avanza (tag 'cinta')
+function buildForgeTable(body, p, box) {
+  addCollider(body, { size: box.size, at: box.at, material: box.material, surface: box.surface, conveyor: box.conveyor });
+  addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho, 0.012, p.largo), at: [0, TOP - 0.005, 0], tag: 'hierro' });
+  const bars = Math.max(2, Math.round(p.largo / 0.45));
+  for (let i = 0; i < bars; i++) {
+    const z = -p.largo / 2 + (p.largo * (i + 0.5)) / bars;
+    addDecoration(body, { geometry: new THREE.BoxGeometry(p.ancho - 0.2, 0.008, 0.07), at: [0, TOP - 0.0005, z], tag: 'peligro' });
+  }
+  addDecoration(body, { geometry: new THREE.BoxGeometry(0.28, 0.006, p.largo - 0.1), at: [0, TOP + 0.001, 0], tag: 'cinta' });
+  for (const sx of [-1, 1]) {
+    addDecoration(body, { geometry: new THREE.BoxGeometry(0.06, 0.03, p.largo), at: [sx * (p.ancho / 2 - 0.03), TOP - 0.01, 0], tag: 'sillar' });
   }
 }

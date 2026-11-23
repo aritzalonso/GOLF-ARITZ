@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { BALL_RADIUS } from '../../constants.js';
-import { createBody, addCylinder, addDecoration, addZone } from '../parts.js';
+import { createBody, addCylinder, addCylinderCollider, addDecoration, addZone } from '../parts.js';
 
 const HALF_WIDTH = 0.45;
 const HEIGHT = 0.9;
@@ -22,10 +22,13 @@ export default {
     enfriamiento: { default: 0.6, min: 0, max: 5 },
     // Prompt 17b: 'runas' = arco de piedra con runas que brillan (mazmorras). Solo cambia el dibujo:
     // los postes chocan igual (test:obstacles 19)
-    aspecto: { default: 'portal', options: ['portal', 'runas'] },
+    // Prompt 23b: 'feria' = puerta de feriante (un arco de lona a rayas rojas y blancas entre dos mástiles).
+    // Los mástiles chocan igual
+    aspecto: { default: 'portal', options: ['portal', 'runas', 'feria'] },
   },
 
   build(p) {
+    if (p.aspecto === 'feria') return buildFairGate();
     const portal = createBody(false);
     const runas = p.aspecto === 'runas';
     const frameTag = runas ? 'sillar' : 'portalMarco';
@@ -95,3 +98,31 @@ export default {
     },
   },
 };
+
+// Puerta de feriante (prompt 23b): mástiles de madera pintada con una bola dorada, un arco de lona a rayas y una
+// cortina que ondea de medio lado. Mismos postes (colisionadores de cilindro) y misma zona; el disco (tag
+// 'portal') lo anima el cliente como en el portal normal
+function buildFairGate() {
+  const portal = createBody(false);
+  for (const sign of [-1, 1]) {
+    addCylinderCollider(portal, { radius: 0.05, height: HEIGHT, at: [sign * HALF_WIDTH, HEIGHT / 2, 0] });
+    addDecoration(portal, { geometry: new THREE.CylinderGeometry(0.05, 0.05, HEIGHT + 0.25, 8), at: [sign * HALF_WIDTH, (HEIGHT + 0.25) / 2, 0], tag: 'maderaOscura' });
+    addDecoration(portal, { geometry: new THREE.SphereGeometry(0.07, 8, 6), at: [sign * HALF_WIDTH, HEIGHT + 0.3, 0], tag: 'acento' });
+  }
+  const stripes = 8;
+  for (let i = 0; i < stripes; i++) {
+    const a0 = (i / stripes) * Math.PI;
+    const a1 = ((i + 1) / stripes) * Math.PI;
+    const mid = (a0 + a1) / 2;
+    const w = HALF_WIDTH * (a1 - a0) * 1.05;
+    addDecoration(portal, {
+      geometry: new THREE.BoxGeometry(w, 0.18, 0.03),
+      at: [Math.cos(mid) * HALF_WIDTH * 1.1, HEIGHT + Math.sin(mid) * HALF_WIDTH * 1.1, 0],
+      rotation: [0, 0, Math.sin((mid + Math.PI / 2) / 2), Math.cos((mid + Math.PI / 2) / 2)],
+      tag: i % 2 ? 'blanco' : 'rojo',
+    });
+  }
+  addDecoration(portal, { geometry: new THREE.CircleGeometry(HALF_WIDTH - 0.04, 32), at: [0, HEIGHT * 0.55, 0], tag: 'portal' });
+  addZone(portal, { size: [HALF_WIDTH * 2 - 0.12, 0.8, 0.12], at: [0, 0.4, 0], action: 'entrar' });
+  return { cuerpos: { portal } };
+}
