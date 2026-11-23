@@ -19,7 +19,7 @@ import { COURSES, COURSE_THEMES, courseStats, isCourseAvailable } from '../share
 import { defaultLobbySettings } from '../shared/lobbySettings.js';
 
 const PORT = 3198;
-// Un recorrido que aún no tiene hoyos ("próximamente"): elegirlo tiene que fallar
+// Un recorrido que aún no tiene hoyos ("próximamente"): elegirlo tiene que fallar (desde el 23a, ninguno)
 const EMPTY_COURSE = Object.values(COURSES).find((course) => !isCourseAvailable(course))?.id;
 const RECONNECT_MS = 400;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -109,12 +109,13 @@ await waitFor(() => C.lobby?.jugadores.length === 3);
   B.socket.emit(C2S.START);
   await sleep(300);
   if (B.lobby.estado !== 'sala') problems.push('un no-anfitrión ha empezado la partida');
-  for (const bad of [{ maxStrokes: 50 }, { maxStrokes: 4 }, { holeTime: 61 }, { resetPenalty: 'sí' }, { course: 'lab' }, { course: EMPTY_COURSE }, { trampa: 1 }]) {
+  for (const bad of [{ maxStrokes: 50 }, { maxStrokes: 4 }, { holeTime: 61 }, { resetPenalty: 'sí' }, { course: 'lab' }, ...(EMPTY_COURSE ? [{ course: EMPTY_COURSE }] : []), { trampa: 1 }]) {
     const result = await request(A, C2S.SETTINGS, bad);
     if (result.ok) problems.push(`se ha aceptado un ajuste no válido: ${JSON.stringify(bad)}`);
   }
-  const soon = await request(A, C2S.SETTINGS, { course: 'torneo' });
-  if (soon.ok || !String(soon.error).includes('no está disponible')) problems.push(`un recorrido vacío debería dar "aún no está disponible" y dio ${JSON.stringify(soon)}`);
+  // Desde el 23a ya no queda ningún recorrido vacío: solo se prueba si lo hay
+  const soon = EMPTY_COURSE ? await request(A, C2S.SETTINGS, { course: EMPTY_COURSE }) : null;
+  if (soon && (soon.ok || !String(soon.error).includes('no está disponible'))) problems.push(`un recorrido vacío debería dar "aún no está disponible" y dio ${JSON.stringify(soon)}`);
   const good = await request(A, C2S.SETTINGS, { maxStrokes: 10, resetPenalty: true });
   if (!good.ok) problems.push(`no se ha aceptado un ajuste válido: ${good.error}`);
   await waitFor(() => B.lobby?.ajustes.maxStrokes === 10);

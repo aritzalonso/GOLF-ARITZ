@@ -10,7 +10,7 @@
 
 import { getHole } from '../holes/index.js';
 
-export const COURSE_THEMES = ['pradera', 'castillo', 'mazmorras', 'cascadas', 'mezcla'];
+export const COURSE_THEMES = ['pradera', 'castillo', 'mazmorras', 'cascadas', 'torneo', 'mezcla'];
 
 export const COURSES = {
   pradera: {
@@ -56,10 +56,10 @@ export const COURSES = {
   torneo: {
     id: 'torneo',
     nombre: 'El Torneo',
-    descripcion: 'Praderas, murallas y mazmorras mezcladas: el recorrido de los campeones.',
-    tema: 'mezcla',
+    descripcion: 'Tiendas, justas y gradas ante el castillo: el recorrido de los campeones.',
+    tema: 'torneo',
     dificultad: 5,
-    hoyos: [],
+    hoyos: ['torneo1', 'torneo2', 'torneo3'], // 23a: 1-3
   },
 };
 

@@ -312,8 +312,10 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
     noria de valle3; E y J lo prueban igual que la ruta de prueba): golpes desde la salida para `npm run test:holes`:
     `{ angulo, velocidad }` (0 = norte, en sentido horario; m/s) o `{ objetivo: { x, z } | 'hoyo',
     velocidad }` (apunta desde donde esté la bola; con 'hoyo' y sin velocidad, la de un putt:
-    2·√distancia). `salto: { nombre, zona: { x0, x1, z0, z1, nivel } }` marca un salto y dónde
-    tiene que acabar la bola (casillas), para medir su ventana de fuerza. `momento: { periodo,
+    2·√distancia). `salto: { nombre, tipo?, zona: { x0, x1, z0, z1, nivel } }` marca un salto y dónde
+    tiene que acabar la bola (casillas), para medir su ventana de fuerza (prompt 23a: con `tipo: 'parada'` es un
+    sitio de parada de un golpe normal del camino seguro: la prueba F solo avisa si la ventana es < 5 %, no si es
+    > 40 %; los saltos de verdad y los atajos avisan de las dos cosas). `momento: { periodo,
     desde, hasta }` (prompt 13): se golpea cuando el tiempo del hoyo módulo `periodo` está en ese
     tramo, como un jugador que espera a la barra, al molino o al ascensor;
   - `atajos: [{ nombre, angulo: [a, b], fuerza: [f1, f2] }]`: hoyos en uno desde la salida que
@@ -787,8 +789,10 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   dificultad 3; tema `valle`; ver "Valle de los Molinos" en Notas), **La Fortaleza** (prompts 16a y 16b: `fortaleza1`–`6`, par 27, dificultad 4, el
   castillo por fuera; ver "La Fortaleza" en Notas), **Las Mazmorras** (prompts 17a y 17b: `mazmorras1`–`6`,
   par 27, dificultad 4, el interior oscuro; ver "Las Mazmorras" en Notas), **Las Cascadas** (prompts 22a y 22b:
-  `cascadas1`–`6`, par 27, dificultad 4, temas `cascadas` y `cueva`; ver "Las Cascadas" en Notas) y, vacío y con
-  `hoyos: []`, **El Torneo** (mezcla), que se irá rellenando. `COURSE_THEMES` incluye `cascadas` (el tema `cueva` del hoyo 5 no es de recorrido). `courseStats(curso)` da `{ hoyos, par }` e
+  `cascadas1`–`6`, par 27, dificultad 4, temas `cascadas` y `cueva`; ver "Las Cascadas" en Notas) y **El Torneo**
+  (prompt 23a: `torneo1`–`3`, par 13, dificultad 5, tema `torneo`; ver "El Torneo" en Notas; irá creciendo). Desde el
+  23a no queda ningún recorrido vacío (`test:lobby` solo prueba el rechazo de uno vacío si lo hay).
+  `COURSE_THEMES` incluye `cascadas` y `torneo` (el tema `cueva` del hoyo 5 no es de recorrido). `courseStats(curso)` da `{ hoyos, par }` e
   `isCourseAvailable(curso)` dice si se puede jugar (tiene hoyos y todos existen). Un recorrido no
   disponible sale como "próximamente" y NO se puede elegir: `lobbySettings.js` lo rechaza
   ("Ese recorrido aún no está disponible") y `game.startCourse()` devuelve `false` si no se puede
@@ -1054,6 +1058,8 @@ GOLF/
 │   ├── vegetationModels.js # Modelos low-poly de la vegetación
 │   ├── castleModels.js   # Torre, estandarte, barril, caja (prompt 15), reja y cadena colgante (17a)
 │   ├── natureModels.js   # Roca musgosa, helecho, nenúfar y tronco caído (prompt 22a)
+│   ├── torneoModels.js   # Tienda, puesto, banderines, escudo, lanza y gradas del torneo (prompt 23a)
+│   ├── crowd.js          # Público de las gradas: figuras que celebran cuando alguien emboca (prompt 23a)
 │   ├── waterfall.js      # Cascada decorativa: lámina que cae, espuma y bruma (prompt 22a)
 │   ├── ruralModels.js    # Oveja, vaca, valla, molino de fondo (y sus aspas) y trigo (prompt 18a);
 │   │                     #   mata de trigo baja y granero (18b)
@@ -1152,7 +1158,7 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–6, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–6, torneo1–3, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js e index.js
 ```
 
@@ -1339,6 +1345,29 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
 - **Tema `cueva`** (hoyo 5): oscuro, con recinto de roca y antorchas y las ayudas de visibilidad de las
   mazmorras; el arco y el túnel dejan ver dentro con `roofFade`. Una cámara de depuración fuera de los muros del
   recinto ve solo un muro negro: usar `golf.vista` desde dentro.
+
+**5f. El Torneo** (prompt 23a)
+- Tema `torneo` (castillo con más color: madera pintada, tiendas, banderines, estandartes) y pistas de tierra batida
+  (`aspecto: 'tierra'`). Decoración nueva (`client/torneoModels.js`, un InstancedMesh por tipo): `tienda`, `puesto`,
+  `escudo`, `lanza` (clavada), `banderin` (ondea con un shader) y `gradas` (con público). Las que se pintan con la
+  paleta de estandartes (`PALETTE_TYPES`): tienda, puesto, escudo, lanza y estandarte; NO las gradas (la madera
+  multiplicada por un azul queda negra).
+- **Público** (`client/crowd.js`): 2 llamadas de dibujo, ~16 figuras por grada (máximo 4 gradas por hoyo); levantan
+  los brazos 2 s en el evento `'embocada'` (`decor.cheer`). Sin toldo: desde arriba tapaba al público.
+- **Presupuesto**: ≤ ~100.000 triángulos en alta; el hoyo 3 llegó a 124.000 con 4 gradas y las torres, y se bajó
+  recortando la vegetación del tema (pinos 8, árboles 10, matorral 24, rocas 16, flores 50, hierba 120).
+- **Una barrera central** sin obstáculo nuevo: un pasillo vacío de dos casillas entre dos carriles (los muros
+  automáticos son la valla); se cambia de carril por una casilla de enlace con un rastrillo. Un salto sobre la
+  barrera = una rampa de salto al sur de la salida (como el foso del hoyo 1).
+- **Lanzas** (barra con aspecto `lanza`) en un carril de 2 m: el poste va pegado al muro (z = ±0,45 casillas) y el
+  brazo (1,8 m) barre el carril entero; así solo bloquea un 30 % de la vuelta, dos veces por vuelta. Con el
+  mismo sentido y `desfase` = −tiempo de viaje, en ola, dejan pasar 5 s de cada 10.
+- **El hoyo cerca de una ruta con `objetivo: 'hoyo'`** vuelve trivial el golpe siguiente: la ruta pierde sentido de
+  momento (J tiempo 100 %). Poner el hoyo lejos (8 m) y dar a los golpes de aproximación `objetivo` con una
+  velocidad fija.
+- **Catapulta con vector fijo**: se barre `fuerza` (16,7 m/s a 45°, `angulo` −126° con `rot: 180`) hasta que cae
+  en una zona de **arena** (rebota poco: sobre madera la bola salta 0,8 m y se sale por encima de la paja).
+- **Trampolín fijo**: 45° y 11 m/s llevan la bola 4 m más arriba y 6 m más allá (aterrizaje en la grada alta).
 
 **6. Revisión con capturas** (antes de dar un hoyo por bueno)
 - Capturas con `golf.vista(posición, objetivo)` desde varios ángulos: general, salida, cada obstáculo,
@@ -1561,7 +1590,9 @@ Depuración (solo desarrollo):
 - **Temas** (`client/themes/`): cada hoyo dice su `tema`; el tema da todos los colores, la luz,
   la niebla, el agua, el terreno y la decoración (tipos y cantidades). Para crear otro tema,
   copiar `pradera.js`, cambiar valores y registrarlo en `themes/index.js` (`npm run check:themes`).
-  - Hay seis: `pradera`, **`cueva`** (prompt 22b: el pasadizo tras la cascada del hoyo 5; copia de `cascadas`
+  - Hay siete: `pradera`, **`torneo`** (prompt 23a: el campo de un torneo medieval al atardecer, delante de un
+    castillo; copia de `castillo` con madera pintada de rojo, estandartes de 4 colores, tarjeta roja con un
+    escudo y poca vegetación), **`cueva`** (prompt 22b: el pasadizo tras la cascada del hoyo 5; copia de `cascadas`
     con cielo y niebla oscuros verdosos —niebla a 12–58 m—, roca gris oscura, recinto de roca con antorchas y
     las ayudas de `visibility` de las mazmorras), **`cascadas`** (prompt 22a: bosque fresco con agua turquesa, bruma, muchos pinos
     y rocas; tarjeta turquesa con una gota; ver 5d en la Guía), **`valle`** (prompt 18a: la pradera con ambiente rural; ver 5c en la Guía), **`castillo`** (exterior al atardecer: piedra gris cálida,
@@ -1724,15 +1755,16 @@ Molinos, hoyos 4 a 6, y "19" del usuario: golpe clásico (el 12 de esta lista), 
 (parte del 13), y "20" del usuario: colisión entre bolas (el 11 de esta lista), y "20b" del usuario:
 medir el rebote y presets de rebote en vivo, y "20c" del usuario: uniones de pared limpias por defecto, y
 "21" del usuario: sonido, efectos visuales y tutorial del golpe (el 15 de esta lista), y "22a" del usuario:
-Las Cascadas, hoyos 1 a 3, y "22b" del usuario: Las Cascadas, hoyos 4 a 6, y revisión del hoyo 3.
+Las Cascadas, hoyos 1 a 3, y "22b" del usuario: Las Cascadas, hoyos 4 a 6, y revisión del hoyo 3, y "23a" del
+usuario: El Torneo, hoyos 1 a 3, tema `torneo`, público y ajuste del aviso de ventanas.
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
 
 ## Estado actual
 
-- Prompt actual: "22b" del usuario (Las Cascadas, hoyos 4 a 6, tema `cueva` y revisión del hoyo 3) terminado.
-  Siguiente: El Torneo.
+- Prompt actual: "23a" del usuario (El Torneo, hoyos 1 a 3, tema `torneo` y público) terminado. Siguiente: El
+  Torneo, hoyos 4 a 6.
 - Hecho:
   - Prompt 1: repositorio git propio, `package.json` (`"type": "module"`), Vite con raíz en
     `client/`, salida en `dist/`, `server.host = true` y alias `@shared` → `shared/`;
@@ -1893,6 +1925,13 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
       `cascadas5` "La cueva tras la cascada" (tema `cueva`: arcos, túneles, corriente y cuatro cámaras de paja;
       atajo: caída por la boca) y `cascadas6` "El gran salto" (tronco, ascensor, catapulta y cascada gigante);
     - tema `cueva`, decoración de cascadas gigantes y `test:holes` D juega los 6 hoyos de Las Cascadas.
+  - "23a" del usuario: El Torneo con 3 hoyos (par 13, dificultad 5; deja de estar "próximamente"):
+    - la prueba F ya no avisa de "ventana demasiado ancha" en los sitios de parada del camino seguro
+      (`salto.tipo: 'parada'`): desaparecen los 4 avisos de Las Cascadas y no queda ningún AVISO en `test:holes`;
+    - tema `torneo`; aspectos `lanza` (barra) y `valla` (paja), con la prueba 19 de `test:obstacles` (14 aspectos);
+    - decoración nueva (tienda, puesto, escudo, lanza, banderín que ondea, gradas) y público que celebra al emboca;
+    - hoyos `torneo1`–`3`; `test:holes` D juega los seis recorridos (187 pruebas OK); `test:lobby` ya no
+      necesita un recorrido vacío.
 - Notas:
   - **Las Cascadas** (prompt 22a; tema `cascadas`; "J" = ventana de fuerza de cada golpe del camino seguro;
     el par es el de la ruta o menos):
@@ -1957,6 +1996,32 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
         el 97–100 % también aterriza), y putt;
       - no lleva corriente (se probó una cinta junto a la catapulta y estrechaba las ventanas al 7,5 %).
     - Lecciones: ver 5d y 5e en la Guía.
+  - **El Torneo** (prompt 23a; tema `torneo`; ciclo común de 10 s; "J" = ventana de fuerza de cada golpe del camino
+    seguro; "tiempo" = ventana de momento; 0 avisos):
+    - `torneo1` "La entrada al torneo" (par 4, ~40 m, 3 niveles):
+      - camino de banderines de tierra (n4) con rampa a la plaza PA (n3); rampa al campo (n2), curva al oeste,
+        rastrillo (abierto 5,35 s de cada 10), puente de madera con baranda baja sobre el foso y el hoyo a 8 m;
+      - ruta (4 golpes): 90° 7 m/s a PA (F 48–100 %, J 55 %), 180° 9 m/s por el rastrillo y el puente (momento 0–5; J 30 %), aproximación de
+        4,5 m/s y putt;
+      - atajo (3 golpes): 180° 6,5 m/s por la rampa de salto de la salida, sobre el foso, al campo (F 55–65 %, el
+        11 %; corto, "¡Al agua!"; largo, al terreno), aproximación y putt;
+      - el rastrillo cuesta tiempo pero no golpes (J tiempo 100 %): la ruta sigue en par aunque llegue cerrado.
+    - `torneo2` "El campo de justas" (par 4, ~38 m, 2 niveles):
+      - carril norte (n3, 9 casillas) con tres lanzas en ola, pasillo vacío de dos casillas (la barrera), rampa de
+        enlace y rastrillo en el extremo este y carril sur (n2) con dos arietes (periodo 5 s) hasta el hoyo;
+      - ruta (4 golpes): 90° 8 m/s por las lanzas (momento 3,2–5,2; J 77,5–100 %; tiempo 28 %), 180° 8 m/s por el
+        rastrillo y la curva (J 60–97,5 %; tiempo 55 %), 270° 7 m/s y putt;
+      - atajo (2 golpes): 180° 6 m/s por la rampa de salto: salta la barrera y cae junto al hoyo (F 59–81 %, el
+        23 %) y putt.
+    - `torneo3` "Las gradas" (par 5, ~40 m, 8 niveles = 4 m):
+      - tablado 1 (sube 2 m), grada baja, trampolín fijo (45°, 11 m/s) a la grada alta, tablado 2 sobre el vacío
+        hasta el palco real (n8; ala oeste de arena) con el hoyo a 8 m; público en cuatro gradas;
+      - ruta (5 golpes): 90° 6,5 m/s al tablado 1 (J 40–100 %; tiempo 35 %), 90° 8 m/s al trampolín (J
+        40–100 %; tiempo 60 %), 0° 4 m/s al tablado 2 (J 5–100 %), 0° 6 m/s al palco (J 50–100 %) y putt;
+      - atajo (2 golpes): 180° 3 m/s a la boca de la catapulta (al sur de la salida; 50°, 16,7 m/s, −126°), que
+        cae en la arena del palco a 2 m del hoyo, y putt (es el atajo más fuerte del juego: de par 5 a 2).
+    - FPS (23a, vista general, 1 pasada): baja 159–160 / media 105–111 / alta 47–60; triángulos en alta 63.000, 75.000 y
+      93.500; 91–153 llamadas de dibujo (el hoyo 2, con 3 lanzas, 2 arietes y 2 gradas, las más altas).
   - **Ventanas tras el 20c** (uniones de pared limpias; `test:holes -- --ventanas` antes y después; 0
     fallos y 0 avisos, ningún hoyo ni ruta cambiados; las notas de cada hoyo de abajo son las de antes
     del 20c). Sin cambios: hole01, fortaleza6, mazmorras2, mazmorras4, valle1 y valle6. Cambian

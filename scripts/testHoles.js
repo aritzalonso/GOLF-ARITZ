@@ -404,7 +404,9 @@ function testJumpWindows(holeId) {
       }
       lines.push(`${name}: ${w.from} %–${w.to} % de fuerza (${w.width} %; la ruta usa ${w.center} %)`);
       if (w.width < WINDOW_MIN) warnings.push(`${name}: ventana demasiado estrecha (${w.width} % < ${WINDOW_MIN} %)`);
-      if (w.width > WINDOW_MAX) warnings.push(`${name}: ventana demasiado ancha (${w.width} % > ${WINDOW_MAX} %)`);
+      // Un sitio de parada (salto.tipo = 'parada') del camino seguro puede tener la ventana ancha: ahí la Guía pide
+      // sitios fiables. Solo los saltos de verdad y los atajos avisan de una ventana demasiado ancha.
+      if (w.width > WINDOW_MAX && !(shot.salto.tipo === 'parada' && field === 'rutaPrueba')) warnings.push(`${name}: ventana demasiado ancha (${w.width} % > ${WINDOW_MAX} %)`);
     });
   }
   return { lines, warnings };

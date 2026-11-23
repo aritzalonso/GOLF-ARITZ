@@ -91,8 +91,8 @@ export default {
     { tipo: 'antorcha', x: 2.6, z: 3.65, nivel: N2 },
   ],
   rutaPrueba: [
-    { angulo: 90, velocidad: 3.5, salto: { nombre: 'A la cámara PA', zona: { x0: 5, x1: 5, z0: 0, z1: 0, nivel: N6 } } },
-    { angulo: 170, velocidad: 8, salto: { nombre: 'A la cámara PB', zona: { x0: 0, x1: 0, z0: 1, z1: 1, nivel: N3 } } },
+    { angulo: 90, velocidad: 3.5, salto: { tipo: 'parada', nombre: 'A la cámara PA', zona: { x0: 5, x1: 5, z0: 0, z1: 0, nivel: N6 } } },
+    { angulo: 170, velocidad: 8, salto: { tipo: 'parada', nombre: 'A la cámara PB', zona: { x0: 0, x1: 0, z0: 1, z1: 1, nivel: N3 } } },
     { angulo: 180, velocidad: 10, salto: { nombre: 'A la cámara PC', zona: { x0: 4, x1: 5, z0: 2, z1: 2, nivel: N2 } } },
     { angulo: 180, velocidad: 8 },
     { objetivo: 'hoyo' },

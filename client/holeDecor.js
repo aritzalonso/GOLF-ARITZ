@@ -25,6 +25,8 @@ import { sheepGeometry, cowGeometry, fenceGeometry, windmillGeometry, windmillSa
 import { fieldAt, FIELD_PIECES_TYPES } from '@shared/course/fieldPieces.js';
 import { mossyRockGeometry, fernGeometry, lilyPadGeometry, fallenLogGeometry } from './natureModels.js'; // prompt 22a
 import { createWaterfall } from './waterfall.js';
+import { tentGeometry, stallGeometry, buntingGeometry, shieldGeometry, plantedLanceGeometry, bleachersGeometry } from './torneoModels.js'; // prompt 23a
+import { createCrowd } from './crowd.js';
 
 const TORCH_STAKE = 1.1; // alto del palo de la antorcha
 const DEG = Math.PI / 180;
@@ -63,10 +65,18 @@ const MODELS = {
   helecho: fernGeometry,
   nenufar: lilyPadGeometry,
   tronco: fallenLogGeometry,
+  // Prompt 23a (El Torneo): tienda, puesto, escudo, lanza clavada y gradas (con público: ver createCrowd)
+  tienda: tentGeometry,
+  puesto: stallGeometry,
+  escudo: shieldGeometry,
+  lanza: plantedLanceGeometry,
+  gradas: bleachersGeometry,
 };
+// Los que toman su color de la paleta de estandartes del tema (lona de la tienda, toldo, escudo, banderín de la lanza)
+const PALETTE_TYPES = ['estandarte', 'tienda', 'puesto', 'escudo', 'lanza'];
 // Tipos que no son un modelo suelto (se construyen aparte, más abajo). 'cascada' (prompt 22a): agua que
 // cae de `alto` m con `ancho` m, desde x, z, nivel (arriba), mirando hacia su rot (0 = al norte)
-const SPECIAL = ['luz', 'valla', 'campo', 'camino', 'granero', 'cascada'];
+const SPECIAL = ['luz', 'valla', 'campo', 'camino', 'granero', 'cascada', 'banderin'];
 const COW_COLORS = [0xffffff, 0x9a6440, 0x4a403a];
 
 // Charco de luz bajo una antorcha (prompt 17a, theme.visibility.torchPools): disco naranja suave, de
@@ -192,7 +202,7 @@ export function createHoleDecor(holeData, course, theme) {
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       const colors = theme.decoration.banner.colors ?? [0xffffff];
-      if (tipo === 'estandarte') color.setHex(colors[(item.color ?? i) % colors.length]);
+      if (PALETTE_TYPES.includes(tipo)) color.setHex(colors[(item.color ?? i) % colors.length]);
       else if (tipo === 'vaca') color.setHex(COW_COLORS[(item.color ?? i) % COW_COLORS.length]); // 18a: blanca, marrón o negra
       else color.setHex(0xffffff);
       mesh.setColorAt(i, color);
@@ -391,6 +401,47 @@ export function createHoleDecor(holeData, course, theme) {
     poolMesh.name = 'decoracion-charcos-de-luz';
     group.add(poolMesh);
   }
+  // Prompt 23a: banderines que ondean (un InstancedMesh con su propio material: la punta de cada triángulo se mueve
+  // en el vertex shader con el tiempo) y el público de las gradas
+  const bunting = items.filter((i) => i.tipo === 'banderin');
+  let buntingTime = null;
+  if (bunting.length) {
+    const buntingMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+    buntingTime = { value: 0 };
+    buntingMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = buntingTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', ['#include <common>', 'attribute float wave;', 'uniform float uTime;'].join('\n'))
+        .replace(
+          '#include <begin_vertex>',
+          ['#include <begin_vertex>', 'transformed.x += sin(uTime * 4.0 + position.x * 3.0) * 0.07 * wave;', 'transformed.z += cos(uTime * 3.2 + position.x * 5.0) * 0.09 * wave;'].join('\n'),
+        );
+    };
+    const mesh = new THREE.InstancedMesh(buntingGeometry(), buntingMaterial, bunting.length);
+    bunting.forEach((item, i) => {
+      const x = item.x * TILE_SIZE;
+      const z = item.z * TILE_SIZE;
+      dummy.position.set(x, heightOf(item, x, z), z);
+      dummy.rotation.set(0, -(item.rot ?? 0) * DEG, 0);
+      dummy.scale.setScalar(item.escala ?? 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.castShadow = true;
+    mesh.name = 'decoracion-banderines';
+    group.add(mesh);
+  }
+  const crowd = createCrowd(
+    items
+      .filter((i) => i.tipo === 'gradas' && i.publico !== false)
+      .map((item) => {
+        const x = item.x * TILE_SIZE;
+        const z = item.z * TILE_SIZE;
+        return { x, y: heightOf(item, x, z), z, rot: item.rot ?? 0, escala: item.escala ?? 1 };
+      }),
+  );
+  if (crowd) group.add(crowd.object);
+
   // Prompt 22a: cascadas (cada una con su sonido continuo: soundSources, que usa world.js)
   const waterfalls = items
     .filter((i) => i.tipo === 'cascada')
@@ -406,7 +457,12 @@ export function createHoleDecor(holeData, course, theme) {
     object: group,
     soundSources: waterfalls.map((fall) => ({ position: fall.soundPosition, sound: 'cascada' })),
     setViewportHeight: (height) => waterfalls.forEach((fall) => fall.setViewportHeight(height)),
+    // Prompt 23a: el público celebra (lo llama el mundo cuando alguien emboca)
+    cheer: (time) => crowd?.cheer(time),
+    crowdCount: crowd?.count ?? 0,
     update: (time) => {
+      if (buntingTime) buntingTime.value = time;
+      crowd?.update(time);
       torches.update(time);
       if (sails) placeSails(time);
       for (const fall of waterfalls) fall.update(time);

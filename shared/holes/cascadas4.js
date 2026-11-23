@@ -82,8 +82,8 @@ export default {
     { tipo: 'tronco', x: 4.2, z: -1.1, y: 7, rot: 170 },
   ],
   rutaPrueba: [
-    { angulo: 270, velocidad: 8, salto: { nombre: 'Al rincón L1', zona: { x0: -1, x1: -1, z0: 0, z1: 0, nivel: N10 } } },
-    { angulo: 180, velocidad: 8, salto: { nombre: 'A la plataforma', zona: { x0: 4, x1: 5, z0: 1, z1: 1, nivel: N6 } } },
+    { angulo: 270, velocidad: 8, salto: { tipo: 'parada', nombre: 'Al rincón L1', zona: { x0: -1, x1: -1, z0: 0, z1: 0, nivel: N10 } } },
+    { angulo: 180, velocidad: 8, salto: { tipo: 'parada', nombre: 'A la plataforma', zona: { x0: 4, x1: 5, z0: 1, z1: 1, nivel: N6 } } },
     { angulo: 180, velocidad: 10 },
     { objetivo: 'hoyo' },
   ],

@@ -127,6 +127,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, qualit
         particles.droplets(event.position, event.accion === 'hundida' ? 4 : 2);
       } else if (event.type === 'embocada' && course.hole) {
         particles.confetti(course.hole.position, event.strokes === 1);
+        decor.cheer(elapsed); // el público de las gradas (prompt 23a)
       }
     },
 

@@ -510,7 +510,7 @@ const collidersOf = (data) => {
   const [obstacle] = buildObstacles({ obstaculos: [{ x: 0, z: 0, ...data }] }, () => {});
   return JSON.stringify(Object.fromEntries(obstacle.bodies.map((b) => [b.name, b.colliders])));
 };
-test('19. Los aspectos (rastrillo, noria, catapulta, runas, raíles, grano, compuerta, molinillo, esclusa, corriente, tronco y hoja) chocan igual que el original', () => {
+test('19. Los aspectos (rastrillo, noria, catapulta, runas, raíles, grano, compuerta, molinillo, esclusa, corriente, tronco, hoja, lanza y valla) chocan igual que el original', () => {
   const problems = [];
   const pairs = [
     [{ tipo: 'puerta' }, { tipo: 'puerta', aspecto: 'rastrillo' }],
@@ -528,6 +528,9 @@ test('19. Los aspectos (rastrillo, noria, catapulta, runas, raíles, grano, comp
     [{ tipo: 'cinta', velocidadCinta: 2.5, largo: 7.9, arrastre: 4 }, { tipo: 'cinta', velocidadCinta: 2.5, largo: 7.9, arrastre: 4, aspecto: 'corriente' }],
     [{ tipo: 'plataforma', destino: { x: 0, z: -1, nivel: 0 }, barandas: ['E', 'O'], material: 'arena' }, { tipo: 'plataforma', destino: { x: 0, z: -1, nivel: 0 }, barandas: ['E', 'O'], material: 'arena', aspecto: 'tronco' }],
     [{ tipo: 'plataforma', destino: { x: 1, z: 0, nivel: 0 }, barandas: ['N'], material: 'arena' }, { tipo: 'plataforma', destino: { x: 1, z: 0, nivel: 0 }, barandas: ['N'], material: 'arena', aspecto: 'hoja' }],
+    // Prompt 23a (El Torneo): la lanza y la valla de justas
+    [{ tipo: 'barra', largo: 1.8 }, { tipo: 'barra', largo: 1.8, aspecto: 'lanza' }],
+    [{ tipo: 'paja', largo: 1.8, fondo: 0.45, alto: 0.9 }, { tipo: 'paja', largo: 1.8, fondo: 0.45, alto: 0.9, aspecto: 'valla' }],
   ];
   for (const [normal, skin] of pairs) {
     // Los tags de color de los colisionadores no cuentan (no existen: el tag es 'pared' o 'suelo')
