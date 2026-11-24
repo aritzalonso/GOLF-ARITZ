@@ -87,6 +87,10 @@ export function buildCourse(holeData) {
     warnings.push(message);
     console.warn(`Aviso (${holeData.id}): ${message}`);
   };
+  // Prompt 24: un hoyo desplazado (shiftHole, campos `semilla` y `desplazamiento`) genera la MISMA isla y los
+  // mismos soportes que el original: la semilla y el ruido se calculan como en su sitio de siempre
+  const seedId = holeData.semilla ?? holeData.id;
+  const shift = { x: (holeData.desplazamiento?.x ?? 0) * TILE_SIZE, z: (holeData.desplazamiento?.z ?? 0) * TILE_SIZE };
 
   const { grid, pieces } = indexPieces(holeData, warn);
   if (pieces.length === 0) throw new Error(`El hoyo "${holeData.id}" no tiene ninguna pieza válida`);
@@ -156,7 +160,7 @@ export function buildCourse(holeData) {
   for (const [tag, geometries] of Object.entries(walls.caps)) byTag[tag].push(...geometries);
   byTag.base.push(...buildWaterRims(grid, pieces));
   // Soportes de roca, madera o muralla bajo cada pieza, hasta el terreno
-  const supports = buildSupports({ holeData, grid, pieces, walls: walls.walls, flatY: terrainFlatY(minLevel), holePosition });
+  const supports = buildSupports({ holeData, grid, pieces, walls: walls.walls, flatY: terrainFlatY(minLevel), holePosition, seedId, shift });
   byTag['soporte-roca'].push(...supports.roca);
   byTag['soporte-madera'].push(...supports.madera);
   byTag['soporte-muralla'].push(...supports.muralla);
@@ -211,7 +215,7 @@ export function buildCourse(holeData) {
   }
 
   // Isla alrededor del recorrido
-  const { geometry: terrainGeometry, ...terrain } = buildTerrain({ holeId: holeData.id, pieces, minLevel, hills: Math.min(Math.max(holeData.terreno?.colinas ?? 1, 0), 3) });
+  const { geometry: terrainGeometry, ...terrain } = buildTerrain({ holeId: seedId, shift, pieces, minLevel, hills: Math.min(Math.max(holeData.terreno?.colinas ?? 1, 0), 3) });
   parts.push({ tag: 'terreno', geometry: terrainGeometry });
   // El terreno no puede llegar a la copa: si la bola lo tocara al caer dentro, saldría "fuera"
   if (holePosition) {

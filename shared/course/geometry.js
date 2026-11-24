@@ -85,10 +85,15 @@ export function polygon(contour, holes = [], y = 0, facing = UP) {
 }
 
 // Puntos de un círculo en planta, centrado en el origen
+// Prompt 24: los puntos empiezan medio segmento girados, así ninguna arista del círculo (ni las del abanico del
+// fondo de la copa, que van del centro a cada punto) cae sobre los ejes N-S y E-O que pasan por el centro.
+// Con el ángulo 0 sí caían, y un rayo que bajaba EXACTAMENTE por una de esas aristas no tocaba ninguno de los
+// dos triángulos: Rapier calcula en float32 y en una arista compartida el resultado depende del redondeo de las
+// coordenadas (por eso torneo6 "perdía la copa" lejos del origen y no cerca).
 export function circlePoints(radius, segments) {
   const points = [];
   for (let i = 0; i < segments; i++) {
-    const angle = (i / segments) * Math.PI * 2;
+    const angle = ((i + 0.5) / segments) * Math.PI * 2;
     points.push({ x: radius * Math.cos(angle), z: radius * Math.sin(angle) });
   }
   return points;

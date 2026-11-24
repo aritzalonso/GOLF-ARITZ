@@ -33,7 +33,9 @@ export const terrainFlatY = (minLevel) => minLevel * RAMP_RISE - BELOW_COURSE;
 
 // pieces: [{ x, z }] casillas ocupadas; minLevel: nivel más bajo del hoyo; hills (prompt 18a): cuánto
 // más altas son las colinas (campo `terreno.colinas` del hoyo, 1 por defecto)
-export function buildTerrain({ holeId, pieces, minLevel, hills: hillScale = 1 }) {
+// shift (prompt 24): metros que se ha desplazado el hoyo (campo `desplazamiento`); el ruido se calcula en el
+// sitio original, así un hoyo movido tiene EXACTAMENTE la misma isla
+export function buildTerrain({ holeId, pieces, minLevel, hills: hillScale = 1, shift = { x: 0, z: 0 } }) {
   const seed = hashString(holeId);
   const hillNoise = createNoise2D(seed);
   const coastNoise = createNoise2D(seed ^ 0x9e3779b9);
@@ -67,11 +69,11 @@ export function buildTerrain({ holeId, pieces, minLevel, hills: hillScale = 1 })
   function coastFactor(x, z) {
     const ex = (x - center.x) / radii.x;
     const ez = (z - center.z) / radii.z;
-    return Math.hypot(ex, ez) + (coastNoise(x * 0.07, z * 0.07) - 0.5) * 0.3;
+    return Math.hypot(ex, ez) + (coastNoise((x - shift.x) * 0.07, (z - shift.z) * 0.07) - 0.5) * 0.3;
   }
 
   function heightAt(x, z) {
-    const hills = fractalNoise(hillNoise, x * 0.09, z * 0.09) ** 1.6 * HILL_HEIGHT * hillScale;
+    const hills = fractalNoise(hillNoise, (x - shift.x) * 0.09, (z - shift.z) * 0.09) ** 1.6 * HILL_HEIGHT * hillScale;
     let height = flatY + hills * smoothstep(FLAT_DISTANCE, HILLS_FULL_DISTANCE, distanceToCourse(x, z));
     // Hacia la costa baja hasta el fondo del mar
     const toSea = smoothstep(0.74, 1.15, coastFactor(x, z));

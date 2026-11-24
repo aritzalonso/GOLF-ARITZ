@@ -16,7 +16,7 @@ import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';
 import { createHoleRules } from '../shared/rules/holeRules.js';
 import { createRandom } from '../shared/course/random.js';
-import { TILE_SIZE, RAMP_RISE, MAX_SHOT_SPEED } from '../shared/constants.js';
+import { TILE_SIZE, RAMP_RISE, MAX_SHOT_SPEED, CUP_RADIUS, CUP_DEPTH } from '../shared/constants.js';
 
 await RAPIER.init();
 
@@ -203,3 +203,54 @@ export function rollingBounces(holeData, start, dir, speed) {
   physics.dispose();
   return bounces;
 }
+
+// --- B. ¿Se puede embocar? (la usa test:holes y test:shift) ---
+const TERRAIN_GAP = 0.05; // el terreno, al menos 5 cm por debajo del fondo de la copa
+export function cupReachable(holeData) {
+  const course = courseOf(holeData);
+  const physics = createPhysics(RAPIER, course);
+  const cup = course.hole.position;
+  const bottom = cup.y - CUP_DEPTH;
+  const problems = [];
+  const dt = physics.params.PHYSICS_STEP;
+  physics.step(dt); // Rapier prepara las consultas (rayos, formas) en el primer paso
+  // Los obstáculos se mueven: se mira en varios momentos (cada medio segundo durante 8 s)
+  for (let sample = 0; sample < 16; sample++) {
+    // Rayos verticales dentro del agujero: lo primero que tocan tiene que ser la copa
+    for (const r of [0, 0.08, CUP_RADIUS - 0.03]) {
+      for (let k = 0; k < (r ? 8 : 1); k++) {
+        const angle = (k / 8) * Math.PI * 2;
+        const x = cup.x + Math.cos(angle) * r;
+        const z = cup.z + Math.sin(angle) * r;
+        const hit = physics.query.ray({ x, y: cup.y + 2, z }, { x: 0, y: -1, z: 0 }, 3);
+        if (!hit || hit.tag !== 'copa' || hit.obstacle) {
+          problems.push(`t=${(sample * 0.5).toFixed(1)} s: un rayo en (${x.toFixed(2)}, ${z.toFixed(2)}) toca ${hit ? `'${hit.tag}'${hit.obstacle ? ' (obstáculo)' : ''}` : 'nada'} en vez de la copa`);
+        }
+        // Debajo del fondo de la copa: el terreno, a una distancia prudente
+        const below = physics.query.ray({ x, y: bottom - 0.001, z }, { x: 0, y: -1, z: 0 }, TERRAIN_GAP);
+        if (below) problems.push(`'${below.tag}' a menos de ${TERRAIN_GAP * 100} cm por debajo del fondo de la copa (en (${x.toFixed(2)}, ${z.toFixed(2)}))`);
+      }
+    }
+    // Nada se mete en el agujero ni justo encima (hasta 40 cm), salvo la propia copa
+    const intruders = physics.query
+      .inCylinder({ x: cup.x, y: cup.y + 0.2, z: cup.z }, CUP_RADIUS - 0.01, 0.19)
+      .filter((c) => c.tag !== 'copa' && c.tag !== 'suelo');
+    const intrudersBelow = physics.query
+      .inCylinder({ x: cup.x, y: bottom + CUP_DEPTH / 2, z: cup.z }, CUP_RADIUS - 0.01, CUP_DEPTH / 2 - 0.01)
+      .filter((c) => c.tag !== 'copa');
+    for (const c of [...intruders, ...intrudersBelow]) problems.push(`t=${(sample * 0.5).toFixed(1)} s: '${c.tag}'${c.obstacle ? ' (obstáculo)' : ''} se mete en el agujero`);
+    for (let i = 0; i < 60; i++) physics.step(dt);
+  }
+  // El sensor tiene que estar en el fondo: una bola dejada caer en el centro se emboca
+  physics.addBall('b', { x: cup.x, y: cup.y + 0.3, z: cup.z });
+  physics.dropBall('b', { x: cup.x, y: cup.y + 0.3, z: cup.z });
+  let holed = false;
+  for (let i = 0; i < 240 && !holed; i++) {
+    physics.step(dt);
+    holed = physics.drainEvents().some((e) => e.type === 'embocada');
+  }
+  if (!holed) problems.push('una bola dejada caer en el centro de la copa no se emboca (¿sensor?)');
+  physics.dispose();
+  return { problems: [...new Set(problems)].slice(0, 6), info: holed ? 'copa despejada, sensor en el fondo' : '' };
+}
+

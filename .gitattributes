@@ -1,0 +1,2 @@
+﻿# El lanzador de Windows necesita saltos de línea CRLF (prompt 24)
+*.bat text eol=crlf

@@ -3,6 +3,7 @@
 //   npm run test:holes -- hole01          → solo las pruebas A–G de ese hoyo (o de varios)
 //   npm run test:holes -- --solo-flujo    → solo la prueba D (el flujo real de la partida)
 //   npm run test:holes -- --ventanas      → además, la J en todos (lenta; con un hoyo elegido va sola)
+//   npm run test:holes -- --rapido        → (prompt 24, lo usa npm test) solo B y E, sin esperas ni flujo
 //
 // Para cada hoyo de cada recorrido (y los sueltos de shared/holes/, como el laboratorio):
 //   A. Putts: desde 8 direcciones alrededor de la copa, a 0,5, 1 y 2 m, con 3 velocidades suaves,
@@ -43,15 +44,14 @@ import { createHoleRules } from '../shared/rules/holeRules.js';
 import { HOLES, getHole } from '../shared/holes/index.js';
 import { COURSES, isCourseAvailable } from '../shared/courses/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
-import { BALL_RADIUS, CUP_RADIUS, CUP_DEPTH } from '../shared/constants.js';
-import { playShots, describeShot, jumpWindow, randomHoleInOnes, directionOf, aimShot, rollingBounces, hasMovingObstacles, inMoment } from './holeRoutes.js';
+import { BALL_RADIUS, CUP_RADIUS, CUP_DEPTH, MAX_SHOT_SPEED } from '../shared/constants.js';
+import { playShots, cupReachable, describeShot, jumpWindow, randomHoleInOnes, directionOf, aimShot, rollingBounces, hasMovingObstacles, inMoment } from './holeRoutes.js';
 
 const DISTANCES = [0.5, 1, 2];
 const SPEED_FACTORS = [1.6, 2, 2.4]; // velocidad = factor × √distancia (m/s): de "llega justo" a "con alegría"
 const DIRECTIONS = 8;
 const MIN_HOLED = 0.7; // al menos el 70 % de los putts válidos entran…
 const MIN_HOLED_CLOSE = 0.9; // …y el 90 % de los de 0,5 m
-const TERRAIN_GAP = 0.05; // el terreno, al menos 5 cm por debajo del fondo de la copa
 
 await RAPIER.init();
 
@@ -60,11 +60,14 @@ const courseHoles = [...new Set(Object.values(COURSES).flatMap((c) => c.hoyos))]
 const allHoleIds = [...courseHoles, ...Object.keys(HOLES).filter((id) => !courseHoles.includes(id))];
 const args = process.argv.slice(2);
 const onlyFlow = args.includes('--solo-flujo');
+// Prompt 24: modo rápido para "npm test": en cada hoyo, la copa (B) y la ruta de prueba (E, sin repetirla
+// esperando 0,3 y 1 s). Lo demás (putts, ventanas, golpes al azar, flujo real…) queda para "npm run test:full"
+const quick = args.includes('--rapido');
 const chosen = args.filter((a) => !a.startsWith('--'));
 const holeIds = chosen.length ? allHoleIds.filter((id) => chosen.includes(id)) : allHoleIds;
-const runFlow = onlyFlow || chosen.length === 0;
+const runFlow = !quick && (onlyFlow || chosen.length === 0);
 // J (ventanas de cada golpe del camino seguro) es lenta: solo con un hoyo elegido o con --ventanas
-const runShotWindows = !onlyFlow && (chosen.length > 0 || args.includes('--ventanas'));
+const runShotWindows = !quick && !onlyFlow && (chosen.length > 0 || args.includes('--ventanas'));
 const SAFE_WINDOW = 15; // regla del prompt 16b: cada golpe del camino seguro, ventana ≥ 15 %
 const SAFE_TIME = 25; // regla del prompt 17b: con momento, ventana de tiempo ≥ 25 % del ciclo
 
@@ -210,52 +213,7 @@ const pct = (r) => `${Math.round(r * 100)} %`;
 // --- B. La copa es alcanzable ---
 
 function testCupReachable(holeId) {
-  const data = getHole(holeId);
-  const course = buildCourse(data);
-  const physics = createPhysics(RAPIER, course);
-  const cup = course.hole.position;
-  const bottom = cup.y - CUP_DEPTH;
-  const problems = [];
-  const dt = physics.params.PHYSICS_STEP;
-  physics.step(dt); // Rapier prepara las consultas (rayos, formas) en el primer paso
-  // Los obstáculos se mueven: se mira en varios momentos (cada medio segundo durante 8 s)
-  for (let sample = 0; sample < 16; sample++) {
-    // Rayos verticales dentro del agujero: lo primero que tocan tiene que ser la copa
-    for (const r of [0, 0.08, CUP_RADIUS - 0.03]) {
-      for (let k = 0; k < (r ? 8 : 1); k++) {
-        const angle = (k / 8) * Math.PI * 2;
-        const x = cup.x + Math.cos(angle) * r;
-        const z = cup.z + Math.sin(angle) * r;
-        const hit = physics.query.ray({ x, y: cup.y + 2, z }, { x: 0, y: -1, z: 0 }, 3);
-        if (!hit || hit.tag !== 'copa' || hit.obstacle) {
-          problems.push(`t=${(sample * 0.5).toFixed(1)} s: un rayo en (${x.toFixed(2)}, ${z.toFixed(2)}) toca ${hit ? `'${hit.tag}'${hit.obstacle ? ' (obstáculo)' : ''}` : 'nada'} en vez de la copa`);
-        }
-        // Debajo del fondo de la copa: el terreno, a una distancia prudente
-        const below = physics.query.ray({ x, y: bottom - 0.001, z }, { x: 0, y: -1, z: 0 }, TERRAIN_GAP);
-        if (below) problems.push(`'${below.tag}' a menos de ${TERRAIN_GAP * 100} cm por debajo del fondo de la copa (en (${x.toFixed(2)}, ${z.toFixed(2)}))`);
-      }
-    }
-    // Nada se mete en el agujero ni justo encima (hasta 40 cm), salvo la propia copa
-    const intruders = physics.query
-      .inCylinder({ x: cup.x, y: cup.y + 0.2, z: cup.z }, CUP_RADIUS - 0.01, 0.19)
-      .filter((c) => c.tag !== 'copa' && c.tag !== 'suelo');
-    const intrudersBelow = physics.query
-      .inCylinder({ x: cup.x, y: bottom + CUP_DEPTH / 2, z: cup.z }, CUP_RADIUS - 0.01, CUP_DEPTH / 2 - 0.01)
-      .filter((c) => c.tag !== 'copa');
-    for (const c of [...intruders, ...intrudersBelow]) problems.push(`t=${(sample * 0.5).toFixed(1)} s: '${c.tag}'${c.obstacle ? ' (obstáculo)' : ''} se mete en el agujero`);
-    for (let i = 0; i < 60; i++) physics.step(dt);
-  }
-  // El sensor tiene que estar en el fondo: una bola dejada caer en el centro se emboca
-  physics.addBall('b', { x: cup.x, y: cup.y + 0.3, z: cup.z });
-  physics.dropBall('b', { x: cup.x, y: cup.y + 0.3, z: cup.z });
-  let holed = false;
-  for (let i = 0; i < 240 && !holed; i++) {
-    physics.step(dt);
-    holed = physics.drainEvents().some((e) => e.type === 'embocada');
-  }
-  if (!holed) problems.push('una bola dejada caer en el centro de la copa no se emboca (¿sensor?)');
-  physics.dispose();
-  return { problems: [...new Set(problems)].slice(0, 6), info: holed ? 'copa despejada, sensor en el fondo' : '' };
+  return cupReachable(getHole(holeId));
 }
 
 // --- C. Red de seguridad: parada en el borde, con el centro dentro de la copa ---
@@ -298,9 +256,14 @@ function testRoutes(holeId) {
     const played = playShots(data, data[field]);
     const lines = played.shots.map((shot, i) => `${i + 1}. ${describeShot(shot)}`);
     const problems = [];
+    // Prompt 24: el servidor RECHAZA un golpe más fuerte que MAX_SHOT_SPEED (la física solo lo recortaba: la ruta
+    // salía bien aquí y fallaba en la partida real)
+    data[field].forEach((golpe, i) => {
+      if (golpe.velocidad > MAX_SHOT_SPEED) problems.push(`el golpe ${i + 1} pide ${golpe.velocidad} m/s: el servidor rechaza más de ${MAX_SHOT_SPEED}`);
+    });
     if (played.status !== 'embocado') problems.push(`no emboca (${played.status}) con los ${data[field].length} golpes`);
     else if (played.strokes > data.par) problems.push(`emboca en ${played.strokes} golpes, más que el par (${data.par})`);
-    for (const wait of hasMovingObstacles(data) ? ROUTE_WAITS : []) {
+    for (const wait of hasMovingObstacles(data) && !quick ? ROUTE_WAITS : []) {
       const again = playShots(data, data[field], { wait });
       if (again.status === 'embocado' && again.strokes <= data.par) continue;
       problems.push(`esperando ${wait} s antes de cada golpe no emboca en par: ${again.shots.map((shot, i) => `${i + 1}. ${describeShot(shot)}`).join(' · ')}`);
@@ -627,6 +590,11 @@ const goodShots = new Map();
 for (const holeId of onlyFlow ? [] : holeIds) {
   const data = getHole(holeId);
   console.log(`\n${holeId} · ${data.nombre} (par ${data.par})`);
+  if (quick) {
+    report('B. La copa es alcanzable', testCupReachable(holeId));
+    for (const route of testRoutes(holeId)) report(`E. La ${route.label} emboca en par o menos`, route);
+    continue;
+  }
   const putts = testPutts(holeId);
   for (const line of putts.table) console.log(line);
   if (putts.goodShot) goodShots.set(holeId, putts.goodShot);

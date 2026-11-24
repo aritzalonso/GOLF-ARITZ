@@ -34,7 +34,9 @@ export function createLobby({ reconnectMs = RECONNECT_MS, now = () => Date.now()
   }
 
   // Devuelve { ok: true, player, resumed } o { ok: false, error, detail }
-  function join({ llave, nombre, color } = {}) {
+  function join(data) {
+    // Prompt 24: cualquier cosa que no sea un objeto (null, un número…) cuenta como vacío
+    const { llave, nombre, color } = data && typeof data === 'object' ? data : {};
     if (typeof llave !== 'string' || llave.length < 8 || llave.length > 64) return { ok: false, error: 'llave', detail: 'Llave no válida' };
 
     // ¿Vuelve alguien que se había desconectado?

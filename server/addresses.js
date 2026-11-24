@@ -23,7 +23,35 @@ export function localAddresses() {
   return result.sort((a, b) => rank(a) - rank(b));
 }
 
-// Recuadro en la consola con la dirección que hay que escribir en el navegador
+// Letras grandes (5 filas) para la dirección: así se lee desde lejos en la pantalla del portátil (prompt 24).
+// Solo hacen falta números, puntos y dos puntos
+const BIG_FONT = {
+  0: ['███', '█ █', '█ █', '█ █', '███'],
+  1: [' █ ', '██ ', ' █ ', ' █ ', '███'],
+  2: ['███', '  █', '███', '█  ', '███'],
+  3: ['███', '  █', '███', '  █', '███'],
+  4: ['█ █', '█ █', '███', '  █', '  █'],
+  5: ['███', '█  ', '███', '  █', '███'],
+  6: ['███', '█  ', '███', '█ █', '███'],
+  7: ['███', '  █', '  █', '  █', '  █'],
+  8: ['███', '█ █', '███', '█ █', '███'],
+  9: ['███', '█ █', '███', '  █', '███'],
+  '.': ['  ', '  ', '  ', '  ', '█ '],
+  ':': ['  ', '█ ', '  ', '█ ', '  '],
+};
+export function bigText(text) {
+  const rows = ['', '', '', '', ''];
+  for (const ch of text) {
+    const glyph = BIG_FONT[ch];
+    if (!glyph) continue;
+    glyph.forEach((row, i) => (rows[i] += `${row} `));
+  }
+  return rows;
+}
+
+// Recuadro en la consola con la dirección que hay que escribir en el navegador.
+// En modo partida (el día de clase), la dirección del Wi-Fi sale además en letras grandes, con el aviso de
+// enchufar el portátil
 export function printAddresses({ port, mode }) {
   const line = '─'.repeat(62);
   const addresses = localAddresses();
@@ -38,6 +66,18 @@ export function printAddresses({ port, mode }) {
       const note = virtual ? '   (seguramente virtual: no suele servir)' : '';
       console.log(`    ${name.padEnd(22).slice(0, 22)} → http://${address}:${port}${note}`);
     }
+  }
+  const best = addresses.find((a) => !a.virtual);
+  if (mode === 'partida' && best) {
+    console.log('\n  DIRECCIÓN PARA UNIRSE:\n');
+    for (const row of bigText(`${best.address}:${port}`)) console.log(`  ${row}`);
+  }
+  if (mode === 'partida') {
+    console.log('\n  ¡Antes de jugar! Enchufa el portátil a la corriente y quita la suspensión');
+    console.log('  (Configuración → Sistema → Energía: "Suspender" en "Nunca"), o el servidor se parará.');
+    const test = best ? `http://${best.address}:${port}/prueba` : '/prueba';
+    console.log(`  ¿Alguien no puede entrar? Que abra ${test}; y en la sala pulsa "No puedo conectarme".`);
+    console.log('  Para cerrar el servidor, cierra esta ventana.');
   }
   console.log(`${line}\n`);
 }

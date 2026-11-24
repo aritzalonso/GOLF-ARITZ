@@ -264,3 +264,13 @@
     font-size: var(--fs-xs);
   }
 }
+
+/* Prompt 24: enlace a la hoja de instrucciones (/ayuda), al final de los controles */
+.menu__sheet {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--blue);
+}

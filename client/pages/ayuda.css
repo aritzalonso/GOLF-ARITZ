@@ -1,0 +1,190 @@
+/* Hoja de instrucciones (prompt 24): en pantalla, sobre el verde del juego; impresa, en blanco con los colores del
+   juego y TODO en una hoja A4 */
+body.page--ayuda {
+  background: radial-gradient(ellipse at 50% 0%, #2b6a4c 0%, #12303a 60%, #0a1622 100%);
+  color: var(--ink);
+}
+
+.sheet {
+  box-sizing: border-box;
+  width: min(210mm, 100%);
+  margin: 24px auto;
+  padding: 10mm 12mm 8mm;
+  background: #fffdf5;
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+  font-size: 10.5pt;
+  line-height: 1.35;
+}
+
+.sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.sheet__logo .logo {
+  animation: none;
+}
+
+.sheet__logo .logo__row {
+  font-size: 34pt;
+}
+
+.sheet__logo .logo__subtitle {
+  font-size: 11pt;
+  color: #fff;
+}
+
+.sheet__print {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 0.35em 1em;
+  font: 600 11pt / 1 var(--font);
+  color: var(--ink);
+  background: linear-gradient(180deg, #fff3b0, var(--gold));
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.sheet__intro {
+  margin: 6px 0 10px;
+  text-align: center;
+  font-weight: 500;
+}
+
+.sheet__cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+}
+
+.box {
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-m);
+  padding: 6px 12px 8px;
+  background: #fff;
+  border-top-width: 8px;
+  break-inside: avoid;
+}
+
+.box--wide {
+  grid-column: 1 / -1;
+}
+
+.box--green { border-top-color: #4cc46a; }
+.box--gold { border-top-color: #e8b800; }
+.box--blue { border-top-color: #2ba8d6; }
+.box--red { border-top-color: #e5484d; }
+.box--purple { border-top-color: #9b6bdc; }
+
+.box h2 {
+  margin: 0 0 4px;
+  font-size: 14pt;
+  font-weight: 700;
+}
+
+.box h3 {
+  margin: 6px 0 2px;
+  font-size: 11pt;
+  font-weight: 600;
+}
+
+.box h3 small {
+  font-weight: 500;
+  color: #5b6875;
+}
+
+.box ul,
+.box ol {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.box li {
+  margin: 2px 0;
+}
+
+.box p {
+  margin: 2px 0 4px;
+}
+
+.small {
+  font-size: 9.5pt;
+  color: #44515e;
+}
+
+.tips {
+  columns: 2;
+  column-gap: 18px;
+}
+
+code {
+  font-family: var(--font);
+  font-weight: 700;
+  background: #fff1b8;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.keys {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.keys td {
+  padding: 2px 4px;
+  vertical-align: middle;
+}
+
+.keys td:nth-child(odd) {
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* Las teclas dibujadas de theme.css son para fondo oscuro: aquí, claras */
+.sheet .kbd {
+  color: var(--ink);
+  background: #eef2f6;
+  border-color: var(--ink);
+}
+
+.sheet__foot {
+  margin-top: 8px;
+  text-align: center;
+  font-weight: 600;
+  color: #44515e;
+}
+
+@page {
+  size: A4;
+  margin: 8mm;
+}
+
+@media print {
+  body.page--ayuda {
+    background: #fff;
+  }
+
+  .sheet {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+    background: #fff;
+  }
+
+  .sheet__print {
+    display: none;
+  }
+
+  /* Que se impriman los colores (bordes y fondos) */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

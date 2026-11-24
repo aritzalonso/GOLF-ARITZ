@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ARITZ GOLF · Instrucciones</title>
+  </head>
+  <!-- El mismo texto que INSTRUCCIONES.md (en la raíz del proyecto): si cambias uno, cambia el otro -->
+  <body class="page page--ayuda">
+    <main class="sheet">
+      <header class="sheet__head">
+        <div class="sheet__logo"></div>
+        <button class="sheet__print" type="button" onclick="window.print()">Imprimir</button>
+      </header>
+      <p class="sheet__intro">Minigolf en 3D para jugar a la vez con amigos, cada uno desde su ordenador.</p>
+
+      <div class="sheet__cols">
+        <section class="box box--green">
+          <h2>Cómo unirse</h2>
+          <ol>
+            <li>Conéctate a <b>la misma Wi-Fi</b> que el ordenador del anfitrión.</li>
+            <li>Abre el navegador y escribe la dirección que sale <b>en grande</b> en su pantalla, por ejemplo
+              <code>192.168.1.20:3000</code>, con los números y el <code>:3000</code> del final.</li>
+            <li>Escribe tu nombre, elige el color de tu bola y entra en la sala. El anfitrión elige el recorrido y pulsa
+              <b>Empezar</b>.</li>
+            <li>¿No carga? Abre <code><span class="here"></span>/prueba</code>. Si sale <b>Conectado ✓</b>, la conexión va
+              bien. Si no, avisa al anfitrión: tiene el botón <b>"No puedo conectarme"</b> en la sala.</li>
+          </ol>
+        </section>
+
+        <section class="box box--gold">
+          <h2>Cómo se golpea</h2>
+          <p>Pulsa <b>Jugar</b>: el ratón mueve la cámara y se apunta hacia donde mira. <span class="kbd">Esc</span> suelta el
+            cursor y abre el menú. El modo se cambia en <b>Opciones</b>.</p>
+          <h3>Modo clásico <small>(por defecto, como un palo de verdad)</small></h3>
+          <ul>
+            <li><b>Mantén el clic izquierdo</b>: sale el palo y la cámara se queda quieta.</li>
+            <li><b>Ratón hacia ti</b> para echar el palo atrás y <b>hacia delante</b> para golpear.</li>
+            <li>La fuerza es <b>la velocidad del palo</b>: suave para un putt y rápido para un golpe largo.</li>
+            <li>Soltar el clic antes de tocar la bola cancela el golpe.</li>
+          </ul>
+          <h3>Modo alternativo <small>(más fácil)</small></h3>
+          <ul>
+            <li><b>Mantén el clic</b> y <b>tira del ratón hacia ti</b>: se llena la barra de fuerza.</li>
+            <li><b>Suelta</b> para golpear. <b>Clic derecho</b> cancela.</li>
+          </ul>
+        </section>
+
+        <section class="box box--blue">
+          <h2>Teclas</h2>
+          <table class="keys">
+            <tr><td><span class="kbd">R</span></td><td>Volver al último golpe</td><td><span class="kbd">Tab</span></td><td>Marcador</td></tr>
+            <tr><td><span class="kbd">T</span> <span class="kbd">Enter</span></td><td>Chat</td><td><span class="kbd">V</span></td><td>Cámara libre (WASD, Q/E)</td></tr>
+            <tr><td>Rueda</td><td>Acercar / alejar</td><td><span class="kbd">M</span></td><td>Silenciar</td></tr>
+            <tr><td><span class="kbd">H</span></td><td>Ocultar la ayuda</td><td><span class="kbd">Esc</span></td><td>Menú y Opciones</td></tr>
+          </table>
+          <p class="small">Cuando acabes el hoyo verás jugar a los demás: <b>clic</b> para cambiar a quién sigues.</p>
+        </section>
+
+        <section class="box box--red">
+          <h2>Reglas</h2>
+          <ul>
+            <li><b>Todos a la vez.</b> Golpeas cuando tu bola está parada (sale un anillo alrededor).</li>
+            <li><b>Fuera</b> (agua, caerse, trigo, brasas…): vuelves al sitio del último golpe.</li>
+            <li><b>Golpes máximos</b> (15) y <b>tiempo por hoyo</b> (3:00): sin embocar, te apuntas el máximo (+2 si se
+              acaba el tiempo).</li>
+            <li><b>Las bolas chocan</b> (si el anfitrión lo deja). Al salir son fantasma un momento. Que te empujen no es un
+              golpe.</li>
+            <li><b>Gana quien suma menos golpes.</b> Hay podio.</li>
+          </ul>
+        </section>
+
+        <section class="box box--purple box--wide">
+          <h2>Trucos</h2>
+          <ul class="tips">
+            <li><b>Mira la presentación</b> del hoyo: la cámara recorre el camino.</li>
+            <li><b>Los obstáculos tienen ritmo</b>: espera a que estén como quieres.</li>
+            <li><b>Cada hoyo tiene un atajo</b>: ahorra golpes, pero si fallas lo pagas caro.</li>
+            <li><b>Cerca del hoyo, suave</b>: una bola rápida pasa por encima.</li>
+            <li><b>¿Atascado?</b> Pulsa <span class="kbd">R</span>. <b>¿Va lento?</b> Opciones → Calidad <b>baja</b>.</li>
+          </ul>
+        </section>
+      </div>
+      <footer class="sheet__foot">¡A jugar! · ARITZ GOLF</footer>
+    </main>
+    <script type="module" src="./pages/ayuda.js"></script>
+  </body>
+</html>

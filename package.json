@@ -5,6 +5,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node scripts/runTests.js",
+    "test:full": "node scripts/runTests.js --completo",
     "dev": "concurrently -k -n servidor,vite -c green,cyan \"node --watch server/index.js\" \"vite\"",
     "build": "vite build",
     "start": "node server/index.js --partida",
@@ -22,7 +24,11 @@
     "test:stroke": "node scripts/testClassicStroke.js",
     "test:collision": "node scripts/testCollision.js",
     "test:bounce": "node scripts/testBounce.js",
-    "test:audio": "node scripts/testAudio.js"
+    "test:audio": "node scripts/testAudio.js",
+    "test:shift": "node scripts/testShift.js",
+    "test:robust": "node scripts/testRobust.js",
+    "check:offline": "node scripts/checkOffline.js",
+    "jugar": "node scripts/launcher.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

@@ -22,10 +22,12 @@ import { runBounceTable } from './bounceWorker.js';
 const PLAYERS_ROOM = 'jugadores';
 const EXPIRE_EVERY_MS = 250; // cada cuánto se mira si alguien ha superado el tiempo de reconexión
 const LOBBY_EVERY_MS = 2000; // la sala se reenvía cada 2 s (para los pings)
+const WARN_EVERY_MS = 5000; // avisos de mensajes que fallan: como mucho uno cada 5 s por cliente
 
 // joinUrl: dirección que se enseña en la sala para que los amigos se unan
 // timeScale: (solo pruebas) multiplica los tiempos de la partida
-export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs, joinUrl, timeScale = 1 }) {
+// otherUrls (prompt 24): las demás direcciones de red reales, por si la primera no sirve
+export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs, joinUrl, otherUrls = [], timeScale = 1 }) {
   const lobby = createLobby({ reconnectMs });
   const sockets = new Map(); // id del jugador → su socket (solo si está conectado)
   const session = createSession({
@@ -38,7 +40,7 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
   });
   const game = createGame({ session, lobby, log, timeScale, broadcast: () => broadcastAll() });
 
-  const lobbyState = () => ({ ...lobby.publicState(), estado: game.state, direccion: joinUrl });
+  const lobbyState = () => ({ ...lobby.publicState(), estado: game.state, direccion: joinUrl, otrasDirecciones: otherUrls });
   const broadcastLobby = () => io.emit(S2C.LOBBY, lobbyState());
   // Al cambiar la partida: primero la sala (con el estado nuevo) y luego la partida
   function broadcastAll() {
@@ -53,7 +55,32 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
     const answer = (ack) => (typeof ack === 'function' ? ack : () => {});
     const isHost = () => playerId && lobby.isHost(playerId);
 
-    socket.on(C2S.JOIN, (data, ack) => {
+    // Robustez (prompt 24): cada mensaje del cliente se atiende dentro de un try/catch. Si llega algo raro o algo
+    // falla, se apunta en la consola (como mucho una línea cada 5 s por cliente) y el servidor sigue
+    const address = String(socket.handshake.address ?? '?').replace(/^::ffff:/, '');
+    let lastWarning = 0;
+    let silenced = 0;
+    const report = (event, error) => {
+      const now = Date.now();
+      if (now - lastWarning < WARN_EVERY_MS) return void silenced++;
+      const who = playerId ? (lobby.get(playerId)?.nombre ?? playerId) : address;
+      const extra = silenced ? ` (y ${silenced} aviso(s) más callados)` : '';
+      log(`[aviso] El mensaje '${event}' de ${who} ha fallado: ${error?.message ?? error}${extra}`);
+      if (devMode && error?.stack) log(error.stack);
+      lastWarning = now;
+      silenced = 0;
+    };
+    const on = (event, handler) =>
+      socket.on(event, (...args) => {
+        try {
+          const result = handler(...args);
+          if (result && typeof result.catch === 'function') result.catch((error) => report(event, error));
+        } catch (error) {
+          report(event, error);
+        }
+      });
+
+    on(C2S.JOIN, (data, ack) => {
       const reply = answer(ack);
       if (playerId) return reply({ ok: false, error: 'ya', detail: 'Ya estás en la sala' });
       const result = lobby.join(data);
@@ -70,7 +97,7 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
       game.onJoin(player, result.resumed); // si hay partida: espectador, o vuelve a su bola
     });
 
-    socket.on(C2S.SETTINGS, (changes, ack) => {
+    on(C2S.SETTINGS, (changes, ack) => {
       const reply = answer(ack);
       if (!playerId) return reply({ ok: false, error: 'No estás en la sala' });
       if (game.state !== 'sala') return reply({ ok: false, error: 'Los ajustes se cambian en la sala' });
@@ -80,17 +107,17 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
     });
 
     // --- Órdenes del anfitrión ---
-    socket.on(C2S.START, () => {
+    on(C2S.START, () => {
       if (isHost() && game.state === 'sala' && !game.startCourse()) systemChat('Ese recorrido aún no está disponible');
     });
-    socket.on(C2S.NEXT, () => isHost() && game.state === 'resultados' && game.next());
-    socket.on(C2S.END_HOLE, () => isHost() && game.endHoleByHost());
-    socket.on(C2S.PLAY_AGAIN, () => isHost() && game.state === 'final' && game.startCourse());
-    socket.on(C2S.BACK_TO_LOBBY, () => isHost() && game.state !== 'sala' && game.backToLobby());
+    on(C2S.NEXT, () => isHost() && game.state === 'resultados' && game.next());
+    on(C2S.END_HOLE, () => isHost() && game.endHoleByHost());
+    on(C2S.PLAY_AGAIN, () => isHost() && game.state === 'final' && game.startCourse());
+    on(C2S.BACK_TO_LOBBY, () => isHost() && game.state !== 'sala' && game.backToLobby());
 
-    socket.on(C2S.READY, () => playerId && game.markReady(playerId));
+    on(C2S.READY, () => playerId && game.markReady(playerId));
 
-    socket.on(C2S.CHAT, (data, ack) => {
+    on(C2S.CHAT, (data, ack) => {
       const reply = answer(ack);
       if (!playerId) return reply({ ok: false, error: 'No estás en la sala' });
       // Sin caracteres de control y como mucho CHAT_MAX caracteres (Array.from: no parte emojis)
@@ -105,26 +132,26 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
 
     // --- Juego (solo jugadores, y solo mientras se puede jugar) ---
     const playing = () => playerId && game.canPlay();
-    socket.on(C2S.SHOT, (data) => playing() && session.shot(playerId, data));
-    socket.on(C2S.RESET, () => playing() && session.reset(playerId));
+    on(C2S.SHOT, (data) => playing() && session.shot(playerId, data));
+    on(C2S.RESET, () => playing() && session.reset(playerId));
 
     // Reloj compartido: el cliente pregunta (y cuenta su último ping) y el servidor contesta con su hora
-    socket.on(C2S.PING, (data, reply) => {
+    on(C2S.PING, (data, reply) => {
       if (playerId) lobby.setPing(playerId, data?.rtt);
       if (typeof reply === 'function') reply(performance.now());
     });
 
     // Herramientas de depuración: solo en desarrollo
     if (devMode) {
-      socket.on(C2S.DEBUG_PLACE, (position) => playing() && session.debug.place(playerId, position));
-      socket.on(C2S.DEBUG_DROP, (position) => playing() && session.debug.drop(playerId, position));
-      socket.on(C2S.DEBUG_PHYSICS, (data) => playerId && session.debug.physics(data));
-      socket.on(C2S.DEBUG_RULES, (data) => playerId && session.debug.rules(data));
+      on(C2S.DEBUG_PLACE, (position) => playing() && session.debug.place(playerId, position));
+      on(C2S.DEBUG_DROP, (position) => playing() && session.debug.drop(playerId, position));
+      on(C2S.DEBUG_PHYSICS, (data) => playerId && session.debug.physics(data));
+      on(C2S.DEBUG_RULES, (data) => playerId && session.debug.rules(data));
       // Prompt 20b: presets de rebote y su tabla de medidas (en un hilo aparte: no para el juego)
-      socket.on(C2S.DEBUG_BOUNCE_PRESET, (data) => {
+      on(C2S.DEBUG_BOUNCE_PRESET, (data) => {
         if (playerId && session.debug.bouncePreset(data?.preset)) log(`Preset de rebote "${data.preset}" (lo ha pedido ${lobby.get(playerId).nombre}).`);
       });
-      socket.on(C2S.DEBUG_BOUNCE_TABLE, async (_data, reply) => {
+      on(C2S.DEBUG_BOUNCE_TABLE, async (_data, reply) => {
         if (!playerId || typeof reply !== 'function') return;
         const params = session.debug.params();
         if (!params) return reply({ ok: false, error: 'No hay ningún hoyo en juego' });
@@ -134,17 +161,17 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
           reply({ ok: false, error: String(error?.message ?? error) });
         }
       });
-      socket.on(C2S.DEBUG_LOAD_HOLE, (data) => {
+      on(C2S.DEBUG_LOAD_HOLE, (data) => {
         if (!playerId || !getHole(data?.holeId)) return;
         log(`Juego libre: "${data.holeId}" (lo ha pedido ${lobby.get(playerId).nombre}).`);
         game.startFree(data.holeId);
       });
-      socket.on(C2S.DEBUG_SKIP_HOLE, () => playerId && game.debug.skipHole());
-      socket.on(C2S.DEBUG_SET_TIME, (data) => playerId && game.debug.setTime(data?.segundos));
-      socket.on(C2S.DEBUG_END_GAME, () => playerId && game.debug.endGame());
+      on(C2S.DEBUG_SKIP_HOLE, () => playerId && game.debug.skipHole());
+      on(C2S.DEBUG_SET_TIME, (data) => playerId && game.debug.setTime(data?.segundos));
+      on(C2S.DEBUG_END_GAME, () => playerId && game.debug.endGame());
     }
 
-    socket.on('disconnect', () => {
+    on('disconnect', () => {
       if (!playerId) return;
       const player = lobby.get(playerId);
       if (sockets.get(playerId) === socket) sockets.delete(playerId);

@@ -64,7 +64,7 @@ export const COURSES = {
 };
 
 export function getCourse(id) {
-  return COURSES[id] ?? null;
+  return typeof id === 'string' && Object.hasOwn(COURSES, id) ? COURSES[id] : null; // nada heredado ('constructor'…)
 }
 
 // Número de hoyos y par total (un hoyo que no existe cuenta 0, y el recorrido no está disponible)

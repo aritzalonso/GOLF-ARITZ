@@ -44,12 +44,13 @@ const STONE = ['roca', 'muralla'];
 
 // walls: el mapa de paredes automáticas de buildWalls ("x,z,lado" → …); flatY: altura del terreno
 // llano. Devuelve { roca: [geometrías], madera: [geometrías] }
-export function buildSupports({ holeData, grid, pieces, walls, flatY, holePosition }) {
-  const noise = createNoise2D(hashString(holeData.id) ^ 0x50c1);
-  const random = createRandom(hashString(holeData.id) ^ 0x7a11);
+// seedId y shift (prompt 24): la semilla y los metros desplazados del hoyo (campos `semilla` y `desplazamiento`)
+export function buildSupports({ holeData, grid, pieces, walls, flatY, holePosition, seedId = holeData.id, shift = { x: 0, z: 0 } }) {
+  const noise = createNoise2D(hashString(seedId) ^ 0x50c1);
+  const random = createRandom(hashString(seedId) ^ 0x7a11);
   const bottom = flatY - SINK;
   const topOf = (piece) => piece.level * RAMP_RISE - BASE_RIM;
-  const regions = levelRegions(grid, pieces);
+  const regions = levelRegions(grid, pieces, shift);
   const style = new Map(pieces.map((p) => [p, styleOf(p, holeData, topOf(p) - flatY, regions.get(p))]));
 
   const roca = [];
@@ -90,7 +91,7 @@ export function buildSupports({ holeData, grid, pieces, walls, flatY, holePositi
       }
       const rect = { x0: cx - HALF - offset.O, x1: cx + HALF + offset.E, z0: cz - HALF - offset.N, z1: cz + HALF + offset.S };
       const hole = piece.tipo === 'hoyo' && holePosition ? { x: holePosition.x, z: holePosition.z } : null;
-      if (chosen === 'roca') roca.push(...rockColumn({ rect, sides, top, bottom, hole, noise }));
+      if (chosen === 'roca') roca.push(...rockColumn({ rect, sides, top, bottom, hole, noise, shift }));
       else {
         const { solid, slits } = wallColumn({ rect, sides, top, bottom, hole });
         muralla.push(...solid);
@@ -160,7 +161,7 @@ function styleOf(piece, holeData, height, region) {
 
 // Zonas: casillas vecinas del mismo nivel (sin contar pasarelas ni tubos). Para cada pieza, su zona:
 // { size, nearGap (junto a un hueco entre dos casillas, como el de un salto), seed }
-function levelRegions(grid, pieces) {
+function levelRegions(grid, pieces, shift = { x: 0, z: 0 }) {
   const result = new Map();
   const solid = (p) => p && !NARROW[p.tipo] && p.tipo !== 'hueco';
   for (const start of pieces) {
@@ -185,7 +186,7 @@ function levelRegions(grid, pieces) {
     const region = {
       size: members.length,
       nearGap,
-      seed: hashString(`${start.x},${start.z}`),
+      seed: hashString(`${start.x - shift.x / TILE_SIZE},${start.z - shift.z / TILE_SIZE}`),
     };
     for (const p of members) result.set(p, region);
   }

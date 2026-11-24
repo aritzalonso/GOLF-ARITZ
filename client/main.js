@@ -40,6 +40,8 @@ import { preferences, savePreferences as saveOptions } from './preferences.js';
 import { createOptions } from './ui/options.js';
 import { applyIntroCamera } from './introCamera.js';
 import { createFpsCounter } from './ui/fpsCounter.js';
+import { createFpsWatch } from './fpsWatch.js';
+import { createQualityPrompt } from './ui/qualityPrompt.js';
 import { createHud } from './ui/hud.js';
 import { createMenu } from './ui/menu.js';
 import { createConnectionNotice } from './ui/connection.js';
@@ -458,6 +460,16 @@ function changeQuality(name) {
   }
 }
 
+// Prompt 24: si este ordenador va por debajo de 45 FPS durante 10 s jugando, se sugiere (una vez) la calidad baja
+const qualityPrompt = createQualityPrompt({
+  onAccept: () => {
+    changeQuality('baja');
+    showSideNotice('Calidad baja activada (se cambia en Opciones)', { icon: 'info', tone: 'green' });
+  },
+  onDismiss: () => showSideNotice('Vale: se queda la calidad de ahora (se cambia en Opciones)', { icon: 'info' }),
+});
+const fpsWatch = createFpsWatch({ onSlow: (fpsNow) => qualityPrompt.show(fpsNow) });
+
 // Desarrollo (prompt 15): ver el hoyo actual con otro tema, solo en este navegador. Rehace el mundo
 // (las bolas vuelven a aparecer con la siguiente instantánea). Sin nombre, vuelve al del hoyo
 function previewTheme(name = null) {
@@ -490,6 +502,7 @@ if (import.meta.env.DEV) {
   window.golf = {
     cargarHoyo: loadHoleForEveryone, // golf.cargarHoyo('lab') / golf.cargarHoyo('hole01')
     calidad: changeQuality, // golf.calidad('baja' | 'media' | 'alta'): como el panel F1
+    lento: (umbral = 1000) => fpsWatch.reset(umbral), // prompt 24: probar el aviso de calidad (umbral de FPS muy alto)
     tema: previewTheme, // golf.tema('castillo' | 'mazmorras' | 'pradera'); golf.tema() vuelve al del hoyo
     texturas: textureStats, // cuántas superficies hay generadas y cuánto han tardado (ms)
     renderInfo: () => ({ ...renderer.info.render, ...renderer.info.memory }), // draw calls, triángulos, texturas…
@@ -716,6 +729,7 @@ renderer.setAnimationLoop((timestamp) => {
   panel.update({ me: mePlaying, ball: myBall, speed: estimatedSpeed, bufferSize: buffer.size });
 
   renderer.render(scene, camera);
+  fpsWatch.update(delta, screen === 'juego' && ['jugando', 'libre'].includes(gameState()) && settings.QUALITY !== 'baja');
   // Draw calls del fotograma recién dibujado (incluye el dibujo del mapa de sombras)
   fps.update(delta, renderer.info.render.calls, () => {
     const { render, memory } = renderer.info;

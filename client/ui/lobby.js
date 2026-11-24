@@ -14,6 +14,32 @@ import { colorById } from '@shared/players.js';
 import { createCourseCards } from './courseCards.js';
 
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-4.9 4.2L12 5l-2.5 7.2L4.6 8z" fill="#ffd23f" stroke="#0f1d2b" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+// Copiar al portapapeles. navigator.clipboard solo existe en páginas "seguras" (https o localhost): desde otro
+// ordenador (http://192.168…) se usa el método antiguo, con un cuadro de texto escondido
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // sigue con el método antiguo
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 
 // onChange(cambios): el anfitrión cambia un ajuste (promesa con la respuesta del servidor)
@@ -30,17 +56,39 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
     </div>
     <div class="lobby__join ui-panel">
       <div class="lobby__join-label">Para unirse, escribid en el navegador:</div>
-      <div class="lobby__join-url"></div>
+      <div class="lobby__join-url outlined"></div>
+      <div class="lobby__join-row">
+        <div class="lobby__join-full"></div>
+        <button class="lobby__copy" type="button">Copiar</button>
+        <button class="lobby__help-open" type="button">No puedo conectarme</button>
+      </div>
+      <div class="lobby__join-others" hidden></div>
+    </div>
+    <div class="lobby__help" hidden>
+      <div class="lobby__help-card ui-panel" role="dialog" aria-label="Ayuda de conexión">
+        <div class="lobby__help-title">¿Un amigo no puede conectarse?</div>
+        <ol class="lobby__help-steps">
+          <li><b>La misma Wi-Fi.</b> Su ordenador y este tienen que estar en la misma red Wi-Fi (no en la de invitados ni con datos del móvil).</li>
+          <li><b>Que escriba la dirección entera</b>, con los números y el <b>:3000</b> del final (sin <i>https</i>). Para comprobar solo la conexión, que abra la <a class="lobby__help-test" target="_blank">página de prueba</a>: tiene que ver <b>Conectado ✓</b>.</li>
+          <li><b>Cortafuegos de Windows</b> (en ESTE ordenador): Inicio → "Permitir una aplicación a través del Firewall de Windows" → Cambiar la configuración → marcar <b>Node.js</b> en <b>Privada</b>.</li>
+          <li><b>La Wi-Fi tiene que ser red privada</b> (en este ordenador): Configuración → Red e Internet → Wi-Fi → la red → Tipo de perfil de red: <b>Privada</b>.</li>
+          <li><b>Si la red del instituto aísla los equipos</b> (nadie puede entrar aunque todo esté bien): compartid datos desde un móvil (zona Wi-Fi) y conectaos todos, también este ordenador, a esa red. La dirección cambiará: mirad la nueva aquí.</li>
+        </ol>
+        <div class="lobby__help-foot">Instrucciones del juego para imprimir: <a class="lobby__help-sheet" target="_blank">hoja de ayuda</a></div>
+        <button class="menu__lobby lobby__help-close" type="button">Cerrar</button>
+      </div>
     </div>
     <div class="lobby__players ui-panel">
       <div class="lobby__panel-title">JUGADORES <span class="lobby__count"></span></div>
       <div class="lobby__list"></div>
     </div>
     <div class="lobby__settings ui-panel">
-      <div class="lobby__panel-title">AJUSTES <span class="lobby__who"></span></div>
+      <div class="lobby__panel-title lobby__settings-title">
+        <span>AJUSTES <span class="lobby__who"></span></span>
+        <button class="menu__lobby lobby__options" type="button">Opciones</button>
+      </div>
       <div class="lobby__rows"></div>
       <div class="lobby__error" hidden></div>
-      <button class="menu__lobby lobby__options" type="button">Opciones</button>
     </div>
     <div class="lobby__bottom">
       <div class="lobby__courses"></div>
@@ -51,6 +99,18 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
 
   const courseBox = root.querySelector('.lobby__course');
   const joinUrl = root.querySelector('.lobby__join-url');
+  const joinFull = root.querySelector('.lobby__join-full');
+  const joinOthers = root.querySelector('.lobby__join-others');
+  const copyButton = root.querySelector('.lobby__copy');
+  const help = root.querySelector('.lobby__help');
+  copyButton.addEventListener('click', async () => {
+    const ok = await copyText(current?.direccion ?? '');
+    copyButton.textContent = ok ? '¡Copiada!' : 'Selecciónala y copia';
+    setTimeout(() => (copyButton.textContent = 'Copiar'), 1800);
+  });
+  root.querySelector('.lobby__help-open').addEventListener('click', () => (help.hidden = false));
+  root.querySelector('.lobby__help-close').addEventListener('click', () => (help.hidden = true));
+  help.addEventListener('click', (event) => event.target === help && (help.hidden = true));
   const list = root.querySelector('.lobby__list');
   const count = root.querySelector('.lobby__count');
   const who = root.querySelector('.lobby__who');
@@ -133,7 +193,15 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
     amHost = state.anfitrion === myId;
     const course = getCourse(state.ajustes.course);
     courseBox.textContent = course ? `Recorrido: ${course.nombre} — ${course.descripcion}` : '';
-    joinUrl.textContent = state.direccion;
+    // La dirección en grande, sin "http://" (los navegadores la entienden igual), y entera debajo
+    joinUrl.textContent = String(state.direccion ?? '').replace(/^https?:\/\//, '');
+    joinFull.textContent = state.direccion ?? '';
+    const others = state.otrasDirecciones ?? [];
+    joinOthers.hidden = others.length === 0;
+    joinOthers.textContent = others.length ? `Si no funciona, prueba: ${others.join(' · ')}` : '';
+    // Los enlaces de la ayuda, en el mismo servidor desde el que se juega
+    root.querySelector('.lobby__help-test').href = `${location.origin}/prueba`;
+    root.querySelector('.lobby__help-sheet').href = `${location.origin}/ayuda`;
 
     // Jugadores
     list.replaceChildren();

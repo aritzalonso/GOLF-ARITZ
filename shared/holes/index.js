@@ -66,5 +66,5 @@ export const HOLES = {
   [mazmorras3.id]: mazmorras3, [hole01.id]: hole01, [hole02.id]: hole02, [hole03.id]: hole03, [lab.id]: lab, [prueba.id]: prueba, [labCastillo.id]: labCastillo, [fortaleza1.id]: fortaleza1, [fortaleza2.id]: fortaleza2, [fortaleza3.id]: fortaleza3, [fortaleza4.id]: fortaleza4, [fortaleza5.id]: fortaleza5, [fortaleza6.id]: fortaleza6 };
 
 export function getHole(id) {
-  return HOLES[id] ?? null;
+  return typeof id === 'string' && Object.hasOwn(HOLES, id) ? HOLES[id] : null; // nada heredado ('constructor'…)
 }

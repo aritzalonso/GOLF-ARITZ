@@ -1,0 +1,72 @@
+/* Páginas sueltas (prompt 24): /prueba y /ayuda. Encima de theme.css */
+html,
+body.page {
+  height: auto;
+  min-height: 100%;
+  overflow: auto;
+}
+
+body.page--prueba {
+  background: radial-gradient(ellipse at 50% 30%, #2b6a4c 0%, #12303a 55%, #0a1622 100%);
+}
+
+.prueba {
+  box-sizing: border-box;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.prueba__card {
+  padding: 24px 40px 28px;
+  min-width: min(420px, 90vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.prueba__status {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.prueba__ping {
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+
+.is-good {
+  color: var(--green);
+}
+
+.is-wait {
+  color: var(--gold);
+}
+
+.is-bad {
+  color: var(--red);
+}
+
+.prueba__detail {
+  font-size: var(--fs-s);
+  color: var(--text-dim);
+  max-width: 460px;
+}
+
+.prueba__play {
+  margin-top: 12px;
+  text-decoration: none;
+}
+
+.prueba__note {
+  max-width: 560px;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  line-height: 1.5;
+}

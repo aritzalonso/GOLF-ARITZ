@@ -23,7 +23,8 @@ export function validateLobbySettings(changes) {
   if (typeof changes !== 'object' || changes === null) return { ok: false, error: 'Ajustes no válidos' };
   const settings = {};
   for (const [name, value] of Object.entries(changes)) {
-    const spec = LOBBY_SETTINGS[name];
+    // Object.hasOwn: que 'constructor' o '__proto__' no cuenten como ajustes (vendrían de Object)
+    const spec = Object.hasOwn(LOBBY_SETTINGS, name) ? LOBBY_SETTINGS[name] : null;
     if (!spec) return { ok: false, error: `El ajuste "${name}" no existe` };
     if (spec.type === 'number') {
       const valid = Number.isInteger(value) && value >= spec.min && value <= spec.max && (value - spec.min) % spec.step === 0;
@@ -31,7 +32,7 @@ export function validateLobbySettings(changes) {
     } else if (spec.type === 'boolean') {
       if (typeof value !== 'boolean') return { ok: false, error: `${spec.label}: tiene que ser sí o no` };
     } else if (spec.type === 'course') {
-      if (!COURSES[value]) return { ok: false, error: 'Ese recorrido no existe' };
+      if (typeof value !== 'string' || !Object.hasOwn(COURSES, value)) return { ok: false, error: 'Ese recorrido no existe' };
       if (!isCourseAvailable(COURSES[value])) return { ok: false, error: 'Ese recorrido aún no está disponible' };
     }
     settings[name] = value;

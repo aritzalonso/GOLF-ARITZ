@@ -170,7 +170,7 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
       if (!hole || !isNumber(data?.value)) return;
       const params = hole.physics.params;
       if (PHYSICS_PARAM_NAMES.includes(data.name)) params[data.name] = data.value;
-      else if (params.SURFACES[data?.surface] && SURFACE_FIELDS.includes(data.field)) params.SURFACES[data.surface][data.field] = data.value;
+      else if (typeof data.surface === 'string' && Object.hasOwn(params.SURFACES, data.surface) && SURFACE_FIELDS.includes(data.field)) params.SURFACES[data.surface][data.field] = data.value;
       else return;
       hole.physics.applyParams();
       devParams = structuredClone(params);
@@ -198,6 +198,7 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
 
   let last = performance.now();
   let snapshotTimer = 0;
+  let lastLoopError = -Infinity;
   const loop = setInterval(() => {
     const now = performance.now();
     // Tiempo REAL transcurrido: el intervalo nunca es exacto (y en Windows menos)
@@ -205,14 +206,22 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
     last = now;
     if (!hole) return;
 
-    hole.rules.step(dt);
-    flushEvents();
-    if (devMode) flushShotStats();
+    // Robustez (prompt 24): si un paso falla, se apunta (como mucho una vez cada 5 s) y se sigue con el siguiente
+    try {
+      hole.rules.step(dt);
+      flushEvents();
+      if (devMode) flushShotStats();
 
-    snapshotTimer += dt;
-    if (snapshotTimer >= 1 / SNAPSHOT_RATE) {
-      snapshotTimer %= 1 / SNAPSHOT_RATE;
-      emitVolatile(S2C.SNAPSHOT, snapshot());
+      snapshotTimer += dt;
+      if (snapshotTimer >= 1 / SNAPSHOT_RATE) {
+        snapshotTimer %= 1 / SNAPSHOT_RATE;
+        emitVolatile(S2C.SNAPSHOT, snapshot());
+      }
+    } catch (error) {
+      if (now - lastLoopError > 5000) {
+        log(`[error] Fallo en el bucle del hoyo (se sigue): ${error?.stack ?? error}`);
+        lastLoopError = now;
+      }
     }
   }, 1000 / SERVER_LOOP_RATE);
 

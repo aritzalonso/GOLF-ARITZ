@@ -118,8 +118,5 @@ const hole = {
   ],
 };
 
-// El hoyo mide 48 m de largo: se desplaza 12 casillas hacia el oeste para que quede centrado en el origen (un
-// agujero a más de ~40 m del origen perdía la mitad de su copa en la física: ver CLAUDE.md, 23b)
-const SHIFT = -12;
-const moved = (list) => (list ?? []).map((item) => ({ ...item, x: item.x + SHIFT }));
-export default { ...hole, piezas: moved(hole.piezas), obstaculos: moved(hole.obstaculos), decoracion: moved(hole.decoracion), camara: moved(hole.camara) };
+
+export default hole;

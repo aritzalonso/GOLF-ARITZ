@@ -3,10 +3,24 @@ import { fileURLToPath } from 'node:url';
 
 // Carpeta raíz del proyecto (donde está este archivo)
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
+const page = (name) => fileURLToPath(new URL(`./client/${name}.html`, import.meta.url));
+
+// Prompt 24: en desarrollo, /prueba y /ayuda (sin .html) abren sus páginas, igual que en modo partida (Express)
+const cleanPageUrls = {
+  name: 'paginas-sin-html',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      const match = /^\/(prueba|ayuda)\/?(\?.*)?$/.exec(req.url ?? '');
+      if (match) req.url = `/${match[1]}.html${match[2] ?? ''}`;
+      next();
+    });
+  },
+};
 
 export default defineConfig({
   // El cliente vive en client/: ahí está el index.html
   root: 'client',
+  plugins: [cleanPageUrls],
 
   resolve: {
     alias: {
@@ -37,5 +51,11 @@ export default defineConfig({
     // La ruta es relativa a "root", así que ../dist es GOLF/dist
     outDir: '../dist',
     emptyOutDir: true,
+    // El juego pesa ~1,2 MB (Three.js): en red local carga al momento, así que no hace falta el aviso de Vite
+    chunkSizeWarningLimit: 2000,
+    // Tres páginas: el juego, la prueba de conexión (/prueba) y la hoja de instrucciones (/ayuda)
+    rollupOptions: {
+      input: { main: page('index'), prueba: page('prueba'), ayuda: page('ayuda') },
+    },
   },
 });

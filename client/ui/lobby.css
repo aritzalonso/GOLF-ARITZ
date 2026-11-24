@@ -39,30 +39,122 @@ body.screen-sala .power {
   margin-top: 4px;
   font-size: var(--fs-s);
   font-weight: 500;
-  max-width: 30vw; /* que no llegue al recuadro de la dirección */
+  max-width: 22vw; /* que no llegue al recuadro de la dirección (prompt 24: ahora más grande) */
   margin-left: auto;
   margin-right: auto;
 }
 
-/* Dirección para unirse, en grande, arriba a la derecha */
+/* Dirección para unirse, MUY grande, arriba a la derecha (prompt 24: con "Copiar" y la ayuda de conexión) */
 .lobby__join {
   position: absolute;
   top: clamp(10px, 2vh, 24px);
   right: clamp(10px, 1.4vw, 24px);
-  padding: 10px 16px;
+  padding: 8px 16px 10px;
   text-align: right;
+  max-width: min(50vw, 760px);
 }
 
 .lobby__join-label {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   color: var(--text-dim);
 }
 
 .lobby__join-url {
+  font-size: clamp(1.9rem, 1rem + 2.6vw, 3.6rem);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--gold);
+  letter-spacing: 0.02em;
+  user-select: all;
+  white-space: nowrap;
+}
+
+.lobby__join-full,
+.lobby__join-others {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  user-select: all;
+}
+
+/* La dirección entera y los dos botones, en una sola fila (así el recuadro no tapa los ajustes) */
+.lobby__join-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.lobby__join-row .lobby__join-full {
+  margin-right: auto;
+}
+
+.lobby__join-row button {
+  padding: 0.35em 1em;
+  font: 600 var(--fs-s) / 1 var(--font);
+  color: var(--ink);
+  background: linear-gradient(180deg, #fff3b0, var(--gold));
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.lobby__join-row .lobby__help-open {
+  background: linear-gradient(180deg, #ffffff, #cfd8e3);
+}
+
+.lobby__join-row button:hover {
+  transform: translateY(-1px) scale(1.03);
+}
+
+/* Ayuda de conexión: tarjeta en el centro, encima de todo */
+.lobby__help {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 12, 22, 0.55);
+}
+
+.lobby__help[hidden] {
+  display: none;
+}
+
+.lobby__help-card {
+  width: min(680px, 92vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 18px 24px 20px;
+  background: var(--panel-strong);
+}
+
+.lobby__help-title {
   font-size: var(--fs-l);
   font-weight: 700;
   color: var(--gold);
-  user-select: all;
+}
+
+.lobby__help-steps {
+  margin: 10px 0 8px;
+  padding-left: 1.4em;
+  font-size: var(--fs-s);
+  line-height: 1.45;
+}
+
+.lobby__help-steps li {
+  margin: 6px 0;
+}
+
+.lobby__help a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.lobby__help-foot {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  margin-bottom: 12px;
 }
 
 .lobby__players,
@@ -81,6 +173,27 @@ body.screen-sala .power {
 
 .lobby__settings {
   right: clamp(10px, 1.4vw, 24px);
+  top: clamp(150px, 21vh, 230px); /* debajo del recuadro de la dirección, que ahora es más alto */
+}
+
+/* "Opciones", a la derecha del título de los ajustes (ocupa menos alto) */
+.lobby__settings-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lobby__settings-title .lobby__options {
+  margin: 0;
+  letter-spacing: normal;
+}
+
+/* Pantallas bajas (1366 × 768): filas de ajustes más juntas, que no lleguen a las tarjetas de recorrido */
+@media (max-height: 820px) {
+  .setting {
+    padding: 3px 0;
+  }
 }
 
 .lobby__panel-title {

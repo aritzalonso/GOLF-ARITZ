@@ -1,0 +1,58 @@
+/* Aviso de calidad (prompt 24): abajo en el centro, encima de la ayuda de teclas */
+.quality-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(70px, 12vh, 130px);
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 14px 20px 16px;
+  text-align: center;
+  max-width: min(560px, 92vw);
+  animation: quality-prompt-in 0.35s ease-out;
+}
+
+.quality-prompt__title {
+  font-size: var(--fs-m);
+  font-weight: 700;
+  color: var(--orange);
+}
+
+.quality-prompt__text {
+  margin-top: 4px;
+  font-size: var(--fs-s);
+  color: var(--text-dim);
+}
+
+.quality-prompt__buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.quality-prompt__buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.4em 1.1em;
+  font: 600 var(--fs-s) / 1 var(--font);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.quality-prompt__yes {
+  background: linear-gradient(180deg, #a8f07c, #4cc46a);
+}
+
+.quality-prompt__no {
+  background: linear-gradient(180deg, #ffffff, #cfd8e3);
+}
+
+@keyframes quality-prompt-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 20px);
+  }
+}

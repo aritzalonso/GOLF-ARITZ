@@ -18,7 +18,7 @@ const SMOOTH_TOP = 0.25; // en los primeros 25 cm bajo el borde la roca no sobre
 // sides: { N, E, S, O } cada uno 'expuesta' (cara con ruido), 'metida' (cara lisa, que no
 // invade nada) o 'oculta' (sin cara: la tapa la casilla de al lado); top / bottom: alturas;
 // hole: { x, z } para dejar un agujero en la tapa (bajo la copa del hoyo); noise: (a, b) → 0..1
-export function rockColumn({ rect, sides, top, bottom, hole, noise }) {
+export function rockColumn({ rect, sides, top, bottom, hole, noise, shift = { x: 0, z: 0 } }) {
   const { x0, x1, z0, z1 } = rect;
   // Anillo de puntos alrededor de la planta, en sentido horario visto desde arriba (N, E, S, O)
   const sideDefs = [
@@ -62,8 +62,11 @@ export function rockColumn({ rect, sides, top, bottom, hole, noise }) {
     const stratum = (noise(17.3, y * 2.2) - 0.45) * STRATA; // la fila entera, a la misma altura
     grid.push(
       ring.map((p) => {
-        const n1 = noise(p.x * 0.9 + p.z * 0.6, y * 1.4);
-        const n2 = noise(p.x * 0.31 - p.z * 0.47 + 50, y * 0.5);
+        // el ruido, en el sitio original del hoyo (prompt 24: un hoyo desplazado tiene las mismas rocas)
+        const px = p.x - shift.x;
+        const pz = p.z - shift.z;
+        const n1 = noise(px * 0.9 + pz * 0.6, y * 1.4);
+        const n2 = noise(px * 0.31 - pz * 0.47 + 50, y * 0.5);
         const ledge = n2 > 0.66 ? ((n2 - 0.66) / 0.34) * 0.25 : 0; // algún saliente
         const d = p.exposure * ramp * ((n1 - 0.3) * BULGE + stratum + ledge);
         return new THREE.Vector3(p.x + p.normal.x * d, y, p.z + p.normal.z * d);

@@ -61,6 +61,7 @@ export function createMenu({ onPlay, onBackToLobby, onEndHole, onOptions = () =>
           ([keys, text]) =>
             `<div class="control"><span class="control__keys">${keys}</span><span class="control__text">${text}</span></div>`,
         ).join('')}
+        <a class="menu__sheet" href="/ayuda" target="_blank">Instrucciones para imprimir</a>
       </div>
     </div>`;
   document.body.appendChild(menu);

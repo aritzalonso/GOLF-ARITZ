@@ -16,6 +16,7 @@ import { Server } from 'socket.io';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createRoom } from './room.js';
 import { printAddresses, localAddresses } from './addresses.js';
+import { attachConnectionTest } from './connectionTest.js';
 import { RECONNECT_MS } from '../shared/players.js';
 
 const args = process.argv.slice(2);
@@ -40,6 +41,9 @@ if (PRODUCTION) {
     process.exit(1);
   }
   app.use(express.static(dist));
+  // Prompt 24: la página de prueba de conexión y la hoja de instrucciones (páginas de Vite, ya empaquetadas)
+  app.get('/prueba', (_req, res) => res.sendFile(path.join(dist, 'prueba.html')));
+  app.get('/ayuda', (_req, res) => res.sendFile(path.join(dist, 'ayuda.html')));
 } else {
   app.get('/', (_req, res) => {
     res.type('text').send(`Servidor de desarrollo de ARITZ GOLF. Abre el juego en el puerto ${VITE_PORT} (Vite).`);
@@ -48,13 +52,24 @@ if (PRODUCTION) {
 
 const httpServer = http.createServer(app);
 const io = new Server(httpServer, { serveClient: false });
-const log = QUIET ? () => {} : (text) => console.log(`[servidor] ${text}`);
-// Dirección para unirse que se enseña en la sala: la del Wi-Fi (o la primera red real)
+// Con --silencioso no se escribe nada… salvo los avisos y errores (prompt 24)
+const log = (text) => {
+  if (!QUIET || /^\[(aviso|error)\]/.test(text)) console.log(`[servidor] ${text}`);
+};
+// Dirección para unirse que se enseña en la sala: la del Wi-Fi (o la primera red real); y las demás reales, por si
+// la primera no sirve (prompt 24)
 const publicPort = PRODUCTION ? PORT : VITE_PORT;
-const best = localAddresses().find((a) => !a.virtual);
-const joinUrl = `http://${best?.address ?? 'localhost'}:${publicPort}`;
-const room = createRoom({ RAPIER, io, devMode: !PRODUCTION, log, reconnectMs: RECONNECT, joinUrl, timeScale: TIME_SCALE });
+const real = localAddresses().filter((a) => !a.virtual);
+const joinUrl = `http://${real[0]?.address ?? 'localhost'}:${publicPort}`;
+const otherUrls = real.slice(1).map((a) => `http://${a.address}:${publicPort}`);
+const room = createRoom({ RAPIER, io, devMode: !PRODUCTION, log, reconnectMs: RECONNECT, joinUrl, otherUrls, timeScale: TIME_SCALE });
 io.on('connection', room.onConnection);
+attachConnectionTest(io, log);
+
+// Robustez (prompt 24): un fallo inesperado se apunta en la consola y el servidor sigue vivo. Los mensajes de los
+// clientes ya van protegidos uno a uno en room.js; esto recoge lo que se escape (temporizadores, promesas…)
+process.on('uncaughtException', (error) => console.error(`[error] Fallo inesperado (el servidor sigue): ${error?.stack ?? error}`));
+process.on('unhandledRejection', (error) => console.error(`[error] Promesa sin atender (el servidor sigue): ${error?.stack ?? error}`));
 
 httpServer.on('error', (error) => {
   if (error.code === 'EADDRINUSE') console.error(`El puerto ${PORT} ya está en uso: ¿hay otro servidor abierto?`);
