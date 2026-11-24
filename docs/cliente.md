@@ -206,3 +206,48 @@ ningún hoyo (`npm test` da exactamente lo mismo que antes).
   manda al servidor al entrar (`join`) y en cada cambio (`C2S.COSMETICS`); se cambia en la sala, no durante un hoyo.
   La sala y el marcador (Tab y entre hoyos) llevan el icono del gorro junto al nombre y el podio de la pantalla final
   pone dibujo y gorro a cada bola.
+
+## Editor de hoyos (prompt 26a)
+
+El anfitrión lo abre desde la sala ("Editor de hoyos", no durante una partida). Todo está en `client/editor/` (archivos
+pequeños, uno por tarea); el 26b lo hará multijugador y el 26c añadirá recorridos a medida.
+- **Documento y deshacer** (puros, `npm run test:editor`): `doc.js` (`{ meta, piezas, obstaculos, decoracion, rutaPrueba }`,
+  cada operación devuelve un documento NUEVO —o el mismo si no cambia nada—: `placePiece`, `updateRef`, `addItem`, `setMeta`…;
+  cambiar lo que afecta al juego borra la `rutaPrueba` → "sin probar"; nombre, par, tema y decoración no) y `history.js`
+  (200 pasos, `begin()/end()` = arrastrar es UN paso, `dirty`, `replace` para la ruta que comprueba el servidor).
+- **Paleta** (`paletteData.js`): TODAS las piezas, obstáculos y adornos en 7 grupos (suelos, rampas y saltos, curvas, agua y
+  especiales, obstáculos móviles, obstáculos que actúan, decoración); `missingFromPalette()` lo comprueba. Miniaturas
+  (`thumbnails.js`): cada elemento se dibuja UNA vez con un renderizador pequeño (una por fotograma) y se recuerda.
+- **Propiedades** (`fields.js` + `editorUI.js`): las piezas, con una tabla mantenida a mano (`PIECE_EXTRA`: inclinación, altura,
+  peralte, ancho, sube, baranda, fondo, profundidad, forma) más suelo, aspecto, estilo y material de pared, soportes y lados
+  sin pared; los obstáculos, **generadas del esquema `params` de cada tipo** (los mismos límites que valida el servidor); la
+  decoración, una tabla. Sin nada seleccionado: ajustes del hoyo (nombre, par, tema, tiempo recomendado, colinas, paredes y
+  soportes de todo el hoyo).
+- **Vista** (`editorView.js`): el hoyo es un `createWorld` de verdad (isla, cielo, obstáculos que se mueven) que se
+  **reconstruye solo cuando cambia el documento y con un retardo de 140 ms** (más si el hoyo es grande: 1,2 × lo que tardó);
+  cuadrícula del nivel, cursor, vista previa semitransparente (`ghost.js`: el `build` suelto de la pieza o del obstáculo, con caché:
+  mover el ratón no calcula nada), selección amarilla y cajas rojas en las casillas con avisos. Medido (Chrome sin ventana):
+  hoyos del juego (17–32 piezas) 90–175 ms; 306 piezas + 40 obstáculos, 270–430 ms (y 58 FPS).
+- **Cámara** (`editorCamera.js`, sin Pointer Lock): Tab = 3D ⇄ cenital; clic derecho + arrastrar gira, clic central o
+  Mayús + clic derecho desplaza, Mayús + rueda y +/− acercan, WASD mueve, Q/E giran, F encuadra.
+- **Ratón y teclado** (`editorMain.js`, `picking.js`): clic = colocar (arrastrar = varias seguidas, `cellsBetween` no se salta
+  casillas) o seleccionar si no hay nada elegido; clic derecho sin mover o Supr = borrar; rueda, AvPág/RePág o `[` `]` =
+  nivel; R / Mayús+R = girar; flechas = mover lo seleccionado; Ctrl+Z / Ctrl+Y = deshacer y rehacer; Ctrl+S = guardar;
+  P = probar; Esc = soltar la herramienta.
+- **Avisos**: los de `buildCourse` (qué pieza y dónde, con un clic va a esa casilla), los que faltan (salida, hoyo) y los
+  del servidor al guardar o probar; la pieza problemática se marca en rojo.
+- **Probar**: el editor se esconde (conserva documento, historial, cámara y selección), el servidor arranca el hoyo en `prueba`
+  y se juega como siempre; el menú tiene "Volver al editor" y un aviso fijo dice que se está probando. Si embocas, el servidor
+  repite tus golpes y el editor guarda esa `rutaPrueba` ("Probado (sin guardar)"); al guardar, el servidor la vuelve a
+  comprobar y el hoyo queda "Completado" y sale en el recorrido "Hoyos propios".
+- **Guardar y compartir**: Abrir (lista con Abrir / Duplicar / Renombrar / Borrar con confirmación en la propia ventana),
+  Exportar (descarga un `.json`) e Importar (lo valida el servidor con el mismo validador; da un id nuevo). El borrador sin
+  guardar se conserva en `localStorage` (`aritzgolf.editorBorrador`) por si se recarga la página.
+- **Integración** (`main.js`): pantalla `'editor'` (sin HUD ni chat; `body.screen-editor`), `routeByLobby` para los estados
+  `editor` y `prueba`, y `golf.abrirEditor()` / `golf.editor` en desarrollo (`golf.editor.debug` da la cámara, la vista, el
+  historial y `commit` para las capturas).
+- **Pruebas**: `npm run test:editor` (historial, documento, paleta completa, campos y picking, en Node);
+  `npm run test:customholes` (validador con 40 hoyos raros; servidor de verdad: abrir el editor solo el anfitrión, guardar,
+  recargar, importar, duplicar, renombrar, borrar, reiniciar el servidor, la prueba del editor que solo ve el anfitrión, un amigo
+  que recibe el hoyo y lo juega igual por la red, reconexión y entrada tardía en un hoyo propio, y que un hoyo propio recargado
+  e importado da exactamente lo mismo en su ruta que el del juego).

@@ -2,6 +2,8 @@
 //
 //   sala → cargando → jugando → resultados → (siguiente hoyo…) → final → sala
 //   libre: solo desarrollo (cargar el laboratorio o un hoyo suelto), sin tiempo ni marcador.
+//   editor → prueba → editor → sala (prompt 26a): el anfitrión crea hoyos en el editor (los demás esperan en la sala) y
+//   los prueba él solo, en juego libre. Al embocar, el servidor repite sus golpes para comprobar la ruta de prueba.
 //
 // - cargando: el hoyo se prepara (session.start) y cada cliente avisa 'listo' cuando lo ha
 //   construido. Se espera a todos los conectados (como mucho READY_WAIT) y luego viene la
@@ -22,6 +24,7 @@ import { performance } from 'node:perf_hooks';
 import { getCourse, isCourseAvailable } from '../shared/courses/index.js';
 import { getHole } from '../shared/holes/index.js';
 import { introDurationMs } from '../shared/holes/intro.js';
+import { S2C } from '../shared/protocol.js';
 
 const READY_WAIT_MS = 10000; // espera máxima a que todos construyan el hoyo
 const RESULTS_MS = 6000; // marcador entre hoyos
@@ -31,7 +34,9 @@ const TICK_MS = 50;
 // session: el hoyo en juego; lobby: jugadores y ajustes
 // broadcast(): manda a todos el estado de la partida (y de la sala)
 // sendWelcome(id): bienvenida al hoyo para ese jugador
-export function createGame({ session, lobby, log = console.log, broadcast, timeScale = 1 }) {
+// holes (prompt 26a): los hoyos propios (server/customHoles.js); sendCustomHoles(ids, aQuién?): manda sus datos;
+// sendTo(id, tipo, datos): mensaje a un jugador
+export function createGame({ session, lobby, log = console.log, broadcast, timeScale = 1, holes = null, sendCustomHoles = () => {}, sendTo = () => {} }) {
   const now = () => performance.now();
   const ms = (value) => value * timeScale;
 
@@ -49,6 +54,11 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
   let ranking = null;
   let freeHoleId = null; // hoyo del juego libre
   let emptySince = null;
+  let editorHost = null; // quién está en el editor (prompt 26a)
+  let editorGone = null; // desde cuándo no está conectado
+  let testHole = null; // el hoyo que se está probando
+  let recording = null; // los golpes de la prueba: [{ angulo, velocidad, en }]
+  const isCustom = (id) => typeof id === 'string' && id.startsWith('propio-');
 
   const maxStrokes = () => lobby.settings.maxStrokes;
   const missed = (estado) => ({ golpes: maxStrokes() + 2, estado, perdido: estado === 'perdido' });
@@ -68,7 +78,9 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
   function startCourse() {
     const chosen = getCourse(lobby.settings.course);
     if (!chosen || !isCourseAvailable(chosen)) return false;
-    course = chosen;
+    course = { ...chosen, hoyos: [...chosen.hoyos] }; // copia: si cambian los hoyos propios, esta partida no se entera
+    const custom = course.hoyos.filter(isCustom);
+    if (custom.length) sendCustomHoles(custom);
     scores = new Map(lobby.list().map((p) => [p.id, new Array(course.hoyos.length).fill(null)]));
     ranking = null;
     index = 0;
@@ -166,6 +178,8 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
 
   function backToLobby() {
     state = 'sala';
+    endTestSession();
+    editorHost = null;
     session.stop();
     course = null;
     scores = new Map();
@@ -188,9 +202,92 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
     for (const player of lobby.connected()) session.sendWelcome(player.id);
   }
 
+  // --- Editor de hoyos (prompt 26a) ---
+
+  function endTestSession() {
+    session.setAudience(null);
+    session.setListener(null);
+    testHole = null;
+    recording = null;
+  }
+
+  // La sala pasa a 'editor' (solo desde la sala): los demás esperan
+  function openEditor(hostId) {
+    if (state !== 'sala') return false;
+    state = 'editor';
+    editorHost = hostId;
+    editorGone = null;
+    broadcast();
+    return true;
+  }
+
+  // Sale del editor (o de una prueba) a la sala
+  function closeEditor() {
+    if (state !== 'editor' && state !== 'prueba') return false;
+    session.stop();
+    endTestSession();
+    editorHost = null;
+    state = 'sala';
+    broadcast();
+    return true;
+  }
+
+  // Esc en la prueba: vuelve al editor (el hoyo en juego se quita)
+  function backToEditor() {
+    if (state !== 'prueba') return false;
+    session.stop();
+    endTestSession();
+    state = 'editor';
+    broadcast();
+    return true;
+  }
+
+  // Juega `hole` (ya validado y registrado) SOLO el anfitrión, en juego libre y sin tiempo ni marcador
+  function startTest(hole) {
+    if ((state !== 'editor' && state !== 'prueba') || !editorHost) return false;
+    session.stop();
+    endTestSession();
+    testHole = hole;
+    recording = [];
+    session.setAudience([editorHost]); // las instantáneas, eventos… solo a quien prueba
+    session.setListener({
+      shot: (id, { dir, velocidad, en }) => {
+        if (id === editorHost) recording.push({ angulo: ((Math.atan2(dir.x, -dir.z) * 180) / Math.PI + 360) % 360, velocidad, en });
+      },
+      event: (event) => {
+        if (event.type === 'embocada' && event.id === editorHost) finishTest();
+      },
+    });
+    session.start(hole.id, [editorHost], { maxStrokes: 99, resetPenalty: false, ballCollision: false });
+    state = 'prueba';
+    broadcast();
+    sendCustomHoles([hole.id], editorHost);
+    session.sendWelcome(editorHost);
+    return true;
+  }
+
+  // Embocó: se repiten sus golpes con la física de verdad; si la bola entra otra vez, esa es la ruta de prueba
+  function finishTest() {
+    if (!testHole || !recording) return;
+    const golpes = recording.length;
+    const route = holes?.checkRoute(testHole, recording.map((shot) => ({ ...shot })));
+    sendTo(editorHost, S2C.EDITOR_TEST_RESULT, route ? { ok: true, golpes, rutaPrueba: route } : { ok: false, golpes, motivo: 'No se ha podido repetir tu recorrido: prueba otra vez sin pulsar R' });
+    log(`Prueba del hoyo ${testHole.id}: ${route ? 'ruta comprobada' : 'ruta NO comprobada'} (${golpes} golpes).`);
+  }
+
   // --- Jugadores que entran, vuelven o se van ---
 
   function onJoin(player, resumed) {
+    if (state === 'prueba' && player.id === editorHost && testHole) {
+      // El anfitrión vuelve (reconexión) a mitad de una prueba
+      sendCustomHoles([testHole.id], player.id);
+      session.sendWelcome(player.id);
+      return;
+    }
+    if (inMatch() && course) {
+      const custom = course.hoyos.filter(isCustom);
+      if (custom.length) sendCustomHoles(custom, player.id); // los hoyos propios de esta partida
+    }
     if (state === 'libre') {
       session.addPlayer(player.id);
       session.sendWelcome(player.id);
@@ -235,6 +332,19 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
     }
     emptySince = null;
 
+    // Editor: si el anfitrión no está conectado un rato (o ya no es el anfitrión), la sala vuelve a la normalidad
+    if (state === 'editor' || state === 'prueba') {
+      if (isConnected(editorHost) && lobby.isHost(editorHost)) editorGone = null;
+      else {
+        editorGone ??= t;
+        if (t - editorGone >= EMPTY_MS) {
+          log('El anfitrión ha dejado el editor: vuelta a la sala.');
+          closeEditor();
+        }
+      }
+      return;
+    }
+
     if (state === 'cargando') {
       const waitingFor = [...participants].filter((id) => isConnected(id) && !ready.has(id));
       if (introEnd === null && (waitingFor.length === 0 || t >= readyDeadline)) beginIntro();
@@ -256,7 +366,8 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
       estado: state,
       recorrido: course?.id ?? null,
       hoyo: course ? index : null,
-      holeId: state === 'libre' ? freeHoleId : (course?.hoyos[index] ?? null),
+      holeId: state === 'libre' ? freeHoleId : state === 'prueba' ? (testHole?.id ?? null) : (course?.hoyos[index] ?? null),
+      editor: state === 'editor' || state === 'prueba' ? editorHost : null, // quién está en el editor
       totalHoyos: course?.hoyos.length ?? 0,
       pares: course ? course.hoyos.map((id) => getHole(id).par) : [],
       finPresentacion: introEnd,
@@ -282,11 +393,15 @@ export function createGame({ session, lobby, log = console.log, broadcast, timeS
       if (state === 'cargando' || state === 'jugando') endHole('anfitrion');
     },
     backToLobby,
+    openEditor,
+    closeEditor,
+    backToEditor,
+    startTest,
     startFree,
     onJoin,
     onLeave,
     // ¿Se puede golpear ahora? (en la presentación o en los resultados, no)
-    canPlay: () => state === 'jugando' || state === 'libre',
+    canPlay: () => state === 'jugando' || state === 'libre' || state === 'prueba',
     debug: {
       skipHole() {
         if (state === 'libre') startFree(freeHoleId);

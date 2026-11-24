@@ -31,7 +31,8 @@ const CONTROLS = [
 // onBackToLobby(): el anfitrión pulsa "Volver a la sala"
 // onEndHole(): el anfitrión confirma "Terminar hoyo"
 // onOptions(): abrir el menú de opciones (prompt 19); getStrokeMode(): 'clasico' | 'alternativo'
-export function createMenu({ onPlay, onBackToLobby, onEndHole, onOptions = () => {}, getStrokeMode = () => 'clasico' }) {
+// onBackToEditor() (prompt 26a): al probar un hoyo del editor, "Volver al editor"
+export function createMenu({ onPlay, onBackToLobby, onEndHole, onBackToEditor = () => {}, onOptions = () => {}, getStrokeMode = () => 'clasico' }) {
   const menu = document.createElement('div');
   menu.className = 'menu';
   menu.innerHTML = `
@@ -44,7 +45,8 @@ export function createMenu({ onPlay, onBackToLobby, onEndHole, onOptions = () =>
       <div class="menu__hint" hidden>Espera un segundo y vuelve a pulsar</div>
       <button class="menu__lobby menu__options" type="button">Opciones</button>
       <div class="menu__host">
-        <button class="menu__lobby" type="button" hidden>Volver a la sala (para todos)</button>
+        <button class="menu__lobby menu__editor" type="button" hidden>Volver al editor</button>
+        <button class="menu__lobby menu__to-lobby" type="button" hidden>Volver a la sala (para todos)</button>
         <button class="menu__lobby menu__end-hole" type="button" hidden>Terminar hoyo (para todos)</button>
       </div>
       <div class="menu__confirm ui-panel" hidden>
@@ -69,7 +71,9 @@ export function createMenu({ onPlay, onBackToLobby, onEndHole, onOptions = () =>
   const button = menu.querySelector('.menu__play');
   const buttonText = menu.querySelector('.menu__play-text');
   const hint = menu.querySelector('.menu__hint');
-  const lobbyButton = menu.querySelector('.menu__lobby:not(.menu__options)');
+  const lobbyButton = menu.querySelector('.menu__to-lobby');
+  const editorButton = menu.querySelector('.menu__editor');
+  editorButton.addEventListener('click', () => onBackToEditor());
   menu.querySelector('.menu__options').addEventListener('click', () => onOptions());
   const strokeText = menu.querySelector('.menu__stroke-text');
   lobbyButton.addEventListener('click', () => onBackToLobby?.());
@@ -92,9 +96,10 @@ export function createMenu({ onPlay, onBackToLobby, onEndHole, onOptions = () =>
 
   // visible: si se debe mostrar (cursor libre y sin cámara de depuración); host: si eres el anfitrión;
   // canEndHole: si ahora se puede terminar el hoyo (partida, durante un hoyo)
-  function update({ visible, host = false, canEndHole = false }) {
+  function update({ visible, host = false, canEndHole = false, testing = false }) {
     strokeText.textContent = STROKE_TEXT[getStrokeMode()] ?? STROKE_TEXT.clasico;
-    lobbyButton.hidden = !host;
+    lobbyButton.hidden = !host || testing;
+    editorButton.hidden = !testing;
     endHoleButton.hidden = !(host && canEndHole);
     if (endHoleButton.hidden || !visible) confirm.hidden = true;
     if (visible === !menu.hidden) return;

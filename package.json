@@ -30,7 +30,9 @@
     "check:offline": "node scripts/checkOffline.js",
     "jugar": "node scripts/launcher.js",
     "test:awards": "node scripts/testAwards.js",
-    "test:cosmetics": "node scripts/testCosmetics.js"
+    "test:cosmetics": "node scripts/testCosmetics.js",
+    "test:editor": "node scripts/testEditor.js",
+    "test:customholes": "node scripts/testCustomHoles.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

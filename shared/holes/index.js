@@ -65,6 +65,21 @@ export const HOLES = {
   [mazmorras2.id]: mazmorras2,
   [mazmorras3.id]: mazmorras3, [hole01.id]: hole01, [hole02.id]: hole02, [hole03.id]: hole03, [lab.id]: lab, [prueba.id]: prueba, [labCastillo.id]: labCastillo, [fortaleza1.id]: fortaleza1, [fortaleza2.id]: fortaleza2, [fortaleza3.id]: fortaleza3, [fortaleza4.id]: fortaleza4, [fortaleza5.id]: fortaleza5, [fortaleza6.id]: fortaleza6 };
 
+// Hoyos PROPIOS (prompt 26a): creados en el editor. Ya validados (shared/holes/validateHole.js). El servidor los registra
+// al arrancar y al guardar; el cliente, al recibirlos por la red. Un Map aparte: no pueden pisar a los del juego y
+// una clave como '__proto__' no es nada especial.
+const CUSTOM = new Map();
+
+export function registerCustomHole(hole) {
+  if (!hole || typeof hole.id !== 'string' || !hole.id.startsWith('propio-') || Object.hasOwn(HOLES, hole.id)) return false;
+  CUSTOM.set(hole.id, hole);
+  return true;
+}
+export const unregisterCustomHole = (id) => CUSTOM.delete(id);
+export const customHoleIds = () => [...CUSTOM.keys()];
+
 export function getHole(id) {
-  return typeof id === 'string' && Object.hasOwn(HOLES, id) ? HOLES[id] : null; // nada heredado ('constructor'…)
+  if (typeof id !== 'string') return null;
+  if (Object.hasOwn(HOLES, id)) return HOLES[id]; // nada heredado ('constructor'…)
+  return CUSTOM.get(id) ?? null;
 }

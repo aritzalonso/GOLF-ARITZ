@@ -17,18 +17,24 @@ import { getHole } from '../shared/holes/index.js';
 import { createLobby } from './lobby.js';
 import { createSession } from './session.js';
 import { createGame } from './game.js';
+import { createCustomHoles } from './customHoles.js';
 import { runBounceTable } from './bounceWorker.js';
 
 const PLAYERS_ROOM = 'jugadores';
 const EXPIRE_EVERY_MS = 250; // cada cuánto se mira si alguien ha superado el tiempo de reconexión
 const LOBBY_EVERY_MS = 2000; // la sala se reenvía cada 2 s (para los pings)
 const WARN_EVERY_MS = 5000; // avisos de mensajes que fallan: como mucho uno cada 5 s por cliente
+const EDITOR_BURST = 6; // prompt 26a: mensajes del editor seguidos que se aceptan…
+const EDITOR_PER_SECOND = 2; // …y luego, cuántos por segundo
 
 // joinUrl: dirección que se enseña en la sala para que los amigos se unan
 // timeScale: (solo pruebas) multiplica los tiempos de la partida
 // otherUrls (prompt 24): las demás direcciones de red reales, por si la primera no sirve
-export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs, joinUrl, otherUrls = [], timeScale = 1 }) {
+// holesDir (prompt 26a): carpeta de los hoyos propios (por defecto, hoyos-propios/ junto al proyecto)
+export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs, joinUrl, otherUrls = [], timeScale = 1, holesDir, editorFast = false }) {
   const lobby = createLobby({ reconnectMs });
+  const holes = createCustomHoles({ RAPIER, dir: holesDir, log });
+  holes.load();
   const sockets = new Map(); // id del jugador → su socket (solo si está conectado)
   const session = createSession({
     RAPIER,
@@ -37,10 +43,28 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
     emit: (type, data) => io.to(PLAYERS_ROOM).emit(type, data),
     emitVolatile: (type, data) => io.to(PLAYERS_ROOM).volatile.emit(type, data),
     sendTo: (id, type, data) => sockets.get(id)?.emit(type, data),
+    sendToVolatile: (id, type, data) => sockets.get(id)?.volatile.emit(type, data),
   });
-  const game = createGame({ session, lobby, log, timeScale, broadcast: () => broadcastAll() });
+  // Los datos de los hoyos PROPIOS (los del juego vienen en el paquete de cada navegador): a todos o a uno
+  const sendCustomHoles = (ids, toId) => {
+    const list = ids.map((id) => getHole(id)).filter(Boolean);
+    if (list.length === 0) return;
+    if (toId) sockets.get(toId)?.emit(S2C.CUSTOM_HOLES, { hoyos: list });
+    else io.to(PLAYERS_ROOM).emit(S2C.CUSTOM_HOLES, { hoyos: list });
+  };
+  const game = createGame({
+    session,
+    lobby,
+    log,
+    timeScale,
+    broadcast: () => broadcastAll(),
+    holes,
+    sendCustomHoles,
+    sendTo: (id, type, data) => sockets.get(id)?.emit(type, data),
+  });
 
-  const lobbyState = () => ({ ...lobby.publicState(), estado: game.state, direccion: joinUrl, otrasDirecciones: otherUrls });
+  // `propios`: los hoyos propios completados (recorrido "Hoyos propios" de la sala; el cliente sabe así su par)
+  const lobbyState = () => ({ ...lobby.publicState(), estado: game.state, direccion: joinUrl, otrasDirecciones: otherUrls, propios: holes.completed() });
   const broadcastLobby = () => io.emit(S2C.LOBBY, lobbyState());
   // Al cambiar la partida: primero la sala (con el estado nuevo) y luego la partida
   function broadcastAll() {
@@ -139,6 +163,57 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
       io.to(PLAYERS_ROOM).emit(S2C.CHAT, { id: player.id, nombre: player.nombre, color: player.color, texto, sistema: false });
       reply({ ok: true });
     });
+
+    // --- Editor de hoyos (prompt 26a): solo el anfitrión, y con la sala en 'editor' o 'prueba' ---
+    let editorTokens = EDITOR_BURST;
+    let editorTime = Date.now();
+    const editorAllowed = () => {
+      if (editorFast) return true; // solo pruebas (--editor-rapido): sin límite, para mandar mucha basura
+      const t = Date.now();
+      editorTokens = Math.min(EDITOR_BURST, editorTokens + ((t - editorTime) / 1000) * EDITOR_PER_SECOND);
+      editorTime = t;
+      if (editorTokens < 1) return false;
+      editorTokens -= 1;
+      return true;
+    };
+    // Ejecuta `work` (con la respuesta ya preparada) si es el anfitrión, con el editor abierto y sin pasarse de ritmo
+    const editorCommand = (event, work, { states = ['editor', 'prueba'] } = {}) =>
+      on(event, (data, ack) => {
+        const reply = answer(ack);
+        if (!playerId) return reply({ ok: false, errores: ['No estás en la sala'] });
+        if (!isHost()) return reply({ ok: false, errores: ['Solo el anfitrión puede usar el editor'] });
+        if (!states.includes(game.state)) return reply({ ok: false, errores: ['El editor no está abierto'] });
+        if (!editorAllowed()) return reply({ ok: false, errores: ['Más despacio: espera un momento'] });
+        reply(work(data) ?? { ok: false, errores: ['No se ha podido'] });
+      });
+    editorCommand(C2S.EDITOR_OPEN, () => {
+      if (!game.openEditor(playerId)) return { ok: false, errores: ['El editor solo se abre desde la sala'] };
+      log(`${lobby.get(playerId).nombre} ha abierto el editor de hoyos.`);
+      systemChat('El anfitrión está en el editor de hoyos');
+      return { ok: true };
+    }, { states: ['sala'] });
+    editorCommand(C2S.EDITOR_CLOSE, () => (game.closeEditor() ? { ok: true } : { ok: false, errores: ['El editor no está abierto'] }));
+    editorCommand(C2S.EDITOR_BACK, () => (game.backToEditor() ? { ok: true } : { ok: false, errores: ['No estás probando un hoyo'] }), { states: ['prueba'] });
+    editorCommand(C2S.EDITOR_TEST, (data) => {
+      const prepared = holes.prepareTest(data?.hoyo);
+      if (!prepared.ok) return prepared;
+      return game.startTest(prepared.hole) ? { ok: true, avisos: [] } : { ok: false, errores: ['No se puede probar ahora'] };
+    });
+    editorCommand(C2S.HOLES_LIST, () => ({ ok: true, hoyos: holes.list() }));
+    editorCommand(C2S.HOLE_LOAD, (data) => {
+      const hoyo = holes.get(data?.id);
+      return hoyo ? { ok: true, hoyo } : { ok: false, errores: ['Ese hoyo no existe'] };
+    });
+    // Cada cambio de los guardados avisa a todos (el recorrido "Hoyos propios" cambia)
+    const changed = (result) => {
+      if (result.ok) broadcastLobby();
+      return result;
+    };
+    editorCommand(C2S.HOLE_SAVE, (data) => changed(holes.save(data?.hoyo)), { states: ['editor'] });
+    editorCommand(C2S.HOLE_DUPLICATE, (data) => changed(holes.duplicate(data?.id)), { states: ['editor'] });
+    editorCommand(C2S.HOLE_RENAME, (data) => changed(holes.rename(data?.id, data?.nombre)), { states: ['editor'] });
+    editorCommand(C2S.HOLE_DELETE, (data) => changed(holes.remove(data?.id)), { states: ['editor'] });
+    editorCommand(C2S.HOLE_IMPORT, (data) => changed(holes.importHole(data?.texto)), { states: ['editor'] });
 
     // --- Juego (solo jugadores, y solo mientras se puede jugar) ---
     const playing = () => playerId && game.canPlay();

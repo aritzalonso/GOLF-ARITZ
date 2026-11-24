@@ -233,6 +233,16 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
   - cliente: dibujos con el color real del jugador, gorros que no ruedan (orientados y con bamboleo), estelas con
     formas en un solo `Points`, pantalla de personalización en la entrada y la sala, iconos de gorro en la sala y el
     marcador, gorros en el podio y aviso "¡Nuevo premio desbloqueado!".
+- "26a" del usuario: editor de hoyos (una persona), hoyos que viajan por la red y hoyos propios (ver `docs/cliente.md`, "Editor de
+  hoyos", y `docs/red.md`, "Hoyos propios y editor"):
+  - `shared/holes/validateHole.js` (validador con lista blanca y límites), registro dinámico de hoyos propios, `playRoute.js`
+    (jugar una ruta, movido de `scripts/holeRoutes.js`) y `server/customHoles.js` (carpeta `hoyos-propios/`, "completado" solo si
+    el servidor repite la ruta y emboca);
+  - estados `editor` y `prueba`, mensajes del editor solo para el anfitrión, `S2C.CUSTOM_HOLES` y `holeData` en la bienvenida;
+  - cliente: `client/editor/` (documento inmutable con deshacer/rehacer, paleta con miniaturas, panel de propiedades, avisos con
+    la pieza en rojo, cámara 3D/cenital, probar con "Volver al editor", abrir/duplicar/renombrar/borrar, exportar/importar,
+    borrador) y recorrido "Hoyos propios" en la sala;
+  - pruebas nuevas: `test:editor` y `test:customholes`, y `test:robust` ampliado.
 
 ## Notas generales
 

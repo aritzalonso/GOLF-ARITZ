@@ -218,3 +218,11 @@ Por jugador se guarda:
 | Colisión entre bolas           | Sí          | Sí / No             |
 | Penalización al reiniciar bola | No          | Sí / No             |
 | Recorrido                      | Pradera     | Tarjetas (los vacíos, "próximamente") |
+
+## Editor y "Hoyos propios" (prompt 26a)
+
+- La máquina de estados de `server/game.js` tiene dos estados más, fuera de la partida: `editor` y `prueba` (ver `docs/red.md`).
+  Vienen de `sala` y vuelven a `sala`; no hay marcador, tiempo ni golpes máximos (en `prueba`, 99).
+- El recorrido **"Hoyos propios"** (`COURSES.propios`) se juega como cualquier otro: lo eligen en la sala, `game.startCourse`
+  copia la lista de hoyos completados y manda sus datos a todos, y el marcador y los términos ("Birdie"…) salen del `par` que
+  puso el autor. Sin hoyos completados sale como "próximamente".

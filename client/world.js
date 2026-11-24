@@ -31,7 +31,8 @@ import { createObstacleSounds } from './audio/obstacleSounds.js';
 // putterOptions: { input, getBall, getMaxShotSpeed, canAim } (ver putter.js)
 // themeName: para ver el hoyo con otro tema (solo desarrollo: golf.tema); si no, el del hoyo
 // audio (prompt 21): el motor de sonido (rodar y obstáculos de este hoyo); qualityName: 'baja'…
-export function createWorld({ scene, renderer, camera, holeData, quality, qualityName = 'media', getBallColor, getCosmetics, putterOptions, themeName = null, audio = null }) {
+// holeNumber (prompt 26a): el número de la bandera en un hoyo propio (su id es aleatorio y no lleva número)
+export function createWorld({ scene, renderer, camera, holeData, quality, qualityName = 'media', getBallColor, getCosmetics, putterOptions, themeName = null, audio = null, holeNumber: forcedNumber = null }) {
   const theme = getTheme(themeName ?? holeData.tema);
   const root = new THREE.Group();
   scene.add(root);
@@ -52,7 +53,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, qualit
   const obstaclesView = createObstaclesView(course.obstacles, theme);
   root.add(obstaclesView.object);
   const effects = createObstacleEffects({ root, obstacles: course.obstacles, view: obstaclesView });
-  const holeNumber = Number.parseInt(holeData.id.replace(/\D/g, ''), 10) || 1; // 'hole01' → 1
+  const holeNumber = forcedNumber ?? (Number.parseInt(holeData.id.replace(/\D/g, ''), 10) || 1); // 'hole01' → 1
   const flag = course.hole ? createFlag({ position: course.hole.position, number: holeNumber, theme }) : null;
   if (flag) root.add(flag.object);
   // La sombra se ajusta al recorrido (y a la bandera, que sobresale por arriba)

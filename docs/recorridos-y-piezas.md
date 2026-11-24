@@ -227,3 +227,33 @@ Formato de un hoyo, tipos de pieza, paredes, soportes, terreno y decoración. Mo
     (material piedra, fuera = 'caida'). El `puente` y el `hueco` no llevan soporte.
 - `npm run check:course` construye un hoyo en Node y muestra partes, triángulos, spawn, hoyo
   y avisos (`npm run check:course -- ruta/al/hoyo.js` para otro archivo).
+
+## Hoyos propios (prompt 26a)
+
+Un hoyo creado en el editor es un JSON con **los mismos campos** que un archivo de `shared/holes/` (`id`, `nombre`, `par`,
+`tema`, `piezas`, `obstaculos`, `decoracion`, `terreno`, `estiloPared`, `materialPared`, `soportes`, `camara`, `marcas`,
+`rutaPrueba`/`rutaAtajo`/`rutaAlternativa`, `atajos`), más `tiempo` (recomendado, solo informativo) y `propio: { completado,
+creado, modificado }` (lo pone el servidor). Su `id` es `propio-letras-números-guiones` (hasta 40 caracteres): así no pisa a
+ninguno del juego y es seguro como nombre de archivo.
+- **Validador** (`shared/holes/validateHole.js`, puro, lo usan el servidor, el editor y las pruebas):
+  `validateHole(hoyo | texto JSON) → { ok, jugable, hole, errores, avisos }`.
+  - Hace una **copia limpia con lista blanca de campos** (`__proto__`, `constructor`, campos desconocidos…: fuera) y se
+    niega a mirar nada de un JSON demasiado grande o anidado (`LIMITS`: 300 KB, 8 niveles, 60.000 nodos).
+  - Límites: 400 piezas, 120 obstáculos, 200 de decoración, x/z enteros en ±100 y recorrido de como mucho 90 × 90
+    casillas, nivel −6…20, par 1–10, textos de 40 caracteres, rutas de 40 golpes y velocidad ≤ 10 m/s.
+  - Tipos y valores contra los registros del juego (`PIECE_TYPES`, `OBSTACLE_TYPES`, materiales, estilos de pared,
+    aspectos, soportes, temas). Un parámetro de obstáculo fuera de rango es un **error** (`buildObstacles` solo lo recorta).
+  - Exactamente una `salida` y un `hoyo`.
+  - `ok` = sin errores (se puede guardar como borrador); `jugable` = además `buildCourse` no avisa de nada y hay salida y
+    hoyo (solo un hoyo jugable se puede probar, registrar y jugar).
+  - Los 36 hoyos del juego, copiados como propios, son válidos y jugables (`test:customholes`).
+- **Registro** (`shared/holes/index.js`): `getHole(id)` mira primero `HOLES` y luego un `Map` aparte de hoyos propios
+  (`registerCustomHole`, `unregisterCustomHole`, `customHoleIds`; solo ids `propio-…` y nunca pisan uno del juego). El
+  servidor registra los guardados al arrancar y al guardar; el cliente, al recibirlos por la red.
+- **Recorrido "Hoyos propios"** (`COURSES.propios`, tema `mezcla`): sus `hoyos` son los **completados** (`setCustomCourse`) y
+  `pares` lleva el par de cada uno (para que la tarjeta de la sala lo sepa sin los datos). Sin ninguno, "próximamente".
+- **Ruta de prueba** (`shared/holes/playRoute.js`, movido de `scripts/holeRoutes.js`, que lo reexporta): `playShotsWith(RAPIER,
+  hoyo, golpes)`. Un golpe puede llevar `en` (instante exacto del hoyo en que se dio): lo graba el servidor al probar en el
+  editor, para repetir igual una ruta con obstáculos que se mueven.
+- **Carpeta** `hoyos-propios/` (`.gitignore`; `--hoyos <carpeta>` para otra): un `<id>.json` por hoyo, escritura atómica
+  (archivo temporal + rename). Un archivo roto, con otro id que su nombre o inválido se ignora con un `[aviso]`.

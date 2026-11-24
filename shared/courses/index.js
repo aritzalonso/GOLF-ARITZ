@@ -61,7 +61,26 @@ export const COURSES = {
     dificultad: 5,
     hoyos: ['torneo1', 'torneo2', 'torneo3', 'torneo4', 'torneo5', 'torneo6'], // 23a: 1-3; 23b: 4-6
   },
+  // Prompt 26a: los hoyos creados en el editor y PROBADOS (completados). Su lista cambia (setCustomCourse): el servidor la
+  // rellena con los guardados y la manda en la sala; sin ninguno sale como "próximamente". `pares` lleva el par de cada
+  // uno para que la tarjeta de la sala lo sepa aunque el cliente aún no tenga los datos del hoyo.
+  propios: {
+    id: 'propios',
+    nombre: 'Hoyos propios',
+    descripcion: 'Los hoyos que habéis creado en el editor y que ya se han probado.',
+    tema: 'mezcla',
+    dificultad: 3,
+    hoyos: [],
+    pares: {},
+  },
 };
+
+// Pone los hoyos propios del recorrido "propios": [{ id, par }]
+export function setCustomCourse(list) {
+  const clean = Array.isArray(list) ? list.filter((h) => typeof h?.id === 'string' && Number.isInteger(h.par)) : [];
+  COURSES.propios.hoyos = clean.map((h) => h.id);
+  COURSES.propios.pares = Object.fromEntries(clean.map((h) => [h.id, h.par]));
+}
 
 export function getCourse(id) {
   return typeof id === 'string' && Object.hasOwn(COURSES, id) ? COURSES[id] : null; // nada heredado ('constructor'…)
@@ -69,10 +88,10 @@ export function getCourse(id) {
 
 // Número de hoyos y par total (un hoyo que no existe cuenta 0, y el recorrido no está disponible)
 export function courseStats(course) {
-  return { hoyos: course.hoyos.length, par: course.hoyos.reduce((total, id) => total + (getHole(id)?.par ?? 0), 0) };
+  return { hoyos: course.hoyos.length, par: course.hoyos.reduce((total, id) => total + (getHole(id)?.par ?? course.pares?.[id] ?? 0), 0) };
 }
 
-// ¿Se puede jugar? Tiene hoyos y todos existen
+// ¿Se puede jugar? Tiene hoyos y todos existen (en el cliente, un hoyo propio aún sin datos cuenta si se conoce su par)
 export function isCourseAvailable(course) {
-  return course.hoyos.length > 0 && course.hoyos.every((id) => getHole(id));
+  return course.hoyos.length > 0 && course.hoyos.every((id) => getHole(id) || Object.hasOwn(course.pares ?? {}, id));
 }

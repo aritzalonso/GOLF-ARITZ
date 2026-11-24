@@ -11,7 +11,11 @@
 
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { C2S, S2C } from '../shared/protocol.js';
+import { HOLES } from '../shared/holes/index.js';
 
 const PORT = 3197;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,7 +55,8 @@ const GARBAGE = [
 ];
 const EVENTS = [...Object.values(C2S).filter((e) => e !== C2S.DEBUG_BOUNCE_TABLE), 'mensajeQueNoExiste', 'toString', '__proto__'];
 
-const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso', '--escala-tiempo', '1'], {
+const holesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'golf-robust-')); // los hoyos propios de esta prueba (prompt 26a)
+const server = spawn(process.execPath, ['server/index.js', '--port', String(PORT), '--silencioso', '--escala-tiempo', '1', '--hoyos', holesDir, '--editor-rapido'], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let output = '';
@@ -138,6 +143,47 @@ try {
   if (loopErrors) console.log(output.split('\n').filter((l) => l.includes('[error]')).slice(0, 5).join('\n'));
   const distinct = [...new Set(output.split('\n').filter((l) => l.includes('[aviso]')).map((l) => l.replace(/de \S+ ha fallado/, 'ha fallado').replace(/ \(y \d+.*$/, '')))];
   if (distinct.length) console.log(`  Avisos distintos:\n    ${distinct.slice(0, 12).join('\n    ')}`);
+
+  // 5. Prompt 26a: el EDITOR. El anfitrión lo abre y manda hoyos rotos, enormes o con "__proto__" a guardar, importar,
+  //    probar, abrir, duplicar, renombrar y borrar. Nada se guarda y el servidor sigue vivo
+  good.emit(C2S.BACK_TO_LOBBY);
+  await waitFor(() => false, 600);
+  const opened = await new Promise((resolve) => good.emit(C2S.EDITOR_OPEN, {}, resolve));
+  const base = JSON.parse(JSON.stringify(HOLES.hole01));
+  base.id = 'propio-robusto';
+  const holeGarbage = [
+    ...GARBAGE,
+    JSON.stringify(base).slice(0, 500), '{"id": "propio-x", "piezas": ', '[]', '"texto"',
+    { ...base, piezas: 'x' }, { ...base, piezas: [null, 1, 'a', [], { tipo: {} }] }, { ...base, obstaculos: [{ tipo: '__proto__' }, { tipo: 'molino', x: 'a' }] },
+    { ...base, piezas: Array.from({ length: 6000 }, (_, i) => ({ tipo: 'suelo', x: i % 90, z: Math.floor(i / 90) })) },
+    { ...base, decoracion: Array.from({ length: 8000 }, () => ({ tipo: 'roca', x: 1, z: 1 })) },
+    { ...base, id: '../../../etc/passwd' }, { ...base, id: 'propio-' + 'a'.repeat(5000) }, { ...base, nombre: 'ñ'.repeat(100000) },
+    JSON.parse('{"id":"propio-p","__proto__":{"contaminado":true},"piezas":[{"tipo":"salida","x":0,"z":0,"__proto__":{"contaminado":true}}]}'),
+    { ...base, rutaPrueba: Array.from({ length: 500 }, () => ({ angulo: 0, velocidad: 9 })) },
+  ];
+  let editorSent = 0;
+  for (const event of [C2S.HOLE_SAVE, C2S.HOLE_IMPORT, C2S.EDITOR_TEST, C2S.HOLE_LOAD, C2S.HOLE_DUPLICATE, C2S.HOLE_RENAME, C2S.HOLE_DELETE, C2S.HOLES_LIST]) {
+    for (const value of holeGarbage) {
+      if (!good.connected) break;
+      const wrapped = [{ hoyo: value }, { texto: value }, { id: value, nombre: value }, value];
+      for (const data of wrapped) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 1500);
+          good.emit(event, data, () => (clearTimeout(timer), resolve()));
+        });
+        editorSent++;
+      }
+    }
+  }
+  check('5. El editor aguanta hoyos rotos, enormes o con "__proto__" y el servidor sigue vivo', opened.ok && !exited && good.connected && (await ping(good)), `${editorSent} mensajes del editor; abrir: ${opened.ok}; conectado: ${good.connected}`);
+  // Un hoyo con un id raro pero por lo demás bueno SÍ se guarda (con un id nuevo): lo que no puede pasar es que un archivo
+  // salga de la carpeta, tenga un nombre que no sea propio-letras-números-guiones.json o se quede a medias (.tmp)
+  const files = fs.readdirSync(holesDir);
+  const safeNames = files.every((name) => /^propio-[a-z0-9-]{1,40}\.json$/.test(name));
+  const valid = files.every((name) => JSON.parse(fs.readFileSync(path.join(holesDir, name), 'utf8')).piezas?.length > 0);
+  check('5b. Solo se guardan hoyos buenos, con nombres de archivo seguros y sin salir de la carpeta; nada contaminado', safeNames && valid && {}.contaminado === undefined && !/contaminado/.test(output), `${files.length} archivos, todos válidos`);
+  const loopErrors2 = (output.match(/\[error\]/g) ?? []).length;
+  check('5c. Y sin errores del bucle', loopErrors2 === 0, `${loopErrors2} error(es)`);
   good.close();
   bad.close();
   bad2.close();
@@ -145,6 +191,7 @@ try {
   check('La prueba se ha ejecutado', false, error?.stack ?? String(error));
 } finally {
   server.kill();
+  fs.rmSync(holesDir, { recursive: true, force: true });
 }
 console.log(failed ? `\n${failed} FALLO(S)` : '\nOK: el servidor aguanta los datos raros');
 process.exit(failed ? 1 : 0);

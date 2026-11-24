@@ -18,6 +18,7 @@ export function createCourseCards({ onSelect }) {
   element.setAttribute('aria-label', 'Recorrido');
 
   const cards = new Map(); // id → botón
+  const metas = new Map(); // id → su texto de hoyos y par (el de «Hoyos propios» cambia: prompt 26a)
   for (const course of Object.values(COURSES)) {
     const look = courseLook(course.tema);
     const available = isCourseAvailable(course);
@@ -59,7 +60,8 @@ export function createCourseCards({ onSelect }) {
     body.className = 'course-card__body';
     body.append(name, meta, stars);
     card.append(banner, body);
-    card.addEventListener('click', () => available && onSelect(course.id));
+    card.addEventListener('click', () => isCourseAvailable(COURSES[course.id]) && onSelect(course.id));
+    metas.set(course.id, meta);
     element.appendChild(card);
     cards.set(course.id, card);
   }
@@ -69,6 +71,13 @@ export function createCourseCards({ onSelect }) {
     // selectedId: el recorrido elegido en la sala; editable: si eres el anfitrión
     update(selectedId, editable) {
       for (const [id, card] of cards) {
+        // Los hoyos propios van y vienen (prompt 26a): el texto y el "próximamente" se rehacen cada vez
+        const available = isCourseAvailable(COURSES[id]);
+        const stats = courseStats(COURSES[id]);
+        const meta = metas.get(id);
+        meta.textContent = available ? `${stats.hoyos} hoyos · Par ${stats.par}` : 'próximamente';
+        meta.classList.toggle('is-soon', !available);
+        card.classList.toggle('is-soon', !available);
         const selected = id === selectedId;
         card.classList.toggle('is-selected', selected);
         card.setAttribute('aria-checked', String(selected));

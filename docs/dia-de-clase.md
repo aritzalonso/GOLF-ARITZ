@@ -64,3 +64,6 @@ Doble clic en el archivo de la raíz del proyecto (o `npm run jugar`). Hace esto
   página con el protocolo de depuración de Chrome (`Network.requestWillBeSent` y `Network.webSocketCreated`), por la
   entrada → la sala (con el hoyo de fondo) → Empezar → un hoyo → `/prueba` → `/ayuda`. Resultado: 34 peticiones,
   todas a `localhost`; ninguna fuera. Y sin errores en la página.
+
+- **Hoyos propios** (prompt 26a): los hoyos que se crean en el editor se guardan en la carpeta `hoyos-propios/` del proyecto
+  (no va a git): para llevárselos a otro ordenador, copiar esa carpeta (o usar Exportar/Importar en el editor).

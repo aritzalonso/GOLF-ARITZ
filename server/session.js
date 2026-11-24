@@ -24,7 +24,13 @@ const MAX_LOOP_DT = 0.25; // si el servidor se queda parado, no intentamos recup
 
 // emit(tipo, datos): a todos los jugadores; emitVolatile: igual, sin garantía de entrega;
 // sendTo(id, tipo, datos): a un jugador
-export function createSession({ RAPIER, devMode, log = console.log, emit, emitVolatile, sendTo }) {
+export function createSession({ RAPIER, devMode, log = console.log, emit: emitAll, emitVolatile: emitVolatileAll, sendTo, sendToVolatile = sendTo }) {
+  // Prompt 26a: normalmente todo va a todos los jugadores; al probar un hoyo en el editor, solo a quien lo prueba
+  let audience = null; // null = todos; si no, la lista de ids
+  const emit = (type, data) => (audience ? audience.forEach((id) => sendTo(id, type, data)) : emitAll(type, data));
+  const emitVolatile = (type, data) => (audience ? audience.forEach((id) => sendToVolatile(id, type, data)) : emitVolatileAll(type, data));
+  // Prompt 26a: el editor se entera de los golpes (con el tiempo exacto del hoyo), las caídas con R y los eventos
+  let listener = null; // { shot(id, { dir, velocidad, en }), reset(id), event(event) }
   const pendingStats = new Set(); // ids con un golpe o caída en marcha (laboratorio, desarrollo)
   let hole = null; // { holeId, course, physics, rules }
   let devParams = null; // ajustes de física del panel F1 (desarrollo): se conservan entre hoyos
@@ -94,6 +100,7 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
     sendTo(id, S2C.WELCOME, {
       you: id,
       holeId: hole.holeId,
+      holeData: hole.holeId.startsWith('propio-') ? getHole(hole.holeId) : undefined, // los propios no vienen en el paquete
       config: { ...hole.rules.config },
       players: playersState(),
       snapshot: snapshot(),
@@ -106,7 +113,10 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
   function flushEvents() {
     const events = hole.rules.drainEvents();
     if (events.length === 0) return;
-    for (const event of events) emit(S2C.EVENT, { ...event, tick: hole.physics.stepCount });
+    for (const event of events) {
+      emit(S2C.EVENT, { ...event, tick: hole.physics.stepCount });
+      listener?.event?.(event);
+    }
     broadcastPlayers(); // los golpes, estados… han podido cambiar
   }
 
@@ -140,13 +150,18 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
 
   function shot(id, data) {
     if (!hasPlayer(id) || !isValidShot(data)) return;
-    if (hole.rules.hit(id, data.dir, data.velocidad)) pendingStats.add(id);
+    const en = hole.physics.time; // instante exacto del hoyo en que se golpea (para repetir el golpe igual)
+    if (hole.rules.hit(id, data.dir, data.velocidad)) {
+      pendingStats.add(id);
+      listener?.shot?.(id, { dir: { x: data.dir.x, z: data.dir.z }, velocidad: data.velocidad, en });
+    }
     flushEvents(); // así el evento 'golpe' lleva el paso exacto en que se golpeó
   }
 
   function reset(id) {
     if (!hasPlayer(id)) return;
     hole.rules.resetBall(id);
+    listener?.reset?.(id);
     flushEvents();
   }
 
@@ -238,6 +253,12 @@ export function createSession({ RAPIER, devMode, log = console.log, emit, emitVo
     shot,
     reset,
     debug,
+    setAudience(ids) {
+      audience = Array.isArray(ids) ? [...ids] : null;
+    },
+    setListener(next) {
+      listener = next ?? null;
+    },
     get active() {
       return Boolean(hole);
     },

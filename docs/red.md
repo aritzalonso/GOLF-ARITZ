@@ -113,3 +113,32 @@ Servidor autoritativo (`server/`), protocolo, instantáneas, reloj compartido, i
   los de quien entra después), cambio de color (libre / ocupado / inexistente), la reconexión con la misma llave
   conserva cosméticos y color, el límite de cambios y que durante un hoyo se rechazan. `test:robust` también manda
   basura a este mensaje.
+
+## Hoyos propios y editor (prompt 26a)
+
+- **Estados nuevos** de la sala (`server/game.js`): `editor` (el anfitrión crea hoyos; los demás esperan en la sala con
+  "El anfitrión está creando un hoyo en el editor…") y `prueba` (el anfitrión juega SOLO su hoyo, en juego libre y con
+  `maxStrokes` 99). Se entra con `C2S.EDITOR_OPEN` (solo anfitrión y solo desde `sala`), se vuelve con `EDITOR_BACK` (de
+  `prueba` a `editor`) y `EDITOR_CLOSE` (a la sala). `START`, `SETTINGS` y `COSMETICS` se rechazan mientras. Si el
+  anfitrión deja de estar conectado 5 s (o deja de serlo), la sala vuelve sola a `sala`. `S2C.GAME` lleva `editor` (quién).
+- **Mensajes** (`shared/protocol.js`, todos con respuesta `{ ok, errores? }`, solo el anfitrión, solo con el editor abierto y con
+  un límite de 6 seguidos + 2/s —`--editor-rapido` lo quita en las pruebas—): `EDITOR_TEST { hoyo }`, `HOLES_LIST`,
+  `HOLE_LOAD { id }`, `HOLE_SAVE { hoyo }`, `HOLE_DUPLICATE { id }`, `HOLE_RENAME { id, nombre }`, `HOLE_DELETE { id }`,
+  `HOLE_IMPORT { texto }`. Guardar/duplicar/renombrar/importar contestan `{ ok, id, completado, jugable, avisos }`.
+- **El servidor valida TODO** (`server/customHoles.js` + `validateHole`): guardar, importar y probar. Un hoyo inválido nunca
+  se usa; uno con avisos de `buildCourse` se guarda como borrador pero no se puede probar ni jugar. Un id raro se cambia por
+  uno nuevo; importar siempre da un id nuevo; no se puede borrar ni pisar un hoyo del juego. Máximo 200 guardados.
+- **"Completado" no se fía del cliente**: al guardar, importar o arrancar, el servidor VUELVE A JUGAR la `rutaPrueba` con la
+  física de verdad (`playShotsWith`, ≤ 15 golpes) y solo si emboca queda completado. Editar el hoyo y romper la ruta lo deja
+  "sin probar". Al probar en el editor, el servidor graba los golpes (ángulo, fuerza y el instante `en`) y, al embocar, los
+  repite y manda `S2C.EDITOR_TEST_RESULT { ok, golpes, rutaPrueba | motivo }` (con R la repetición no sale igual: avisa).
+- **La prueba solo la ve el anfitrión**: `session.setAudience([id])` hace que instantáneas, eventos y jugadores vayan solo a él
+  (`sendToVolatile` para las instantáneas); `session.setListener` avisa a `game.js` de los golpes, de R y de los eventos.
+- **Los amigos reciben el hoyo**: `S2C.CUSTOM_HOLES { hoyos: [hoyo] }` antes de empezar una partida con hoyos propios (a todos),
+  a quien entra o vuelve a mitad de partida y al anfitrión al probar; la bienvenida (`S2C.WELCOME`) lleva además `holeData` si el
+  hoyo es propio. El cliente los registra (`registerCustomHole`) antes de `getHole`. La sala (`S2C.LOBBY`) lleva `propios:
+  [{ id, nombre, par }]` (los completados), con lo que el cliente rellena `COURSES.propios`. `game.startCourse` congela una
+  copia de la lista de hoyos.
+- **Socket.IO** corta la conexión de quien manda más de 1 MB en un mensaje (un hoyo pesa como mucho 300 KB).
+- `npm run test:customholes` (`scripts/testCustomHoles.js`; `--rapida` = solo el validador): ver "Pruebas" en
+  `docs/cliente.md`. `test:robust` manda además 1.900 mensajes del editor con hoyos rotos, enormes y con `__proto__`.

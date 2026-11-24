@@ -13,8 +13,8 @@ import '@fontsource/fredoka/latin-700.css';
 import './ui/theme.css';
 
 import * as THREE from 'three';
-import { HOLES, getHole } from '@shared/holes/index.js';
-import { getCourse } from '@shared/courses/index.js';
+import { HOLES, getHole, registerCustomHole } from '@shared/holes/index.js';
+import { getCourse, setCustomCourse } from '@shared/courses/index.js';
 import { colorById } from '@shared/players.js';
 import { defaultCosmetics, AWARD_NAMES } from '@shared/cosmetics.js';
 import { awardsForHole, awardsForMatch } from '@shared/awards.js';
@@ -58,6 +58,8 @@ import { createAudioEngine } from './audio/engine.js'; // prompt 21: sonido, mú
 import { createGameSounds } from './audio/gameSounds.js';
 import { createMusic } from './audio/music.js';
 import { createStrokeTutorial } from './ui/strokeTutorial.js';
+import { createEditor } from './editor/editorMain.js'; // prompt 26a: editor de hoyos
+import { createTestBanner } from './editor/editorUI.js';
 
 // Tema con el que se ve el hoyo en este navegador (solo desarrollo: golf.tema). null = el del hoyo
 let themeOverride = null;
@@ -124,6 +126,7 @@ const menu = createMenu({
     return input.requestLock();
   },
   onBackToLobby: () => network.send(C2S.BACK_TO_LOBBY),
+  onBackToEditor: () => network.request(C2S.EDITOR_BACK, {}), // prompt 26a: de la prueba al editor
   onEndHole: () => network.send(C2S.END_HOLE),
   onOptions: () => options.open(),
   getStrokeMode: () => preferences.modoGolpe,
@@ -171,6 +174,7 @@ const lobbyScreen = createLobbyScreen({
   onChange: (changes) => network.request(C2S.SETTINGS, changes),
   onStart: () => network.send(C2S.START),
   onOptions: () => options.open(),
+  onEditor: () => network.request(C2S.EDITOR_OPEN, {}), // prompt 26a: el anfitrión abre el editor de hoyos
 });
 const chat = createChat({
   onSend: (texto) => network.request(C2S.CHAT, { texto }),
@@ -223,6 +227,13 @@ const network = createNetwork({
     checkHoleAwards(event);
   },
   onPlayers: setPlayers,
+  // Prompt 26a: los datos de los hoyos propios (no vienen en el paquete) y el resultado de la prueba del editor
+  onCustomHoles: ({ hoyos }) => hoyos?.forEach((hole) => registerCustomHole(hole)),
+  onTestResult: (result) => {
+    editor.onTestResult(result);
+    // En el juego (aún no has vuelto al editor): se avisa aquí mismo de si la ruta ha entrado
+    showSideNotice(result.ok ? `¡Hoyo probado en ${result.golpes} golpes! Esc y «Volver al editor»` : (result.motivo ?? 'No se ha podido comprobar la prueba'), { icon: result.ok ? 'info' : 'warning', tone: result.ok ? 'green' : 'orange' });
+  },
   onShotStats: (stats) => {
     // Solo en desarrollo: medidas de tu último golpe (panel F1 → Laboratorio, y golf.ultimoGolpe)
     lastShotStats = stats;
@@ -244,17 +255,33 @@ initActions({
   },
 });
 
+// Prompt 26a: el editor de hoyos (solo el anfitrión). "Probar" le pide al servidor jugar el hoyo y el editor se esconde
+// hasta que se vuelve a él (menú → "Volver al editor")
+const editor = createEditor({
+  scene,
+  renderer,
+  camera,
+  network,
+  getQuality: () => ({ preset: QUALITY_PRESETS[settings.QUALITY], name: settings.QUALITY }),
+  onTest: (hole) => network.request(C2S.EDITOR_TEST, { hoyo: hole }, 30000),
+  onExit: () => network.request(C2S.EDITOR_CLOSE, {}),
+});
+let comingFromTest = false; // el editor se escondió para probar un hoyo
+const testBanner = createTestBanner();
+
 // --- Pantallas ---
 
 function setScreen(name) {
   screen = name;
+  if (name !== 'editor' && editor.active) editor.hide();
   document.body.classList.toggle('screen-sala', name === 'sala');
+  document.body.classList.toggle('screen-editor', name === 'editor'); // prompt 26a: sin HUD del juego
   if (name === 'entrada') entry.show();
   else entry.hide();
   if (name === 'sala') lobbyScreen.show();
   else lobbyScreen.hide();
   // En la sala y en la pantalla final el chat está siempre abierto
-  chat.setMode(name === 'sala' || name === 'final' ? 'sala' : name === 'juego' ? 'juego' : 'oculto');
+  chat.setMode(name === 'sala' || name === 'final' ? 'sala' : name === 'juego' ? 'juego' : 'oculto'); // en el editor, sin chat
   nameTags.setVisible(name === 'juego');
   if (name !== 'juego') {
     world?.putter.cancel();
@@ -318,6 +345,7 @@ async function joinRoom({ nombre, color, cosmeticos = loadCosmetics() }, { auto 
 
 function handleLobby(state) {
   lobby = state;
+  setCustomCourse(state.propios ?? []); // los hoyos propios completados: el recorrido "Hoyos propios" (prompt 26a)
   entry.setLobby(state);
   if (firstLobbyAfterConnect) {
     firstLobbyAfterConnect = false;
@@ -383,11 +411,31 @@ function routeByLobby() {
     // Si el anfitrión cambia de recorrido, cambia el fondo
     const firstHole = getHole(getCourse(lobby.ajustes.course)?.hoyos[0]);
     if (firstHole) ensureWorld(firstHole);
+    else if (!world) ensureWorld(getHole('hole01')); // recorrido de hoyos propios (aún sin sus datos): un fondo cualquiera
   } else if (lobby.estado === 'final') {
     if (screen !== 'final') setScreen('final');
+  } else if (lobby.estado === 'editor' || lobby.estado === 'prueba') {
+    // Prompt 26a: el anfitrión está en el editor (o probando un hoyo); los demás esperan en la sala
+    if (amHost()) {
+      if (lobby.estado === 'editor') enterEditorScreen();
+      else comingFromTest = true;
+    } else if (screen !== 'sala') enterLobbyScreen();
   } else if (screen === 'entrada') {
     setScreen('sala'); // hasta que llegue la bienvenida del hoyo
   }
+}
+
+// El anfitrión entra en el editor (o vuelve a él después de probar)
+function enterEditorScreen() {
+  if (screen === 'editor') return;
+  world?.dispose(); // el hoyo de fondo de la sala (o el de la prueba) se quita: el editor trae el suyo
+  world = null;
+  buffer.reset();
+  match.hideAll();
+  setScreen('editor');
+  if (comingFromTest) editor.returnFromTest();
+  else editor.show();
+  comingFromTest = false;
 }
 
 function enterLobbyScreen() {
@@ -407,6 +455,8 @@ function ensureWorld(holeData) {
     renderer,
     camera,
     holeData,
+    // Un hoyo propio no lleva su número en el id: es el de su sitio en la partida (o 1, al probarlo; prompt 26a)
+    holeNumber: holeData.id.startsWith('propio-') ? (match.game?.hoyo ?? 0) + 1 : null,
     themeName: themeOverride,
     quality: QUALITY_PRESETS[settings.QUALITY],
     qualityName: settings.QUALITY,
@@ -444,6 +494,7 @@ function setPlayers(list) {
 function handleWelcome(welcome) {
   if (!me) return;
   config = welcome.config;
+  if (welcome.holeData) registerCustomHole(welcome.holeData); // un hoyo propio: sus datos vienen aquí (prompt 26a)
   const holeData = getHole(welcome.holeId);
   if (!holeData) {
     connection.show(`El servidor juega un hoyo desconocido ("${welcome.holeId}")`);
@@ -478,7 +529,7 @@ function handleWelcome(welcome) {
 function canAim() {
   return Boolean(
     screen === 'juego' &&
-      ['jugando', 'libre'].includes(gameState()) &&
+      ['jugando', 'libre', 'prueba'].includes(gameState()) &&
       !chat.isOpen &&
       myBall?.parada &&
       !myBall.embocada &&
@@ -590,6 +641,10 @@ if (import.meta.env.DEV) {
     vista(position, target) {
       if (!debugCamera.active) toggleDebugCamera();
       debugCamera.place(position, target);
+    },
+    abrirEditor: () => network.request(C2S.EDITOR_OPEN, {}), // prompt 26a: golf.abrirEditor() (solo el anfitrión)
+    get editor() {
+      return editor;
     },
     net: network,
     camera,
@@ -713,7 +768,7 @@ function updateGame(delta) {
     .filter((p) => p.id !== me.id && p.status === 'jugando' && world.ballsView.getPosition(p.id))
     .map((p) => ({ id: p.id, nombre: nameOf(p.id) }));
   const watching =
-    estado === 'jugando' || estado === 'libre'
+    estado === 'jugando' || estado === 'libre' || estado === 'prueba'
       ? spectator.update({ mine: mePlaying, par: world.holeData.par, candidates, switchTarget: input.pressed(MOUSE_LEFT), now: performance.now() })
       : (spectator.hide(), { active: false, targetId: null });
 
@@ -771,16 +826,19 @@ renderer.setAnimationLoop((timestamp) => {
 
   if (world && me && screen === 'juego') updateGame(delta);
   else if (world && screen === 'sala') updateLobby(delta);
+  else if (screen === 'editor') editor.update(delta);
   else if (screen === 'final') match.update({ serverNow: network.serverNow(), jugadores: lobby?.jugadores ?? [], live: null, tabHeld: false, host: amHost() });
 
   // Interfaz: en el juego, el menú sale siempre que el cursor está libre (salvo con la cámara F4,
   // escribiendo en el chat o entre hoyos)
   const playing = screen === 'juego' && input.locked && !debugCamera.active;
-  const menuAllowed = screen === 'juego' && ['cargando', 'jugando', 'libre'].includes(gameState());
+  const menuAllowed = screen === 'juego' && ['cargando', 'jugando', 'libre', 'prueba'].includes(gameState());
+  testBanner.setVisible(screen === 'juego' && gameState() === 'prueba');
   menu.update({
     visible: menuAllowed && !input.locked && !debugCamera.active && !chat.isOpen,
     host: amHost(),
     canEndHole: ['cargando', 'jugando'].includes(gameState()),
+    testing: gameState() === 'prueba',
   });
   hud.update({
     locked: input.locked,

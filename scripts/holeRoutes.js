@@ -17,6 +17,7 @@ import { createPhysics } from '../shared/physics/createPhysics.js';
 import { createHoleRules } from '../shared/rules/holeRules.js';
 import { createRandom } from '../shared/course/random.js';
 import { TILE_SIZE, RAMP_RISE, MAX_SHOT_SPEED, CUP_RADIUS, CUP_DEPTH } from '../shared/constants.js';
+import { directionOf, inMoment, aimShot, playShotsWith } from '../shared/holes/playRoute.js';
 
 await RAPIER.init();
 
@@ -27,36 +28,11 @@ const courseOf = (holeData) => {
   return courses.get(holeData.id);
 };
 
-export const directionOf = (angle) => {
-  const r = (angle * Math.PI) / 180;
-  return { x: Math.sin(r), z: -Math.cos(r) };
-};
+export { directionOf, inMoment, aimShot };
 export const percentOf = (speed) => Math.round((speed / MAX_SHOT_SPEED) * 100);
 
 // ¿Tiene el hoyo obstáculos que se mueven? (entonces el momento del golpe importa)
 export const hasMovingObstacles = (holeData) => courseOf(holeData).obstacles.some((o) => o.bodies.some((b) => b.movil));
-
-// ¿Es buen momento para este golpe? t: tiempo del hoyo
-export function inMoment(golpe, t) {
-  if (!golpe.momento) return true;
-  const { periodo, desde, hasta } = golpe.momento;
-  const phase = ((t % periodo) + periodo) % periodo;
-  return phase >= desde && phase < hasta;
-}
-
-const PUTT_FACTOR = 2; // el que mejor entra en los putts de la prueba A
-
-// Ángulo y velocidad de un golpe desde la posición de la bola: { angulo, velocidad }
-export function aimShot(golpe, ball, course) {
-  if (!golpe.objetivo) return { angulo: golpe.angulo, velocidad: golpe.velocidad };
-  const target =
-    golpe.objetivo === 'hoyo' ? course.hole.position : { x: golpe.objetivo.x * TILE_SIZE, z: golpe.objetivo.z * TILE_SIZE };
-  const dx = target.x - ball.x;
-  const dz = target.z - ball.z;
-  const angulo = Math.round((((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360) * 10) / 10;
-  const velocidad = golpe.velocidad ?? Math.min(PUTT_FACTOR * Math.sqrt(Math.hypot(dx, dz)), MAX_SHOT_SPEED);
-  return { angulo, velocidad: Math.round(velocidad * 100) / 100 };
-}
 
 // Casilla de un punto del mundo: { x, z, nivel }
 export function tileOf(p) {
@@ -69,69 +45,8 @@ const inZone = (p, zone) => {
   return t.x >= x0 && t.x <= x1 && t.z >= z0 && t.z <= z1 && (zone.nivel === undefined || t.nivel === zone.nivel);
 };
 
-// Juega estos golpes desde la salida. Devuelve { shots: [{ golpe, end, events, out }], status,
-// strokes, holedAt (golpe en que embocó, o null) }
-// wait: segundos de más que se espera con la bola ya parada antes de cada golpe. Un jugador nunca
-// golpea en el mismo instante, y una bola que lleva un rato quieta no arranca EXACTAMENTE igual
-// (Rapier recuerda las fuerzas de contacto de los pasos anteriores): una ruta buena tiene que
-// funcionar igual esperando un poco más o un poco menos.
-export function playShots(holeData, shots, { wait = 0 } = {}) {
-  const course = courseOf(holeData);
-  const physics = createPhysics(RAPIER, course);
-  const rules = createHoleRules(physics, course, holeData, { maxStrokes: 99 });
-  rules.addPlayer('p1');
-  rules.drainEvents();
-  const dt = physics.params.PHYSICS_STEP;
-  const player = () => rules.getPlayers()[0];
-  const ready = () => {
-    const b = physics.getBallState('p1');
-    return !player().respawning && Boolean(b?.stopped);
-  };
-  const result = { shots: [], status: 'jugando', strokes: 0, holedAt: null };
-
-  for (const golpe of shots) {
-    for (let i = 0; i < WAIT_LIMIT / dt && player().status === 'jugando' && !ready(); i++) {
-      rules.step(dt);
-      rules.drainEvents();
-    }
-    if (player().status !== 'jugando') break;
-    for (let i = 0; i < wait / dt; i++) {
-      rules.step(dt);
-      rules.drainEvents();
-    }
-    for (let i = 0; i < WAIT_LIMIT / dt && !inMoment(golpe, physics.time); i++) {
-      rules.step(dt);
-      rules.drainEvents();
-    }
-    const aimed = aimShot(golpe, physics.getBallState('p1').position, course);
-    rules.hit('p1', directionOf(aimed.angulo), aimed.velocidad);
-    const events = [];
-    let lastPosition = physics.getBallState('p1').position;
-    for (let i = 0; i < WAIT_LIMIT / dt; i++) {
-      rules.step(dt);
-      for (const e of rules.drainEvents()) if (e.id === 'p1' && e.type !== 'golpe') events.push(e);
-      const b = physics.getBallState('p1');
-      if (b) lastPosition = b.position;
-      if (player().status !== 'jugando') break;
-      if (i > 10 && ready()) break;
-    }
-    const out = events.find((e) => e.type === 'fuera');
-    const b = physics.getBallState('p1');
-    result.shots.push({
-      golpe: { ...golpe, ...aimed },
-      end: b ? { ...b.position } : null,
-      // Dónde se quedó o por dónde salió (antes de reaparecer)
-      where: out ? { ...lastPosition } : b ? { ...b.position } : null,
-      out: out ? out.reason : null,
-      events: events.map((e) => e.type + (e.reason ? `:${e.reason}` : '')),
-    });
-    if (player().status === 'embocado') result.holedAt = result.shots.length;
-  }
-  result.status = player().status;
-  result.strokes = player().strokes;
-  physics.dispose();
-  return result;
-}
+// Juega estos golpes desde la salida (ver shared/holes/playRoute.js; aquí con el recorrido en caché)
+export const playShots = (holeData, shots, { wait = 0 } = {}) => playShotsWith(RAPIER, holeData, shots, { wait, course: courseOf(holeData) });
 
 // Texto de un golpe jugado, para las trazas: "0° 6.5 m/s (65 %) → casilla (0, -3) n2"
 export function describeShot({ golpe, end, where, out, events }) {

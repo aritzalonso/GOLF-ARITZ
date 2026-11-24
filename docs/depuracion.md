@@ -61,3 +61,7 @@ Depuración (solo desarrollo):
 - **F4**: cámara de depuración con OrbitControls (suelta el cursor; no se puede golpear).
 
 - `golf.premio('corona')` (prompt 25): da un premio (corona, aureola, bufon, medalla, estelaDorada) y saca el aviso.
+
+- `golf.abrirEditor()` (prompt 26a, solo el anfitrión): abre el editor de hoyos. `golf.editor` es el editor
+  (`golf.editor.doc` el documento, `golf.editor.debug` la cámara, la vista, el historial, `commit(doc)`, `setLevel`…); con
+  `golf.camera.position.clone().set(x, y, z).project(golf.camera)` se saca dónde cae una casilla en pantalla (para hacer clic).

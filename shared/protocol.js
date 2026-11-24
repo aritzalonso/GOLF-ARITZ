@@ -15,6 +15,19 @@ export const C2S = {
   CHAT: 'chat', // { texto } → respuesta { ok, error? }
   COSMETICS: 'cosmeticos', // (prompt 25, solo en la sala) { color?, dibujo, gorro, estela, desbloqueados: [premios] } → { ok, error? }
 
+  // Editor de hoyos (prompt 26a; solo el anfitrión, y solo con la sala en 'editor' o 'prueba'). Todos con respuesta (ack)
+  EDITOR_OPEN: 'editorAbrir', // (desde la sala) → { ok, error? }: la sala pasa a 'editor'
+  EDITOR_CLOSE: 'editorCerrar', // (desde 'editor' o 'prueba') vuelve a la sala
+  EDITOR_TEST: 'editorProbar', // { hoyo } → { ok, errores?, avisos? }: valida el hoyo y lo juega solo el anfitrión ('prueba')
+  EDITOR_BACK: 'editorVolver', // (desde 'prueba') vuelve al editor
+  HOLES_LIST: 'hoyosLista', // → { ok, hoyos: [{ id, nombre, par, tema, piezas, completado, modificado }] }
+  HOLE_LOAD: 'hoyoCargar', // { id } → { ok, hoyo }
+  HOLE_SAVE: 'hoyoGuardar', // { hoyo } → { ok, id, completado, jugable, avisos } o { ok: false, errores }
+  HOLE_DUPLICATE: 'hoyoDuplicar', // { id } → igual que guardar
+  HOLE_RENAME: 'hoyoRenombrar', // { id, nombre } → igual que guardar
+  HOLE_DELETE: 'hoyoBorrar', // { id } → { ok, errores? }
+  HOLE_IMPORT: 'hoyoImportar', // { texto } (el JSON de un archivo) → igual que guardar, con un id nuevo
+
   // Juego
   SHOT: 'golpe', // { dir: { x, z }, velocidad }
   RESET: 'reiniciar', // R: la bola vuelve al sitio del último golpe
@@ -42,13 +55,17 @@ export const S2C = {
   CHAT: 'chat', // { id, nombre, color, texto, sistema }
   // Partida (server/game.js): { estado, recorrido, hoyo, holeId, totalHoyos, pares,
   //   finPresentacion, finHoyo, finResultados (hora del servidor, ms), motivoFin, marcador,
-  //   espectadores, clasificacion }. En cada cambio y al unirse
+  //   espectadores, clasificacion }. En cada cambio y al unirse. Prompt 26a: estados nuevos 'editor' y 'prueba'
   GAME: 'partida',
 
-  WELCOME: 'bienvenida', // { you, holeId, config, players, snapshot, tick, devParams? }
+  WELCOME: 'bienvenida', // { you, holeId, holeData? (solo hoyos propios), config, players, snapshot, tick, devParams? }
   SNAPSHOT: 'instantanea', // { t, tick, ht, bolas: [{ id, p, q, parada, embocada, oculta, tp }] }
   EVENT: 'evento', // eventos de las reglas: { type, id, tick, … }
   PLAYERS: 'jugadores', // jugadores del hoyo: [{ id, strokes, maxStrokes, status, respawning }]
+  // Prompt 26a: los datos de los hoyos PROPIOS (los del juego vienen en el paquete): { hoyos: [hoyo] }. Se mandan antes
+  // de empezar una partida con ellos, al probar y a quien entra o vuelve a mitad de partida
+  CUSTOM_HOLES: 'hoyosPropios',
+  EDITOR_TEST_RESULT: 'editorResultado', // (al anfitrión, al probar) { ok, rutaPrueba?, golpes, motivo? }: ¿embocó de verdad?
 
   // Solo en desarrollo
   DEBUG_SHOT_STATS: 'debug:datosGolpe', // medidas de tu último golpe al acabar (shotStats.js)

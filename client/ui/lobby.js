@@ -49,7 +49,8 @@ const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 // onOptions(): abrir el menú de opciones (prompt 19)
 // Prompt 25: onLook(look) → promesa con la respuesta del servidor (el jugador cambia su bola); getUnlocked(): premios
 // ganados; getLook(): lo que lleva puesto ahora (para abrir el panel de personalizar)
-export function createLobbyScreen({ onChange, onStart, onOptions = () => {}, onLook = async () => ({ ok: true }), getUnlocked = () => [] }) {
+// Prompt 26a: onEditor(): el anfitrión abre el editor de hoyos
+export function createLobbyScreen({ onChange, onStart, onOptions = () => {}, onEditor = () => {}, onLook = async () => ({ ok: true }), getUnlocked = () => [] }) {
   const root = document.createElement('div');
   root.className = 'lobby';
   root.hidden = true;
@@ -105,6 +106,7 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {}, onL
     </div>
     <div class="lobby__bottom">
       <div class="lobby__courses"></div>
+      <button class="menu__lobby lobby__editor" type="button" hidden>Editor de hoyos</button>
       <button class="menu__play lobby__start" type="button" hidden><span>Empezar</span></button>
       <div class="lobby__waiting outlined" hidden>Esperando al anfitrión…</div>
     </div>`;
@@ -115,6 +117,8 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {}, onL
   const joinFull = root.querySelector('.lobby__join-full');
   const joinOthers = root.querySelector('.lobby__join-others');
   const copyButton = root.querySelector('.lobby__copy');
+  const editorButton = root.querySelector('.lobby__editor');
+  editorButton.addEventListener('click', () => onEditor());
   const help = root.querySelector('.lobby__help');
   copyButton.addEventListener('click', async () => {
     const ok = await copyText(current?.direccion ?? '');
@@ -286,11 +290,16 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {}, onL
     customizer.setTaken(new Map(state.jugadores.filter((p) => p.id !== myId).map((p) => [p.color, p.nombre])));
 
     // Ajustes
-    for (const [name, render] of Object.entries(controls)) render(state.ajustes[name], amHost);
-    cards.update(state.ajustes.course, amHost);
+    // Prompt 26a: con el anfitrión en el editor (o probando un hoyo) no se cambia nada ni se empieza
+    const inEditor = state.estado === 'editor' || state.estado === 'prueba';
+    const canEdit = amHost && !inEditor;
+    for (const [name, render] of Object.entries(controls)) render(state.ajustes[name], canEdit);
+    cards.update(state.ajustes.course, canEdit);
     who.textContent = amHost ? '(los eliges tú)' : '(los elige el anfitrión)';
-    startButton.hidden = !amHost;
-    waiting.hidden = amHost;
+    startButton.hidden = !canEdit;
+    editorButton.hidden = !canEdit;
+    waiting.hidden = canEdit;
+    waiting.textContent = inEditor ? (amHost ? 'Abriendo el editor…' : 'El anfitrión está creando un hoyo en el editor…') : 'Esperando al anfitrión…';
   }
 
   return {

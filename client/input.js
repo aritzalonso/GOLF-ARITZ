@@ -61,7 +61,7 @@ export function createInput(canvas) {
   window.addEventListener(
     'wheel',
     (event) => {
-      if (event.target.closest?.('.lil-gui, .menu')) return; // ahí la rueda sirve para desplazarse
+      if (event.target.closest?.('.lil-gui, .menu, .ed__palette, .ed__side, .ed__dialog')) return; // ahí la rueda sirve para desplazarse (y en el editor, prompt 26a)
       event.preventDefault();
       pending.wheel += Math.sign(event.deltaY);
     },

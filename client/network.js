@@ -15,7 +15,8 @@ const PING_INTERVAL_MS = 2000;
 const CLOCK_SAMPLES = 10;
 
 // handlers: { onConnect, onLobby, onChat, onGame, onWelcome, onSnapshot, onEvent, onPlayers, onDisconnect,
-// onShotStats? } (onShotStats: medidas de tu último golpe; el servidor solo las manda en desarrollo)
+// onShotStats?, onCustomHoles?, onTestResult? } (onShotStats: medidas de tu último golpe; el servidor solo las manda en
+// desarrollo; onCustomHoles y onTestResult: prompt 26a, hoyos propios y editor)
 export function createNetwork(handlers) {
   const socket = io({ transports: ['websocket'] });
   const simulator = { delayMs: 0, lossPercent: 0 };
@@ -67,6 +68,8 @@ export function createNetwork(handlers) {
   socket.on(S2C.PLAYERS, (players) => handlers.onPlayers(players));
   socket.on(S2C.DEBUG_SHOT_STATS, (stats) => handlers.onShotStats?.(stats));
   socket.on(S2C.DEBUG_PARAMS, (params) => handlers.onDevParams?.(params)); // prompt 20b
+  socket.on(S2C.CUSTOM_HOLES, (data) => handlers.onCustomHoles?.(data)); // prompt 26a: datos de hoyos propios
+  socket.on(S2C.EDITOR_TEST_RESULT, (result) => handlers.onTestResult?.(result)); // prompt 26a: ¿emboca la prueba del editor?
   socket.on('disconnect', () => handlers.onDisconnect());
 
   setInterval(() => {

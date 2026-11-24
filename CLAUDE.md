@@ -72,6 +72,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 | Tocar la **interfaz**, pantallas, **controles** o el golpe | `docs/cliente.md` |
 | Tocar el **sonido**, la música o los efectos | `docs/sonido-y-efectos.md` |
 | Tocar **temas**, texturas, agua, calidad o rendimiento | `docs/estilo-visual.md` |
+| Tocar el **editor de hoyos** o los **hoyos propios** (JSON, validador, carpeta `hoyos-propios/`) | `docs/cliente.md` ("Editor de hoyos"), `docs/red.md` ("Hoyos propios y editor") y `docs/recorridos-y-piezas.md` ("Hoyos propios") |
 | Usar F1–F4, `golf.*` de la consola o los **laboratorios** | `docs/depuracion.md` |
 | Preparar o arreglar el **día de clase** (lanzador, conexión, /prueba, /ayuda) | `docs/dia-de-clase.md` |
 | Saber qué se hizo en un prompt antiguo, la hoja de ruta o notas generales | `docs/historial.md` |
@@ -93,6 +94,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   partes etiquetadas (`suelo`, `pared`, `copa`…), las mismas para dibujar y para chocar. Paredes automáticas,
   soportes y una isla de terreno con semilla. Norte = −Z, Este = +X, casilla de 2 m, nivel de 0,5 m. Detalle:
   `docs/recorridos-y-piezas.md`.
+- **Hoyos propios y editor** (prompt 26a): el anfitrión crea hoyos en un editor del navegador (`client/editor/`); son JSON con
+  los mismos campos que `shared/holes/`, que el servidor VALIDA (`shared/holes/validateHole.js`), guarda en `hoyos-propios/`
+  (`server/customHoles.js`) y manda por la red a los demás. "Completado" = el servidor repite la ruta de prueba y emboca; los
+  completados forman el recorrido "Hoyos propios". Estados `editor` y `prueba` de la sala. Detalle: `docs/cliente.md`,
+  `docs/red.md`, `docs/recorridos-y-piezas.md`.
 - **Obstáculos** (`shared/obstacles/`): posición = función pura del tiempo del hoyo `pose(t)`; el servidor los
   mueve como cuerpos cinemáticos y el cliente los dibuja con la misma función (no van por red). Detalle:
   `docs/obstaculos.md`.
@@ -129,6 +135,11 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - `npm test`: pruebas rápidas (~1 min). `npm run test:full`: todas (ver "Pruebas" arriba).
 - `npm run test:shift`: el mismo hoyo desplazado 0/50/100/200 m da el mismo resultado (prompt 24).
 - `npm run test:robust`: un cliente manda basura a todos los mensajes y el servidor sigue vivo (prompt 24).
+- `npm run test:editor`: partes puras del editor de hoyos: historial (deshacer/rehacer), documento, paleta completa, campos y
+  picking (prompt 26a).
+- `npm run test:customholes`: hoyos propios: validador con hoyos raros y, con un servidor de verdad (~1 min; `--rapida` = solo el
+  validador), editor solo para el anfitrión, guardar/recargar/importar/duplicar/renombrar/borrar, persistencia, un amigo que recibe
+  el hoyo y lo juega igual, reconexión (prompt 26a).
 - `npm run test:awards`: premios y catálogo de cosméticos, módulos puros (prompt 25).
 - `npm run test:cosmetics`: cosméticos en la red con un servidor de verdad: ids inválidos, premios, llegan a todos,
   reconexión, límite de cambios, solo en la sala (prompt 25).
@@ -186,7 +197,8 @@ GOLF/
 │   ├── snapshot.js       # Construye las instantáneas
 │   ├── bounceWorker.js   # Tabla del rebote en un hilo aparte (F1 → Rebote, prompt 20b)
 │   ├── connectionTest.js # Espacio '/prueba' de Socket.IO: pings de la página /prueba y aviso en la consola (24)
-│   └── game.js           # Partida: máquina de estados, temporizador, marcador, clasificación
+│   ├── customHoles.js    # Hoyos propios (prompt 26a): carpeta hoyos-propios/, guardar, importar, "completado" (repite la ruta)
+│   └── game.js           # Partida: máquina de estados (y editor/prueba), temporizador, marcador, clasificación
 ├── client/
 │   ├── index.html
 │   ├── prueba.html       # Página /prueba: "Conectado ✓" y el ping (prompt 24; código en pages/)
@@ -253,6 +265,8 @@ GOLF/
 │   ├── envMap.js         # Mapa de entorno (del propio cielo) para reflejos de bola y putter
 │   ├── gameInfo.js       # Nombre del juego (ARITZ GOLF) y subtítulo
 │   ├── actions.js        # sendShot(), resetBall(), replayHole(): mensajes al servidor
+│   ├── editor/           # Prompt 26a: editor de hoyos: doc (documento inmutable), history (deshacer), paletteData, fields,
+│   │                     #   picking, ghost, editorCamera, editorView, editorUI + editor.css, thumbnails y editorMain
 │   ├── ballsView.js      # Bolas de todos (color, dibujo y gorro que no rueda; prompt 25)
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
 │   ├── network.js        # Conexión Socket.IO, reloj compartido y simulador de mala red
@@ -284,6 +298,8 @@ GOLF/
 │   ├── runTests.js       # npm test (rápidas) y npm run test:full (todas) (prompt 24)
 │   ├── testShift.js      # El mismo hoyo desplazado 0/50/100/200 m da lo mismo (test:shift, prompt 24)
 │   ├── testRobust.js     # El servidor aguanta datos raros de un cliente (test:robust, prompt 24)
+│   ├── testEditor.js     # Editor: historial, documento, paleta, campos y picking (test:editor, prompt 26a)
+│   ├── testCustomHoles.js # Hoyos propios: validador y servidor de verdad (test:customholes, prompt 26a)
 │   ├── testAwards.js     # Premios y catálogo de cosméticos (test:awards, prompt 25)
 │   ├── testCosmetics.js  # Cosméticos en la red (test:cosmetics, prompt 25)
 │   ├── checkOffline.js   # Sin peticiones fuera del servidor local (check:offline, prompt 24)
@@ -340,14 +356,15 @@ GOLF/
     ├── rules/
     │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
     │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–6, torneo1–6, lab.js, labCastillo.js, prueba.js (hoyo de
+    └── holes/            # validateHole.js (validador de hoyos propios) y playRoute.js (jugar una ruta; prompt 26a), hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–6, torneo1–6, lab.js, labCastillo.js, prueba.js (hoyo de
                           #   pruebas), intro.js, index.js y shiftHole.js (mover un hoyo entero, prompt 24)
 ```
 
 ## Estado actual
 
-- Prompt actual: "25" del usuario terminado: personalización de la bola, solo visual (8 dibujos, 14 gorros, 8 estelas
-  y 5 premios que se ganan jugando; pantalla de personalización en la entrada y la sala; gorros que no ruedan; los
-  demás lo ven al momento; `test:awards` y `test:cosmetics`). Siguiente: lo que decidas.
-- Lo hecho en cada prompt (del 1 al 25), la hoja de ruta original y las notas generales: `docs/historial.md`.
+- Prompt actual: "26a" del usuario terminado: editor de hoyos para una persona (el anfitrión), hoyos propios en JSON que el
+  servidor valida y manda por la red, "Probar" al instante, guardar/abrir/duplicar/renombrar/borrar, exportar/importar y el
+  recorrido "Hoyos propios" en la sala (`test:editor`, `test:customholes`). Siguiente: 26b (editor multijugador) y 26c
+  (recorridos a medida), cuando los pidas.
+- Lo hecho en cada prompt (del 1 al 26a), la hoja de ruta original y las notas generales: `docs/historial.md`.
 - Hay 6 recorridos jugables (33 hoyos) más los laboratorios `lab` y `lab-castillo` y el hoyo `prueba`.
