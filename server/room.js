@@ -117,6 +117,16 @@ export function createRoom({ RAPIER, io, devMode, log = console.log, reconnectMs
 
     on(C2S.READY, () => playerId && game.markReady(playerId));
 
+    // Prompt 25: cosméticos de la bola (solo visual). Se cambian en la sala, no durante un hoyo
+    on(C2S.COSMETICS, (data, ack) => {
+      const reply = answer(ack);
+      if (!playerId) return reply({ ok: false, error: 'No estás en la sala' });
+      if (game.state !== 'sala') return reply({ ok: false, error: 'Los cosméticos se cambian en la sala' });
+      const result = lobby.setCosmetics(playerId, data);
+      reply(result);
+      if (result.ok) broadcastLobby();
+    });
+
     on(C2S.CHAT, (data, ack) => {
       const reply = answer(ack);
       if (!playerId) return reply({ ok: false, error: 'No estás en la sala' });

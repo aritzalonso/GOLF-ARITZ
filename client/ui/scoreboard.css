@@ -72,6 +72,14 @@
   min-width: 8em;
 }
 
+.score-table__hat {
+  width: 1.5em;
+  height: 1.5em;
+  margin-left: 0.3em;
+  vertical-align: middle;
+  object-fit: contain;
+}
+
 .score-table__ball {
   display: inline-block;
   width: 0.9em;

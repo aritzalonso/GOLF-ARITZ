@@ -102,8 +102,9 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   compartido; reconexión con llave por pestaña (2 min). Detalle: `docs/red.md`.
 - **Cliente** (`client/`): Three.js sin física; pantallas entrada → sala ⇄ juego → final; golpe clásico (por defecto)
   o alternativo; sonido sintetizado; temas visuales por hoyo; calidad baja/media/alta (empieza en media y sugiere
-  baja si va a < 45 FPS 10 s). Páginas sueltas `/prueba` (conexión) y `/ayuda` (instrucciones). Detalle:
-  `docs/cliente.md`, `docs/sonido-y-efectos.md`, `docs/estilo-visual.md`.
+  baja si va a < 45 FPS 10 s). Páginas sueltas `/prueba` (conexión) y `/ayuda` (instrucciones). Personalización
+  SOLO VISUAL de la bola (prompt 25: dibujos, gorros, estelas y premios; catálogo en `shared/cosmetics.js`, viaja por
+  la sala). Detalle: `docs/cliente.md`, `docs/sonido-y-efectos.md`, `docs/estilo-visual.md`.
 - **Recorridos del juego** (`shared/courses/`): Pradera (3 hoyos), Valle de los Molinos, La Fortaleza, Las
   Mazmorras, Las Cascadas y El Torneo (6 hoyos y par 27 cada uno).
 - **Sin internet**: nada de CDNs, fuentes ni texturas externas (todo empaquetado o generado); `npm run
@@ -111,7 +112,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 
 ## Pruebas: `npm test` y `npm run test:full`
 
-- **`npm test`** (~25 s): lo esencial para el día a día, tras cada cambio. Temas, reglas, golpe clásico, `sim`,
+- **`npm test`** (~1 min): lo esencial para el día a día, tras cada cambio. Temas, reglas, golpe clásico, `sim`,
   sonido, servidor con datos raros, hoyos desplazados (3) y, en CADA hoyo, la copa (B) y la ruta de prueba (E).
 - **`npm run test:full`** (unos 55 min, casi todo `test:holes --ventanas`): TODO. Lo anterior más obstáculos, colisión, rebote, sala, red, partida,
   los 6 hoyos desplazados 0/50/100/200 m, `test:holes --ventanas` (putts, ventanas de fuerza y de tiempo, atajos,
@@ -125,9 +126,12 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **Día de clase**: doble clic en **`Jugar ARITZ GOLF.bat`** (o `npm run jugar`): comprueba Node y las librerías,
   empaqueta si hace falta, arranca el modo partida en esa ventana (dirección en grande) y abre el navegador. Cerrar
   la ventana para el servidor. Ver `docs/dia-de-clase.md`.
-- `npm test`: pruebas rápidas (~25 s). `npm run test:full`: todas (ver "Pruebas" arriba).
+- `npm test`: pruebas rápidas (~1 min). `npm run test:full`: todas (ver "Pruebas" arriba).
 - `npm run test:shift`: el mismo hoyo desplazado 0/50/100/200 m da el mismo resultado (prompt 24).
 - `npm run test:robust`: un cliente manda basura a todos los mensajes y el servidor sigue vivo (prompt 24).
+- `npm run test:awards`: premios y catálogo de cosméticos, módulos puros (prompt 25).
+- `npm run test:cosmetics`: cosméticos en la red con un servidor de verdad: ids inválidos, premios, llegan a todos,
+  reconexión, límite de cambios, solo en la sala (prompt 25).
 - `npm run check:offline`: el juego empaquetado no hace ninguna petición fuera del servidor local (Chrome).
 - `npm run dev`: desarrollo. Arranca a la vez (concurrently) el servidor con `node --watch`
   (se reinicia solo al cambiar el código, y los clientes se reconectan solos) y Vite en el
@@ -193,7 +197,9 @@ GOLF/
 │   ├── identity.js       # Preferencias (localStorage) y llave de reconexión (sessionStorage)
 │   ├── gameEvents.js     # Avisos y efectos según los eventos de las reglas
 │   ├── nameTags.js       # Nombres sobre las bolas de los demás
-│   ├── ballPreview.js    # Vista previa 3D de la bola (pantalla de entrada)
+│   ├── ballPreview.js    # Vista previa 3D de la bola con dibujo y gorro (entrada y personalizar)
+│   ├── awardsStore.js    # Premios ganados, en localStorage (prompt 25)
+│   ├── cosmetics/        # Prompt 25: ballSkins (dibujos), hats (gorros), hatIcons, thumbnails, trailStyles
 │   ├── matchView.js      # Partida: presentación, temporizador, marcador y pantalla final
 │   ├── introCamera.js    # Vuelo de cámara de la presentación (por el camino principal)
 │   ├── spectator.js      # Modo espectador (seguir a otro jugador)
@@ -247,7 +253,7 @@ GOLF/
 │   ├── envMap.js         # Mapa de entorno (del propio cielo) para reflejos de bola y putter
 │   ├── gameInfo.js       # Nombre del juego (ARITZ GOLF) y subtítulo
 │   ├── actions.js        # sendShot(), resetBall(), replayHole(): mensajes al servidor
-│   ├── ballsView.js      # Bolas de todos (del color de su jugador); estelas (pendiente)
+│   ├── ballsView.js      # Bolas de todos (color, dibujo y gorro que no rueda; prompt 25)
 │   ├── input.js          # Ratón (Pointer Lock) y teclado
 │   ├── network.js        # Conexión Socket.IO, reloj compartido y simulador de mala red
 │   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
@@ -255,7 +261,7 @@ GOLF/
 │   ├── audio/            # Prompt 21: synth, sounds (catálogo), voices, engine (Web Audio), gameSounds
 │   │                     #   (evento → sonido), rolling, obstacleSounds, music, soundPanel (F1)
 │   ├── effects/          # Prompt 21: pointsMaterial, trails (estelas), particles (polvo, chispas, confeti)
-│   └── ui/               # theme.css, icons.js, logo, HUD, avisos, menú, conexión, entry
+│   └── ui/               # customize (personalizar la bola, prompt 25); theme.css, icons.js, logo, HUD, avisos, menú, conexión, entry
 │                         #   (entrada), lobby (sala), courseCards y courseThemes (tarjetas de recorrido), chat, holeIntro,
 │                         #   scoreboard, finalScreen; options (menú de opciones, prompt 19); strokeTutorial (21);
 │                         #   qualityPrompt (aviso "¿pasar a calidad baja?", B / N, prompt 24)
@@ -278,12 +284,16 @@ GOLF/
 │   ├── runTests.js       # npm test (rápidas) y npm run test:full (todas) (prompt 24)
 │   ├── testShift.js      # El mismo hoyo desplazado 0/50/100/200 m da lo mismo (test:shift, prompt 24)
 │   ├── testRobust.js     # El servidor aguanta datos raros de un cliente (test:robust, prompt 24)
+│   ├── testAwards.js     # Premios y catálogo de cosméticos (test:awards, prompt 25)
+│   ├── testCosmetics.js  # Cosméticos en la red (test:cosmetics, prompt 25)
 │   ├── checkOffline.js   # Sin peticiones fuera del servidor local (check:offline, prompt 24)
 │   └── launcher.js       # Lanzador del día de clase (lo abre "Jugar ARITZ GOLF.bat", prompt 24)
 └── shared/
     ├── constants.js
     ├── protocol.js       # Nombres de todos los mensajes de red
-    ├── players.js        # Jugadores: máximo, nombres, colores, reconexión, límites del chat
+    ├── players.js        # Jugadores: máximo, nombres, colores, reconexión, límites del chat y de cosméticos
+    ├── cosmetics.js      # Catálogo de dibujos, gorros y estelas (y premios que los desbloquean; prompt 25)
+    ├── awards.js         # Qué premios se ganan con lo que pasa (puro; prompt 25)
     ├── lobbySettings.js  # Ajustes de la sala: esquema, valores por defecto y validación
     ├── courses/          # Catálogo de recorridos: pradera (3 hoyos) y 5 vacíos; courseStats…
     ├── physics/
@@ -336,10 +346,8 @@ GOLF/
 
 ## Estado actual
 
-- Prompt actual: "24" del usuario terminado: el fallo de los hoyos lejanos arreglado de raíz (la teselación de la
-  copa; `test:shift`), torneo6 de vuelta a su sitio, torneo4 con el camino seguro en par; el día de clase (lanzador,
-  `/prueba`, `/ayuda`, `INSTRUCCIONES.md`, dirección grande con "Copiar", ayuda "No puedo conectarme", aviso de
-  calidad, servidor robusto, comprobado sin internet); CLAUDE.md repartido en `docs/` y `npm test` / `test:full`.
-  Siguiente: lo que decidas.
-- Lo hecho en cada prompt (del 1 al 24), la hoja de ruta original y las notas generales: `docs/historial.md`.
+- Prompt actual: "25" del usuario terminado: personalización de la bola, solo visual (8 dibujos, 14 gorros, 8 estelas
+  y 5 premios que se ganan jugando; pantalla de personalización en la entrada y la sala; gorros que no ruedan; los
+  demás lo ven al momento; `test:awards` y `test:cosmetics`). Siguiente: lo que decidas.
+- Lo hecho en cada prompt (del 1 al 25), la hoja de ruta original y las notas generales: `docs/historial.md`.
 - Hay 6 recorridos jugables (33 hoyos) más los laboratorios `lab` y `lab-castillo` y el hoyo `prueba`.

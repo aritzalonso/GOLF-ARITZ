@@ -11,6 +11,7 @@ import './scoreboard.css';
 import { scoreTerm } from '@shared/rules/scoreTerms.js';
 import { colorById } from '@shared/players.js';
 import { scoreTone } from './notices.js';
+import { hatIcon } from '../cosmetics/hatIcons.js';
 
 const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 const signed = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `−${-n}`); // E = "even", a par
@@ -63,6 +64,15 @@ export function buildScoreTable({ game, jugadores, live = null }) {
     ball.className = 'score-table__ball';
     ball.style.background = cssColor(colorById(player?.color)?.hex ?? 0xffffff);
     name.append(ball, document.createTextNode(player?.nombre ?? '¿?'));
+    // Prompt 25: el icono pequeño del gorro que lleva puesto
+    const icon = hatIcon(player?.cosmeticos?.gorro);
+    if (icon) {
+      const img = document.createElement('img');
+      img.className = 'score-table__hat';
+      img.src = icon;
+      img.alt = '';
+      name.append(img);
+    }
     tr.append(name);
 
     row.golpes.forEach((c, i) => {

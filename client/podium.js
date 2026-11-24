@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { BALL_RADIUS } from '@shared/constants.js';
 import { createGolfBallMesh } from './ballsView.js';
+import { applyBallLook } from './cosmetics/ballSkins.js';
+import { createHatMesh } from './cosmetics/hats.js';
 
 const STEPS = [
   { place: 2, x: -1.35, height: 0.75, color: 0xc9d2dc },
@@ -68,7 +70,7 @@ export function createPodium(width = 720, height = 340) {
     ball.position.set(step.x, step.height + BALL_RADIUS * BALL_SCALE, 0);
     ball.visible = false;
     scene.add(ball);
-    balls.push({ ball, step });
+    balls.push({ ball, step, hat: null, hatId: 'ninguno' });
   }
 
   // Confeti: muchos papelitos (una sola malla instanciada) cayendo y girando, en bucle
@@ -98,11 +100,17 @@ export function createPodium(width = 720, height = 340) {
   function frame(now) {
     if (!running) return;
     const t = (now - start) / 1000;
-    for (const { ball, step } of balls) {
+    for (const slot of balls) {
+      const { ball, step, hat } = slot;
       // Botan suavemente (el 1º un poco más) y giran
       const bounce = Math.abs(Math.sin(t * 2.4 + step.place)) * (step.place === 1 ? 0.25 : 0.15);
       ball.position.y = step.height + BALL_RADIUS * BALL_SCALE + bounce;
       ball.rotation.y = t * 1.5;
+      // Prompt 25: el gorro NO gira con la bola: sigue su posición, recto, con un pequeño bamboleo al botar
+      if (hat) {
+        hat.position.copy(ball.position);
+        hat.rotation.set(Math.cos(t * 2.4 + step.place) * 0.08, 0, Math.sin(t * 2.4 + step.place) * 0.1);
+      }
     }
     bits.forEach((bit, i) => {
       const fall = (bit.phase + t * bit.speed) % 4.5;
@@ -117,12 +125,31 @@ export function createPodium(width = 720, height = 340) {
 
   return {
     element: renderer.domElement,
-    // places: [{ place: 1 | 2 | 3, color (hex) } …]: quién está en cada escalón
+    // places: [{ place: 1 | 2 | 3, color (hex), dibujo?, gorro? } …]: quién está en cada escalón y cómo lleva la bola
     setPlaces(places) {
-      for (const { ball, step } of balls) {
+      for (const slot of balls) {
+        const { ball, step } = slot;
         const who = places.find((p) => p.place === step.place);
         ball.visible = Boolean(who);
-        if (who) ball.material.color.setHex(who.color);
+        if (who) applyBallLook(ball, { color: who.color, dibujo: who.dibujo ?? 'lisa' });
+        // El gorro de cada uno (prompt 25)
+        const wanted = who?.gorro ?? 'ninguno';
+        if (slot.hatId !== wanted) {
+          if (slot.hat) {
+            scene.remove(slot.hat);
+            slot.hat.children[0].material.dispose();
+            slot.hat = null;
+          }
+          slot.hatId = wanted;
+          const mesh = createHatMesh(wanted);
+          if (mesh) {
+            slot.hat = new THREE.Group();
+            slot.hat.add(mesh);
+            slot.hat.scale.setScalar(BALL_SCALE);
+            scene.add(slot.hat);
+          }
+        }
+        if (slot.hat) slot.hat.visible = Boolean(who);
       }
     },
     start() {

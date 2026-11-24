@@ -16,6 +16,8 @@ import * as THREE from 'three';
 import { HOLES, getHole } from '@shared/holes/index.js';
 import { getCourse } from '@shared/courses/index.js';
 import { colorById } from '@shared/players.js';
+import { defaultCosmetics, AWARD_NAMES } from '@shared/cosmetics.js';
+import { awardsForHole, awardsForMatch } from '@shared/awards.js';
 import { C2S } from '@shared/protocol.js';
 import { MAX_SHOT_SPEED } from '@shared/constants.js';
 import { createRenderer } from './scene.js';
@@ -30,7 +32,8 @@ import { settings } from './settings.js';
 import { initActions, sendShot, resetBall } from './actions.js';
 import { setupWireframeToggle, setupColliderToggle } from './debug.js';
 import { createDebugPanel } from './debugPanel.js';
-import { loadPreferences, savePreferences, sessionKey, renewSessionKey, hasJoined, setJoined } from './identity.js';
+import { loadPreferences, savePreferences, loadCosmetics, saveCosmetics, sessionKey, renewSessionKey, hasJoined, setJoined } from './identity.js';
+import { awards, unlockAward } from './awardsStore.js';
 import { handleGameEvent } from './gameEvents.js';
 import { createNameTags } from './nameTags.js';
 import { createMatchView } from './matchView.js';
@@ -48,7 +51,7 @@ import { createConnectionNotice } from './ui/connection.js';
 import { createEntryScreen } from './ui/entry.js';
 import { createLobbyScreen } from './ui/lobby.js';
 import { createChat } from './ui/chat.js';
-import { showSideNotice } from './ui/notices.js';
+import { showSideNotice, showBigNotice } from './ui/notices.js';
 import { GAME_NAME } from './gameInfo.js';
 import { THEMES } from './themes/index.js';
 import { createAudioEngine } from './audio/engine.js'; // prompt 21: sonido, música y tutorial
@@ -149,8 +152,22 @@ setupWireframeToggle(scene);
 setupColliderToggle();
 connection.show('Conectando con el servidor…');
 
-const entry = createEntryScreen({ onSubmit: (choice) => joinRoom(choice), initial: loadPreferences() });
+// Prompt 25: lo que la bola lleva puesto (dibujo, gorro, estela) se recuerda en este navegador
+const entry = createEntryScreen({
+  onSubmit: (choice) => joinRoom(choice),
+  initial: { ...loadPreferences(), cosmeticos: loadCosmetics() },
+  getUnlocked: awards,
+  onLook: ({ color, ...cosmeticos }) => saveCosmetics(cosmeticos),
+});
 const lobbyScreen = createLobbyScreen({
+  getUnlocked: awards,
+  // El jugador cambia su bola desde la sala: se guarda y se manda al servidor (que lo reenvía a todos)
+  onLook: ({ color, ...cosmeticos }) => {
+    saveCosmetics(cosmeticos);
+    const prefs = loadPreferences();
+    if (prefs.color !== color) savePreferences({ nombre: prefs.nombre, color });
+    return network.request(C2S.COSMETICS, { color, ...cosmeticos, desbloqueados: awards() });
+  },
   onChange: (changes) => network.request(C2S.SETTINGS, changes),
   onStart: () => network.send(C2S.START),
   onOptions: () => options.open(),
@@ -188,6 +205,7 @@ const SHOT_PENDING_TIMEOUT = 600; // ms (si el servidor lo rechaza, pasado este 
 const lobbyPlayer = (id) => lobby?.jugadores.find((p) => p.id === id) ?? null;
 const nameOf = (id) => lobbyPlayer(id)?.nombre ?? 'Alguien';
 const colorOf = (id) => colorById(lobbyPlayer(id)?.color)?.hex ?? 0xffffff;
+const cosmeticsOf = (id) => lobbyPlayer(id)?.cosmeticos ?? defaultCosmetics();
 const amHost = () => Boolean(me && lobby?.anfitrion === me.id);
 
 const network = createNetwork({
@@ -200,7 +218,10 @@ const network = createNetwork({
   onGame: handleGame,
   onWelcome: handleWelcome,
   onSnapshot: (snapshot) => buffer.push(snapshot),
-  onEvent: (event) => handleGameEvent(event, { world, myId: me?.id, nameOf, sounds }),
+  onEvent: (event) => {
+    handleGameEvent(event, { world, myId: me?.id, nameOf, sounds });
+    checkHoleAwards(event);
+  },
   onPlayers: setPlayers,
   onShotStats: (stats) => {
     // Solo en desarrollo: medidas de tu último golpe (panel F1 → Laboratorio, y golf.ultimoGolpe)
@@ -250,7 +271,10 @@ function handleGame(state) {
   if (!me) return;
   if (entered === 'resultados') sounds.ui('resultados');
   if (entered === 'final') sounds.ui('podio');
-  if (entered === 'final') setScreen('final');
+  if (entered === 'final') {
+    setScreen('final');
+    checkMatchAwards(state);
+  }
   // Entre hoyos se suelta el cursor para poder pulsar "Siguiente" o mirar el marcador
   if (entered === 'resultados') {
     world?.putter.cancel();
@@ -262,16 +286,19 @@ function handleGame(state) {
 const gameState = () => match.game?.estado ?? 'sala';
 
 // Unirse a la sala con nombre y color. auto: al recargar o reconectar (con la misma llave)
-async function joinRoom({ nombre, color }, { auto = false } = {}) {
+async function joinRoom({ nombre, color, cosmeticos = loadCosmetics() }, { auto = false } = {}) {
   if (joining) return;
   joining = true;
   entry.setBusy(true);
-  let reply = await network.request(C2S.JOIN, { nombre, color, llave: sessionKey() });
+  const request = (look) => network.request(C2S.JOIN, { nombre, color, llave: sessionKey(), cosmeticos: look, desbloqueados: awards() });
+  let reply = await request(cosmeticos);
   // Nuestra llave la está usando otra pestaña (pasa al duplicar una pestaña): pedimos otra
   if (!reply.ok && reply.error === 'llave') {
     renewSessionKey();
-    reply = await network.request(C2S.JOIN, { nombre, color, llave: sessionKey() });
+    reply = await request(cosmeticos);
   }
+  // Algo de lo guardado ya no vale (un id que ya no existe): se entra con la bola de siempre
+  if (!reply.ok && reply.error === 'cosmeticos') reply = await request(defaultCosmetics());
   joining = false;
   entry.setBusy(false);
   if (!reply.ok) {
@@ -313,6 +340,40 @@ function handleLobby(state) {
   routeByLobby();
 }
 
+// --- Premios (prompt 25): se ganan jugando y se guardan en este navegador ---
+
+// Aviso "¡Nuevo premio desbloqueado!" por cada premio nuevo. Salen uno detrás de otro (2,6 s cada uno) y el primero
+// espera `wait` ms, para que no tape el aviso del propio resultado del hoyo
+const AWARD_GAP = 2600;
+let awardsFreeAt = 0; // cuándo (performance.now) puede salir el siguiente aviso
+function grantAwards(ids, wait = AWARD_GAP) {
+  const now = performance.now();
+  let at = Math.max(awardsFreeAt, now + wait);
+  for (const id of ids) {
+    if (!unlockAward(id)) continue;
+    setTimeout(() => {
+      showBigNotice('¡Nuevo premio desbloqueado!', AWARD_NAMES[id], 'gold');
+      sounds.ui('resultados');
+    }, at - now);
+    at += AWARD_GAP;
+  }
+  awardsFreeAt = at;
+}
+
+// Un hoyo embocado por MÍ: hoyo en uno y atajos
+function checkHoleAwards(event) {
+  if (event.type !== 'embocada' || !me || event.id !== me.id || !world) return;
+  grantAwards(awardsForHole({ term: event.term, strokes: event.strokes, rutaPrueba: world.holeData.rutaPrueba, rutaAtajo: world.holeData.rutaAtajo }));
+}
+
+// La partida ha acabado: ganar, quedar último o terminar bajo par
+function checkMatchAwards(game) {
+  if (!me || !game.clasificacion) return;
+  const row = game.marcador?.find((r) => r.id === me.id);
+  const completo = Boolean(row) && row.golpes.length === game.pares.length && row.golpes.every((c) => c && !c.perdido && c.estado !== 'ausente');
+  grantAwards(awardsForMatch({ clasificacion: game.clasificacion, myId: me.id, completo }), 1200);
+}
+
 // Según el estado de la sala: a la sala, o esperar la bienvenida del hoyo (llega enseguida)
 function routeByLobby() {
   if (!me || !lobby) return;
@@ -351,6 +412,7 @@ function ensureWorld(holeData) {
     qualityName: settings.QUALITY,
     audio,
     getBallColor: colorOf,
+    getCosmetics: cosmeticsOf,
     putterOptions: {
       input,
       getBall: () => (myBall && world ? { ...myBall, stopped: myBall.parada, holed: myBall.embocada, position: world.ballsView.getPosition(me?.id) } : null),
@@ -501,6 +563,7 @@ function loadHoleForEveryone(holeId) {
 if (import.meta.env.DEV) {
   window.golf = {
     cargarHoyo: loadHoleForEveryone, // golf.cargarHoyo('lab') / golf.cargarHoyo('hole01')
+    premio: (id) => grantAwards([id], 300), // prompt 25: golf.premio('corona') da un premio (para probar)
     calidad: changeQuality, // golf.calidad('baja' | 'media' | 'alta'): como el panel F1
     lento: (umbral = 1000) => fpsWatch.reset(umbral), // prompt 24: probar el aviso de calidad (umbral de FPS muy alto)
     tema: previewTheme, // golf.tema('castillo' | 'mazmorras' | 'pradera'); golf.tema() vuelve al del hoyo
@@ -619,7 +682,7 @@ function updateGame(delta) {
   const balls = buffer.sample(renderTime);
   const holeTime = buffer.holeTimeAt(renderTime);
   myBall = balls.get(me.id) ?? null;
-  world.ballsView.update(balls);
+  world.ballsView.update(balls, delta);
 
   // Si tu bola ha saltado (reaparición, reinicio…), la cámara salta con ella
   if (myBall && myBall.tp !== null) {

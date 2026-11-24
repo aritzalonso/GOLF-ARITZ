@@ -1,0 +1,194 @@
+/* Personalización de la bola (prompt 25): bola grande a la izquierda; pestañas y cuadrícula a la derecha */
+.custom {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(12px, 1.6vw, 24px);
+  align-items: start;
+  width: min(760px, 88vw);
+}
+
+.custom__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 70%);
+}
+
+.custom__stage .ball-preview {
+  width: 190px;
+  height: 190px;
+}
+
+.custom__side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.custom__tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.custom__tab {
+  flex: 1;
+  padding: 0.4em 0.5em;
+  font: 600 var(--fs-s) / 1 var(--font);
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.07);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.custom__tab:hover {
+  color: var(--text);
+}
+
+.custom__tab.is-active {
+  color: var(--ink);
+  background: linear-gradient(180deg, #fff3b0, var(--gold));
+  border-color: var(--ink);
+}
+
+/* La cuadrícula se desplaza si hay muchas casillas (los gorros son 18) */
+.custom__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+  max-height: clamp(130px, 23vh, 250px);
+  overflow-y: auto;
+  padding: 2px 4px 2px 2px;
+}
+
+.custom__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 2px 4px;
+  font-family: var(--font);
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid transparent;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  transition: transform 0.1s ease-out;
+}
+
+.custom__tile:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+
+.custom__tile.is-selected {
+  color: var(--text);
+  background: rgba(255, 210, 63, 0.16);
+  border-color: var(--gold);
+}
+
+.custom__tile.is-taken {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.custom__tile.is-locked {
+  opacity: 0.75;
+}
+
+.custom__art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  font-size: 1.3rem;
+  color: var(--text-dim);
+}
+
+.custom__art img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.custom__tile.is-locked .custom__art img {
+  filter: grayscale(0.85) brightness(0.7);
+}
+
+.custom__dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.2);
+}
+
+.custom__lock {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 20px;
+  height: 20px;
+}
+
+/* Hasta dos líneas ("Sombrero de vaquero", "Cucurucho de fiesta") */
+.custom__name {
+  max-width: 100%;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.1;
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.custom__tile.is-locked .custom__name {
+  font-size: 0.62rem;
+  -webkit-line-clamp: 3;
+}
+
+.custom__hint {
+  min-height: 1.3em;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+.custom__hint.is-locked {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.custom__random {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0.35em 1.1em;
+  font: 600 var(--fs-s) / 1 var(--font);
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffffff, #cfd8e3);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.custom__random:hover {
+  transform: translateY(-1px) scale(1.03);
+}
+
+/* Pantallas estrechas: la bola arriba */
+@media (max-width: 720px) {
+  .custom {
+    grid-template-columns: 1fr;
+  }
+
+  .custom__stage {
+    justify-self: center;
+  }
+}

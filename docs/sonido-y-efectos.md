@@ -82,3 +82,10 @@ Movido tal cual desde CLAUDE.md en el prompt 24.
   7. la música de los 4 temas.
 - **Lo que solo se ha revisado por código** (hay que escucharlo en F1 → Sonido y ajustar): todos los
   sonidos.
+
+## Estelas elegibles (prompt 25)
+
+Las estelas de `effects/trails.js` ya no son todas iguales: cada jugador elige la suya (normal, ninguna, arcoíris,
+estrellas, fuego, burbujas, hojas, chispas y dorada). Siguen siendo UN solo `Points` y no suenan. Recetas en
+`client/cosmetics/trailStyles.js` y formas (estrella, hoja, burbuja) en el sombreador de `pointsMaterial.js`. Detalle
+en `docs/cliente.md` ("Personalización de la bola").

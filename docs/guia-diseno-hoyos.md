@@ -249,7 +249,7 @@ Reglas aprendidas en los prompts 12 y 13 para que todos los recorridos tengan la
 - **Mientras diseñas un hoyo**: `npm run check:course -- shared/holes/<id>.js` (0 avisos) y
   `npm run test:holes -- <id>` (todas las comprobaciones de ESE hoyo: putts, copa, rutas, ventanas de fuerza y de
   tiempo, atajos, golpes al azar…). Para afinar un golpe, las herramientas de `scripts/holeRoutes.js`.
-- **Tras cualquier cambio, en el día a día**: `npm test` (~25 s). Comprueba lo esencial y, en CADA hoyo, que la
+- **Tras cualquier cambio, en el día a día**: `npm test` (~1 min). Comprueba lo esencial y, en CADA hoyo, que la
   copa se puede alcanzar (B) y que la ruta de prueba emboca en par o menos (E). Si un cambio de física o de piezas
   rompe un hoyo, aquí se ve enseguida.
 - **Antes del commit de un prompt, o de dar un hoyo por bueno**: `npm run test:full` (unos 55 min, casi todo `test:holes --ventanas`). Todo:

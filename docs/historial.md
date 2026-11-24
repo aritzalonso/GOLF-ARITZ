@@ -38,7 +38,8 @@ medir el rebote y presets de rebote en vivo, y "20c" del usuario: uniones de par
 Las Cascadas, hoyos 1 a 3, y "22b" del usuario: Las Cascadas, hoyos 4 a 6, y revisión del hoyo 3, y "23a" del
 usuario: El Torneo, hoyos 1 a 3, tema `torneo`, público y ajuste del aviso de ventanas, y "23b" del usuario: El
 Torneo, hoyos 4 a 6 y endurecer los hoyos 1 a 3, y "24" del usuario: arreglo de raíz de la copa lejana, preparar el
-día de clase y repartir CLAUDE.md en docs/.
+día de clase y repartir CLAUDE.md en docs/, y "25" del usuario: personalización de la bola (dibujos, gorros,
+estelas y premios).
 
 (En el prompt 7 se cambió el orden: los obstáculos van antes que la sala, los nombres y el
 marcador. En el prompt 9 se juntaron la entrada y la sala.)
@@ -223,7 +224,15 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     `INSTRUCCIONES.md`, dirección grande con "Copiar" y "No puedo conectarme" en la sala, aviso de calidad baja
     (< 45 FPS durante 10 s), servidor robusto (`npm run test:robust`) y `npm run check:offline`;
   - CLAUDE.md repartido en `docs/` (de 2.322 a ~350 líneas; comprobado línea a línea que no se pierde nada) y
-    `npm test` (rápido, ~25 s) / `npm run test:full` (todo).
+    `npm test` (rápido, ~1 min) / `npm run test:full` (todo).
+- "25" del usuario: personalización de la bola, solo visual (ver `docs/cliente.md`, "Personalización de la bola"):
+  - `shared/cosmetics.js` (8 dibujos, 14 gorros + 4 de premio, 8 estelas + 1 de premio) y `shared/awards.js`
+    (premios: aureola, medalla del atajo, corona, bufón y estela dorada; `npm run test:awards`);
+  - mensaje `'cosmeticos'` (solo en la sala, con límite de cambios; `npm run test:cosmetics`), los cosméticos llegan
+    a todos por la sala y se conservan al reconectar;
+  - cliente: dibujos con el color real del jugador, gorros que no ruedan (orientados y con bamboleo), estelas con
+    formas en un solo `Points`, pantalla de personalización en la entrada y la sala, iconos de gorro en la sala y el
+    marcador, gorros en el podio y aviso "¡Nuevo premio desbloqueado!".
 
 ## Notas generales
 

@@ -12,6 +12,8 @@ import { LOBBY_SETTINGS, formatTime } from '@shared/lobbySettings.js';
 import { getCourse } from '@shared/courses/index.js';
 import { colorById } from '@shared/players.js';
 import { createCourseCards } from './courseCards.js';
+import { createCustomizer } from './customize.js';
+import { hatIcon } from '../cosmetics/hatIcons.js';
 
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-4.9 4.2L12 5l-2.5 7.2L4.6 8z" fill="#ffd23f" stroke="#0f1d2b" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 // Copiar al portapapeles. navigator.clipboard solo existe en páginas "seguras" (https o localhost): desde otro
@@ -45,7 +47,9 @@ const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 // onChange(cambios): el anfitrión cambia un ajuste (promesa con la respuesta del servidor)
 // onStart(): el anfitrión pulsa "Empezar"
 // onOptions(): abrir el menú de opciones (prompt 19)
-export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
+// Prompt 25: onLook(look) → promesa con la respuesta del servidor (el jugador cambia su bola); getUnlocked(): premios
+// ganados; getLook(): lo que lleva puesto ahora (para abrir el panel de personalizar)
+export function createLobbyScreen({ onChange, onStart, onOptions = () => {}, onLook = async () => ({ ok: true }), getUnlocked = () => [] }) {
   const root = document.createElement('div');
   root.className = 'lobby';
   root.hidden = true;
@@ -81,6 +85,15 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
     <div class="lobby__players ui-panel">
       <div class="lobby__panel-title">JUGADORES <span class="lobby__count"></span></div>
       <div class="lobby__list"></div>
+      <button class="menu__lobby lobby__customize" type="button">Personalizar mi bola</button>
+    </div>
+    <div class="lobby__help lobby__custom-overlay" hidden>
+      <div class="lobby__help-card ui-panel lobby__custom-card" role="dialog" aria-label="Personalizar la bola">
+        <div class="lobby__help-title">Tu bola</div>
+        <div class="lobby__custom-host"></div>
+        <div class="lobby__error lobby__custom-error" hidden></div>
+        <button class="menu__lobby lobby__custom-close" type="button">Listo</button>
+      </div>
     </div>
     <div class="lobby__settings ui-panel">
       <div class="lobby__panel-title lobby__settings-title">
@@ -111,6 +124,37 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
   root.querySelector('.lobby__help-open').addEventListener('click', () => (help.hidden = false));
   root.querySelector('.lobby__help-close').addEventListener('click', () => (help.hidden = true));
   help.addEventListener('click', (event) => event.target === help && (help.hidden = true));
+  // Prompt 25: personalizar la bola desde la sala (se ve al momento en los demás)
+  const customOverlay = root.querySelector('.lobby__custom-overlay');
+  const customError = root.querySelector('.lobby__custom-error');
+  let myLook = null; // lo que el servidor dice que llevo puesto
+  const customizer = createCustomizer({
+    initial: { color: 'rojo', dibujo: 'lisa', gorro: 'ninguno', estela: 'normal' },
+    getUnlocked,
+    onChange: async (look) => {
+      customError.hidden = true;
+      const reply = await onLook(look);
+      if (reply && !reply.ok) {
+        customError.textContent = reply.error ?? 'No se ha podido cambiar';
+        customError.hidden = false;
+        if (myLook) customizer.setLook(myLook); // vuelve a lo que vale
+      }
+    },
+  });
+  root.querySelector('.lobby__custom-host').appendChild(customizer.element);
+  root.querySelector('.lobby__customize').addEventListener('click', () => {
+    customError.hidden = true;
+    if (myLook) customizer.setLook(myLook);
+    customizer.refreshLocks();
+    customOverlay.hidden = false;
+    customizer.start();
+  });
+  const closeCustom = () => {
+    customOverlay.hidden = true;
+    customizer.stop();
+  };
+  root.querySelector('.lobby__custom-close').addEventListener('click', closeCustom);
+  customOverlay.addEventListener('click', (event) => event.target === customOverlay && closeCustom());
   const list = root.querySelector('.lobby__list');
   const count = root.querySelector('.lobby__count');
   const who = root.querySelector('.lobby__who');
@@ -215,6 +259,15 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
       name.className = 'player__name';
       name.textContent = player.nombre + (player.id === myId ? ' (tú)' : '');
       row.append(dot, name);
+      // Prompt 25: el icono del gorro que lleva puesto
+      const icon = hatIcon(player.cosmeticos?.gorro);
+      if (icon) {
+        const img = document.createElement('img');
+        img.className = 'player__hat';
+        img.src = icon;
+        img.alt = '';
+        row.append(img);
+      }
       if (player.anfitrion) row.insertAdjacentHTML('beforeend', CROWN); // icono fijo, sin datos
       const info = document.createElement('span');
       info.className = 'player__info';
@@ -223,6 +276,14 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
       list.appendChild(row);
     }
     count.textContent = `${state.jugadores.length}/8`;
+
+    // Prompt 25: lo mío (para el panel de personalizar) y los colores de los demás (bloqueados)
+    const mine = state.jugadores.find((p) => p.id === myId);
+    if (mine) {
+      myLook = { color: mine.color, ...mine.cosmeticos };
+      if (customOverlay.hidden) customizer.setLook(myLook);
+    }
+    customizer.setTaken(new Map(state.jugadores.filter((p) => p.id !== myId).map((p) => [p.color, p.nombre])));
 
     // Ajustes
     for (const [name, render] of Object.entries(controls)) render(state.ajustes[name], amHost);
@@ -238,6 +299,7 @@ export function createLobbyScreen({ onChange, onStart, onOptions = () => {} }) {
     },
     hide() {
       root.hidden = true;
+      closeCustom();
     },
     get visible() {
       return !root.hidden;

@@ -96,3 +96,20 @@ Servidor autoritativo (`server/`), protocolo, instantáneas, reloj compartido, i
   `[prueba] Conectado desde 192.168.1.50 (ping 4 ms)` (y "Sigue conectado" cada 10 s, y cuando se cierra).
 - La sala (`S2C.LOBBY`) lleva también `otrasDirecciones`: las demás IP reales del servidor, por si la primera no
   sirve.
+
+## Cosméticos de la bola (prompt 25)
+
+- **Mensaje** `C2S.COSMETICS` (`'cosmeticos'`): `{ color?, dibujo, gorro, estela, desbloqueados: [premios] }` con
+  respuesta `{ ok, error? }`. `C2S.JOIN` acepta también `cosmeticos` y `desbloqueados`.
+- **`server/lobby.js`**: cada jugador guarda `cosmeticos` (se conservan al reconectar, como el color) y
+  `publicState()` los manda en `jugadores[].cosmeticos`, así que llegan a todos por `S2C.LOBBY` (la sala se reenvía
+  en cada cambio). `setCosmetics(id, datos)` rechaza ids que no existen o de otra categoría (`Object.hasOwn`:
+  `'__proto__'`, `'constructor'`…), un premio que no esté en `desbloqueados` (lo que dice el cliente, sin más
+  comprobación) y un color que no existe o que tiene otro jugador; y limita los cambios con un "cubo de fichas"
+  (`COSMETICS_BURST` 4 seguidos y `COSMETICS_PER_SECOND` 2, en `shared/players.js`).
+- **Solo en la sala**: `room.js` rechaza el mensaje fuera de `'sala'` ("Los cosméticos se cambian en la sala").
+- `npm run test:cosmetics` (`scripts/testCosmetics.js`, servidor de verdad): ids inválidos rechazados (al entrar y
+  al cambiar), premios sin desbloquear rechazados y aceptados con su premio, los cosméticos llegan a todos (también
+  los de quien entra después), cambio de color (libre / ocupado / inexistente), la reconexión con la misma llave
+  conserva cosméticos y color, el límite de cambios y que durante un hoyo se rechazan. `test:robust` también manda
+  basura a este mensaje.

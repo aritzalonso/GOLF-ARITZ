@@ -28,7 +28,9 @@
     "test:shift": "node scripts/testShift.js",
     "test:robust": "node scripts/testRobust.js",
     "check:offline": "node scripts/checkOffline.js",
-    "jugar": "node scripts/launcher.js"
+    "jugar": "node scripts/launcher.js",
+    "test:awards": "node scripts/testAwards.js",
+    "test:cosmetics": "node scripts/testCosmetics.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

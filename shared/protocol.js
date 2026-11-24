@@ -4,7 +4,7 @@
 // --- Cliente → servidor ---
 export const C2S = {
   // Sala (prompt 9)
-  JOIN: 'unirse', // { nombre, color, llave } → respuesta { ok, you, nombre, color } o { ok: false, error, detail }
+  JOIN: 'unirse', // { nombre, color, llave, cosmeticos?, desbloqueados? } → respuesta { ok, you, nombre, color } o { ok: false, error, detail }
   SETTINGS: 'ajustes', // (anfitrión) cambio parcial de ajustes → respuesta { ok, error? }
   START: 'empezar', // (anfitrión) empieza la partida con el recorrido elegido
   BACK_TO_LOBBY: 'volverASala', // (anfitrión) todos vuelven a la sala
@@ -13,6 +13,7 @@ export const C2S = {
   PLAY_AGAIN: 'otraVez', // (anfitrión) en la pantalla final, jugar otra vez el mismo recorrido
   READY: 'listo', // el cliente ha construido el hoyo (en 'cargando')
   CHAT: 'chat', // { texto } → respuesta { ok, error? }
+  COSMETICS: 'cosmeticos', // (prompt 25, solo en la sala) { color?, dibujo, gorro, estela, desbloqueados: [premios] } → { ok, error? }
 
   // Juego
   SHOT: 'golpe', // { dir: { x, z }, velocidad }

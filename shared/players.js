@@ -14,6 +14,10 @@ export const CHAT_MAX = 120;
 export const CHAT_BURST = 3;
 export const CHAT_PER_SECOND = 2;
 
+// Cambios de cosméticos (prompt 25): mismo "cubo de fichas" que el chat
+export const COSMETICS_BURST = 4;
+export const COSMETICS_PER_SECOND = 2;
+
 // Paleta de colores de las bolas: 8 bien distintos entre sí
 export const PLAYER_COLORS = [
   { id: 'rojo', nombre: 'Rojo', hex: 0xff4d4d },

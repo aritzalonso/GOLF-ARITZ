@@ -221,6 +221,34 @@ body.screen-sala .power {
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
 }
 
+.player__hat {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  object-fit: contain;
+}
+
+.lobby__customize {
+  margin: 8px 0 0;
+  font-size: var(--fs-xs);
+}
+
+.lobby__custom-card {
+  width: min(820px, 94vw);
+}
+
+.lobby__custom-card .lobby__custom-close {
+  display: block;
+  margin: 6px 0 0 auto;
+}
+
+.lobby__custom-host {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 6px;
+}
+
 .player__name {
   font-weight: 600;
   overflow: hidden;

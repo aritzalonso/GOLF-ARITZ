@@ -146,7 +146,7 @@ try {
     const input = document.querySelector('.entry__name');
     input.value = 'Prueba';
     input.dispatchEvent(new Event('input'));
-    document.querySelectorAll('.swatch')[2].click();
+    document.querySelectorAll('.custom__tile')[2].click();
     document.querySelector('.entry__submit').click();
     return true;
   })()`);

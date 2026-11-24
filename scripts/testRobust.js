@@ -41,6 +41,8 @@ const GARBAGE = [
   { texto: {} }, { texto: 'a'.repeat(100000) }, { texto: '\u0000\u0007\u001b[2J' },
   { nombre: ['Ana'], color: {}, llave: 123 }, { nombre: 'B'.repeat(1000), color: 'rojo', llave: 'k'.repeat(10000) },
   { course: 'constructor' }, { course: '__proto__' }, { maxStrokes: 'x', holeTime: -5, ballCollision: 'si' }, { constructor: 1 },
+  { dibujo: ['x'], gorro: '__proto__', estela: {}, desbloqueados: 'x', color: 5 }, { gorro: 'corona', desbloqueados: [null, '__proto__'] },
+  { cosmeticos: { gorro: 'nope' }, nombre: 'Z', color: 'rojo', llave: 'k'.repeat(12) },
   { holeId: 'constructor' }, { holeId: '__proto__' }, { holeId: { toString: 1 } },
   { surface: '__proto__', field: 'friction', value: 1 }, { surface: 'constructor', field: 'friction', value: 1 },
   { name: '__proto__', value: 1 }, { name: 'PHYSICS_STEP', value: 'x' }, { preset: { a: 1 } },

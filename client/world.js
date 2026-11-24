@@ -31,7 +31,7 @@ import { createObstacleSounds } from './audio/obstacleSounds.js';
 // putterOptions: { input, getBall, getMaxShotSpeed, canAim } (ver putter.js)
 // themeName: para ver el hoyo con otro tema (solo desarrollo: golf.tema); si no, el del hoyo
 // audio (prompt 21): el motor de sonido (rodar y obstáculos de este hoyo); qualityName: 'baja'…
-export function createWorld({ scene, renderer, camera, holeData, quality, qualityName = 'media', getBallColor, putterOptions, themeName = null, audio = null }) {
+export function createWorld({ scene, renderer, camera, holeData, quality, qualityName = 'media', getBallColor, getCosmetics, putterOptions, themeName = null, audio = null }) {
   const theme = getTheme(themeName ?? holeData.tema);
   const root = new THREE.Group();
   scene.add(root);
@@ -66,7 +66,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, qualit
   // Bolas, anillo, cámara y palo
   // Prompt 17a: en los temas oscuros, la bola brilla, el anillo y la flecha se ven más (theme.visibility)
   const { visibility } = theme;
-  const ballsView = createBallsView(root, { envMap, getBallColor, visibility });
+  const ballsView = createBallsView(root, { envMap, getBallColor, getCosmetics, visibility });
   const readyRing = createReadyRing(root, { opacity: visibility.ringOpacity });
   const followCamera = createFollowCamera(camera, course);
   const putter = createPutter({ scene: root, followCamera, envMap, arrowGlow: visibility.arrowGlow, ...putterOptions });
@@ -75,7 +75,7 @@ export function createWorld({ scene, renderer, camera, holeData, quality, qualit
 
   // Prompt 21: efectos (estelas y partículas) y sonidos que se calculan aquí (rodar, obstáculos)
   const particles = createParticles(root);
-  const trails = createTrails(root, getBallColor);
+  const trails = createTrails(root, getBallColor, (id) => getCosmetics?.(id)?.estela ?? 'normal');
   const rolling = audio ? createRolling({ engine: audio, course }) : null;
   const obstacleSounds = audio ? createObstacleSounds({ engine: audio, obstacles: course.obstacles, extraSources: decor.soundSources }) : null;
   const setEffectsQuality = (name) => {
@@ -119,6 +119,8 @@ export function createWorld({ scene, renderer, camera, holeData, quality, qualit
     },
     // Efectos visuales de los eventos: polvo, chispas, gotas y confeti
     onFeedbackEvent(event) {
+      if (event.type === 'golpe') ballsView.kick(event.id, 1); // el gorro de quien golpea da un bamboleo (prompt 25)
+      else if (event.type === 'empujada') ballsView.kick(event.id, 0.6);
       if (event.type === 'rebote') {
         if (event.tipo === 'suelo' && event.velocidad > 2) particles.dust(event.position, event.superficie, event.velocidad);
         else if (event.tipo === 'pared' && event.superficie === 'piedra' && event.velocidad > 2.5) particles.sparks(event.position, event.velocidad);

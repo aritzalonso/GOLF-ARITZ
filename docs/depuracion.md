@@ -59,3 +59,5 @@ Depuración (solo desarrollo):
 - **F3**: partes del recorrido con física (las mismas que usa el servidor) dibujadas en alambre,
   y los colisionadores de los obstáculos moviéndose.
 - **F4**: cámara de depuración con OrbitControls (suelta el cursor; no se puede golpear).
+
+- `golf.premio('corona')` (prompt 25): da un premio (corona, aureola, bufon, medalla, estelaDorada) y saca el aviso.

@@ -47,7 +47,7 @@ export function createFinalScreen({ onPlayAgain, onBackToLobby }) {
       const top = ranking.slice(0, 3);
       // Escalón de cada uno: 1º en el centro, 2º a la izquierda, 3º a la derecha (por orden)
       const places = top.map((entry, i) => ({ ...entry, place: i + 1, player: jugadores.find((p) => p.id === entry.id) }));
-      podium.setPlaces(places.map((p) => ({ place: p.place, color: colorById(p.player?.color)?.hex ?? 0xffffff })));
+      podium.setPlaces(places.map((p) => ({ place: p.place, color: colorById(p.player?.color)?.hex ?? 0xffffff, dibujo: p.player?.cosmeticos?.dibujo, gorro: p.player?.cosmeticos?.gorro })));
       labels.replaceChildren();
       for (const place of [2, 1, 3]) {
         const slot = document.createElement('div');

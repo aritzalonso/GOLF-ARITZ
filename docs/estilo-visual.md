@@ -105,3 +105,28 @@ Temas, texturas, calidad, agua y rendimiento medido. Movido tal cual desde CLAUD
 - Sin modelos 3D externos: todo con geometrías de Three.js.
 - Estela del color del jugador detrás de la bola, partículas y temblor de cámara (prompt 21; ver "Sonido y
   efectos").
+
+## Gorros y estelas en los temas (prompt 25)
+
+- Capturas de 8 bolas con gorro en un hoyo de cada tema (Pradera, Valle, castillo, Mazmorras, Cascadas, Cueva y
+  Torneo) y de las estelas en la pista del laboratorio: se leen bien también en las Mazmorras y la Cueva (con
+  `visibility.ballGlow` el gorro lleva un poco de luz propia; el sombrero de copa negro sale gris).
+- Coste: ver "Rendimiento de los cosméticos" más abajo (+7 llamadas de dibujo con 8 gorros, FPS iguales).
+
+### Rendimiento de los cosméticos (prompt 25, medido)
+
+Chrome sin ventana con GPU, 1920×1080 sin límite de FPS, hole01 con 8 bolas rodando sin parar (7 jugadores falsos
+disparando + el navegador; colisión desactivada), 2 pasadas por calidad. Con los 8 jugadores con gorro, dibujo y
+estela distintos frente a todos con lo de siempre:
+
+| Calidad | Con cosméticos (1.ª vez) | Con cosméticos (2.ª vez) | Sin cosméticos |
+|---|---|---|---|
+| baja | 91–95 | 69–71 | 73–77 |
+| media | 90–95 | 54–55 | 55–56 |
+| alta | 54 | 36 | 36–38 |
+
+- La primera tanda salió más rápida porque el PC iba en una racha buena (ya se avisó en "Rendimiento": hay que repetir
+  y quedarse con lo comparable). En la segunda, con los mismos cosméticos y en el mismo estado del equipo, sale **igual
+  que sin ellos** (dentro del ruido: ±3 %).
+- Lo que se añade es medible y pequeño: **+7 llamadas de dibujo** (una por gorro, 74 → 81) y **+5.000–7.000
+  triángulos** (~4 %); las estelas no añaden ninguna llamada (siguen siendo un solo `Points`, 0–76 puntos vivos).

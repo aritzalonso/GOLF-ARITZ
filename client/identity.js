@@ -78,3 +78,49 @@ export function setJoined(joined) {
     // en memoria basta
   }
 }
+
+// --- Prompt 25: lo que lleva puesta la bola (dibujo, gorro y estela) y los premios ganados ---
+// Se recuerdan en este navegador (localStorage con try/catch; sin almacenamiento, en memoria)
+
+import { defaultCosmetics, validateCosmetics, cleanUnlocked } from '@shared/cosmetics.js';
+
+const COSMETICS_KEY = 'aritzgolf.cosmeticos';
+const AWARDS_KEY = 'aritzgolf.premios';
+let memoryCosmetics = null;
+let memoryAwards = [];
+
+export function loadCosmetics() {
+  try {
+    const result = validateCosmetics(JSON.parse(localStorage.getItem(COSMETICS_KEY) ?? 'null') ?? {});
+    return result.ok ? result.cosmeticos : defaultCosmetics();
+  } catch {
+    return memoryCosmetics ?? defaultCosmetics();
+  }
+}
+
+export function saveCosmetics(cosmeticos) {
+  memoryCosmetics = { ...cosmeticos };
+  try {
+    localStorage.setItem(COSMETICS_KEY, JSON.stringify(cosmeticos));
+  } catch {
+    // en memoria basta
+  }
+}
+
+// Premios ganados (ids de AWARD_NAMES)
+export function loadAwards() {
+  try {
+    return cleanUnlocked(JSON.parse(localStorage.getItem(AWARDS_KEY) ?? '[]'));
+  } catch {
+    return [...memoryAwards];
+  }
+}
+
+export function saveAwards(list) {
+  memoryAwards = [...list];
+  try {
+    localStorage.setItem(AWARDS_KEY, JSON.stringify(list));
+  } catch {
+    // en memoria basta
+  }
+}

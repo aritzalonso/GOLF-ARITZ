@@ -23,6 +23,8 @@ const QUICK = [
   ['Determinismo de un golpe (sim)', 'scripts/simShot.js'],
   ['Sonido (test:audio)', 'scripts/testAudio.js'],
   ['Servidor con datos raros (test:robust)', 'scripts/testRobust.js'],
+  ['Premios y catálogo de cosméticos (test:awards)', 'scripts/testAwards.js'],
+  ['Cosméticos en la red (test:cosmetics)', 'scripts/testCosmetics.js'],
   ['Hoyos desplazados, 3 hoyos (test:shift --rapida)', 'scripts/testShift.js', ['--rapida']],
   ['Copa y ruta de prueba de cada hoyo (test:holes --rapido)', 'scripts/testHoles.js', ['--rapido']],
 ];
@@ -33,6 +35,8 @@ const FULL = [
   ['Determinismo de un golpe (sim)', 'scripts/simShot.js'],
   ['Sonido (test:audio)', 'scripts/testAudio.js'],
   ['Servidor con datos raros (test:robust)', 'scripts/testRobust.js'],
+  ['Premios y catálogo de cosméticos (test:awards)', 'scripts/testAwards.js'],
+  ['Cosméticos en la red (test:cosmetics)', 'scripts/testCosmetics.js'],
   ['Hoyos desplazados 0/50/100/200 m (test:shift)', 'scripts/testShift.js'],
   ['Obstáculos (test:obstacles)', 'scripts/testObstacles.js'],
   ['Colisión entre bolas (test:collision)', 'scripts/testCollision.js'],

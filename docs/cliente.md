@@ -150,3 +150,59 @@ Durante el juego se usa **Pointer Lock** (cursor oculto). **Esc** lo libera y ab
   "Sin conexión ✗" a los 6 s) y `/ayuda` (`ayuda.html` + `pages/ayuda.css`: la hoja de instrucciones con el logo,
   en una sola hoja A4 al imprimir, con botón "Imprimir"). El menú de pausa enlaza a `/ayuda` ("Instrucciones para
   imprimir"). El texto de `/ayuda` es el mismo que `INSTRUCCIONES.md`: si cambias uno, cambia el otro.
+
+## Personalización de la bola (prompt 25)
+
+Dibujos, gorros y estelas, como en Golf It!. **Todo es solo visual**: no toca `shared/physics`, `shared/rules` ni
+ningún hoyo (`npm test` da exactamente lo mismo que antes).
+- **Catálogo** (`shared/cosmetics.js`, compartido con el servidor): `COSMETICS = { dibujo, gorro, estela }`, cada uno
+  `{ id, nombre, bloqueado?: { premio, texto } }`; por defecto `lisa`, `ninguno` y `normal`.
+  - **Dibujos (8)**: lisa (la de siempre), rayas, lunares, estrellas, cuadros, espiral, carita y medio y medio.
+  - **Gorros (14 + 4 de premio)**: gorra, sombrero de copa, de vaquero, gorro de mago, casco de caballero, casco
+    vikingo, sombrero pirata, gorro de chef, gorro de lana, cucurucho de fiesta, hélice, flor y diadema de orejas;
+    premios: corona, aureola, gorro de bufón y medalla del atajo.
+  - **Estelas (8 + 1 de premio)**: normal, ninguna, arcoíris, estrellas, fuego, burbujas, hojas, chispas; premio:
+    dorada.
+  - Funciones puras: `validateCosmetics`, `findCosmetic`, `missingAward`, `randomCosmetics(desbloqueados)`.
+- **Premios** (`shared/awards.js`, funciones puras probadas con `npm run test:awards`): `aureola` = hoyo en uno;
+  `medalla` = embocar en MENOS golpes que el camino seguro (`rutaPrueba.length`) y como mucho los del atajo
+  (`rutaAtajo.length`), solo en hoyos con `rutaAtajo`; `corona` = ganar la partida (con 2 o más jugadores);
+  `bufon` = quedar el último en solitario (con 2 o más jugadores); `estelaDorada` = terminar un recorrido completo
+  por debajo del par. Se guardan en `localStorage` (`aritzgolf.premios`, `client/awardsStore.js` + `identity.js`, con
+  try/catch y en memoria si falla), por navegador, sin protección contra trampas. `main.js` los mira con el evento
+  `'embocada'` propio y al llegar a `'final'`, y saca "¡Nuevo premio desbloqueado!" con el nombre (uno detrás de otro,
+  2,6 s cada uno; el primero espera al aviso del propio resultado). En desarrollo, `golf.premio('corona')` da uno.
+- **Dibujo** (`client/cosmetics/ballSkins.js`): una textura de canvas por pareja (dibujo, color) pintada con el color
+  REAL del jugador (así las estrellas son blancas sobre cualquier color; sobre amarillo, azul noche). Las formas
+  redondas se ensanchan cerca de los polos (1 / cos(latitud)) para verse redondas en la esfera. `applyBallLook(mesh,
+  { color, dibujo })` la usan `ballsView`, la vista previa y el podio. Va en el material de la malla, así que GIRA con
+  la bola. `lisa` = la textura de siempre.
+- **Gorros** (`client/cosmetics/hats.js`): un constructor por gorro con geometrías de Three.js (cúpulas, conos,
+  cilindros, toros…), en unidades de bola (radio 1, frente hacia +Z), con colores por vértice y fusionadas en UNA
+  geometría por gorro (una llamada de dibujo cada uno). Estilo cartoon, nada de marcas ni personajes. Los de oro
+  (corona, aureola, medalla) son algo metálicos y brillan un poco.
+  - **No ruedan con la bola** (`ballsView.js`): cada gorro es un grupo aparte que sigue la POSICIÓN de la bola, recto,
+    con el yaw hacia donde se mueve (de la velocidad calculada con la posición dibujada; por debajo de 0,35 m/s se
+    queda como estaba) y un bamboleo con un muelle amortiguado (rigidez 90, amortiguación 8, máximo ~28°): se
+    dispara con un bote (salto de velocidad vertical > 1,5 m/s), con el golpe (`ballsView.kick(id)`, desde el evento
+    `'golpe'` en `world.onFeedbackEvent`) y con un empujón de otra bola, y se inclina hacia atrás con la velocidad.
+  - **Fantasma**: la misma semitransparencia que la bola (0,45) y sin sombra; oculta (cañón), oculto.
+  - **Temas oscuros** (Mazmorras, Cueva): material con un poco de brillo propio (`theme.visibility.ballGlow`); se
+    revisó con capturas y se leen bien (los gorros negros se ven grises, es el precio de que se vean).
+  - `client/cosmetics/hatIcons.js`: cada gorro se dibuja UNA vez con un renderizador pequeño y se guarda como
+    `dataURL` (64 px × 2): son los iconos del marcador y de la sala, sin más contextos de WebGL.
+- **Estelas** (`effects/trails.js`, `cosmetics/trailStyles.js`): SIGUEN siendo un solo `Points` con la misma
+  capacidad (1 llamada de dibujo para todas las bolas). `pointLook(estilo, punto, out)` (puro) da color, tamaño,
+  transparencia, forma y desplazamiento de cada punto; baja con la calidad (la longitud de siempre: 12 / 24 / 32).
+  El sombreador de `pointsMaterial.js` tiene un atributo opcional `shape` (id + giro): círculo, estrella, hoja y
+  burbuja (las partículas de siempre no lo tienen y salen igual). Cada bola usa su estela
+  (`lobbyPlayer(id).cosmeticos.estela`; no viaja nada nuevo por las instantáneas).
+- **Pantalla de personalización** (`ui/customize.js` + `customize.css`): bola 3D girando con todo puesto
+  (`ballPreview.setLook`), pestañas Color · Dibujo · Gorro · Estela, cuadrícula con miniaturas (`thumbnails.js`:
+  dibujos y estelas con canvas 2D; gorros con `hatIcons`), los premios bloqueados con candado y el texto de cómo
+  ganarlos (al pulsarlos sale en una línea de ayuda y no se eligen) y un botón "Aleatorio" (solo entre lo
+  desbloqueado y colores libres). Está en la **entrada** (en lugar de los colores de antes) y en la **sala**
+  ("Personalizar mi bola", en una tarjeta). Lo elegido se guarda en `localStorage` (`aritzgolf.cosmeticos`) y se
+  manda al servidor al entrar (`join`) y en cada cambio (`C2S.COSMETICS`); se cambia en la sala, no durante un hoyo.
+  La sala y el marcador (Tab y entre hoyos) llevan el icono del gorro junto al nombre y el podio de la pantalla final
+  pone dibujo y gorro a cada bola.
