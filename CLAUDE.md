@@ -163,6 +163,7 @@ Al resumir la conversación, conservar SIEMPRE:
 
 - Prompt actual: "27" terminado: ahorro de tokens (pruebas con salida corta y en paralelo, subagente `probador`,
   CLAUDE.md por debajo de 200 líneas). Antes, "26a": editor de hoyos para una persona y hoyos propios. Siguiente: 26b (editor
-  multijugador) y 26c (recorridos a medida), cuando los pidas.
+  multijugador): **plan hecho, sin programar**, en `docs/plan-26b-editor-multijugador.md` (faltan las decisiones A, B y C);
+  después 26c (recorridos a medida), cuando lo pidas.
 - Lo hecho en cada prompt (del 1 al 27), la hoja de ruta original y las notas generales: `docs/historial.md`.
 - Hay 6 recorridos jugables (33 hoyos) más los laboratorios `lab` y `lab-castillo` y el hoyo `prueba`.
