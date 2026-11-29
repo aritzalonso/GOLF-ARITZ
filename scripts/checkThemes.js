@@ -6,6 +6,7 @@
 //    aspectos (se construye cada tipo con cada valor de 'aspecto' y de 'cabeza').
 // 3. El icono de la tarjeta existe.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { THEMES } from '../client/themes/index.js';
 import { OBSTACLE_TYPES } from '../shared/obstacles/index.js';
 import { resolveParams } from '../shared/obstacles/params.js';

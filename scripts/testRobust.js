@@ -9,6 +9,7 @@
 //   4. los fallos se han apuntado en la consola como "[aviso]" (sin "[error]" del bucle del hoyo).
 // Se hace en modo desarrollo (así llegan también los mensajes debug:*).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import fs from 'node:fs';

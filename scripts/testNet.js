@@ -10,6 +10,7 @@
 //   5. al desconectar A, su bola desaparece para B (pasado el tiempo de reconexión, que aquí es
 //      de 300 ms).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import RAPIER from '@dimforge/rapier3d-compat';

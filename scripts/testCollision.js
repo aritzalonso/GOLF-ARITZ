@@ -6,6 +6,7 @@
 // a mano: una bola colocada es fantasma hasta alejarse de donde aparece, y aquí interesa que ya sea
 // sólida. Las pruebas 2 y 5 usan el valor de verdad (0,5 m).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';

@@ -73,6 +73,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 | Tocar el **sonido**, la música o los efectos | `docs/sonido-y-efectos.md` |
 | Tocar **temas**, texturas, agua, calidad o rendimiento | `docs/estilo-visual.md` |
 | Tocar el **editor de hoyos** o los **hoyos propios** (JSON, validador, carpeta `hoyos-propios/`) | `docs/cliente.md` ("Editor de hoyos"), `docs/red.md` ("Hoyos propios y editor") y `docs/recorridos-y-piezas.md` ("Hoyos propios") |
+| Saber dónde está cada archivo (**estructura de carpetas**) o ver **todos los comandos** | `docs/estructura.md`, `docs/comandos.md` |
 | Usar F1–F4, `golf.*` de la consola o los **laboratorios** | `docs/depuracion.md` |
 | Preparar o arreglar el **día de clase** (lanzador, conexión, /prueba, /ayuda) | `docs/dia-de-clase.md` |
 | Saber qué se hizo en un prompt antiguo, la hoja de ruta o notas generales | `docs/historial.md` |
@@ -115,256 +116,42 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   Mazmorras, Las Cascadas y El Torneo (6 hoyos y par 27 cada uno).
 - **Sin internet**: nada de CDNs, fuentes ni texturas externas (todo empaquetado o generado); `npm run
   check:offline` lo comprueba.
+## Pruebas y comandos de cada día
 
-## Pruebas: `npm test` y `npm run test:full`
+- **`npm test`** (~30 s): lo esencial tras cada cambio. Una línea por prueba (OK/FALLO) y, si falla, su detalle.
+- **`npm run test:full`** (TODO, ~16 min): antes de cada commit de un prompt y antes de dar un
+  hoyo por bueno. Tiene que pasar entero. Reparte las pruebas en procesos paralelos y guarda la salida COMPLETA en
+  `logs/test-full-<fecha>.log` (ignorada por git): leerla solo si hace falta, y solo la parte del fallo.
+- **`--detalle`** (a `npm test`, `test:full` o cualquier `test:*`): salida completa sin filtrar. Los filtros nunca ocultan
+  `console.error`, excepciones, procesos colgados ni códigos de salida distintos de 0 (`scripts/lib/salida.js`).
+- Un solo hoyo mientras se diseña: `npm run test:holes -- <id>`.
+- Pruebas largas: **usa el subagente `probador`** (`.claude/agents/probador.md`), que devuelve solo un resumen.
+- **Día de clase**: doble clic en `Jugar ARITZ GOLF.bat` (o `npm run jugar`); ver `docs/dia-de-clase.md`.
+- `npm run dev` (servidor con `node --watch` + Vite en :5173), `npm run partida` (empaqueta y arranca en :3000),
+  `npm start`, `npm run build`, `npm run sim`, `npm run check:course`, `npm run check:themes`.
+- Lista completa de comandos `test:*` y `check:*` y de las carpetas: `docs/comandos.md` y `docs/estructura.md`.
 
-- **`npm test`** (~1 min): lo esencial para el día a día, tras cada cambio. Temas, reglas, golpe clásico, `sim`,
-  sonido, servidor con datos raros, hoyos desplazados (3) y, en CADA hoyo, la copa (B) y la ruta de prueba (E).
-- **`npm run test:full`** (unos 55 min, casi todo `test:holes --ventanas`): TODO. Lo anterior más obstáculos, colisión, rebote, sala, red, partida,
-  los 6 hoyos desplazados 0/50/100/200 m, `test:holes --ventanas` (putts, ventanas de fuerza y de tiempo, atajos,
-  golpes al azar, recorridos enteros en un servidor de verdad), empaquetado y sin internet. **Antes de cada commit
-  de un prompt** y antes de dar un hoyo por bueno. Tiene que pasar entero.
-- Para un solo hoyo mientras se diseña: `npm run test:holes -- <id>` (A–K de ese hoyo).
+## Cómo ahorrar tokens
 
-## Comandos
+- Leer solo los docs que tocan según la tabla "Qué leer según la tarea"; nunca todo `docs/`.
+- Pruebas largas (`test:full`, `test:holes --ventanas`, varias seguidas): usar el subagente `probador`.
+- Capturas de pantalla: solo 2 o 3 clave por tarea, salvo que el usuario pida más.
+- No releer archivos enteros grandes si basta una parte (Grep, y Read con `offset`/`limit`). Un archivo ya leído
+  en esta conversación no se vuelve a leer.
+- No pegar salidas largas en la conversación: resumirlas (y no usar `--detalle` sin motivo).
 
-- `npm install`: instalar dependencias.
-- **Día de clase**: doble clic en **`Jugar ARITZ GOLF.bat`** (o `npm run jugar`): comprueba Node y las librerías,
-  empaqueta si hace falta, arranca el modo partida en esa ventana (dirección en grande) y abre el navegador. Cerrar
-  la ventana para el servidor. Ver `docs/dia-de-clase.md`.
-- `npm test`: pruebas rápidas (~1 min). `npm run test:full`: todas (ver "Pruebas" arriba).
-- `npm run test:shift`: el mismo hoyo desplazado 0/50/100/200 m da el mismo resultado (prompt 24).
-- `npm run test:robust`: un cliente manda basura a todos los mensajes y el servidor sigue vivo (prompt 24).
-- `npm run test:editor`: partes puras del editor de hoyos: historial (deshacer/rehacer), documento, paleta completa, campos y
-  picking (prompt 26a).
-- `npm run test:customholes`: hoyos propios: validador con hoyos raros y, con un servidor de verdad (~1 min; `--rapida` = solo el
-  validador), editor solo para el anfitrión, guardar/recargar/importar/duplicar/renombrar/borrar, persistencia, un amigo que recibe
-  el hoyo y lo juega igual, reconexión (prompt 26a).
-- `npm run test:awards`: premios y catálogo de cosméticos, módulos puros (prompt 25).
-- `npm run test:cosmetics`: cosméticos en la red con un servidor de verdad: ids inválidos, premios, llegan a todos,
-  reconexión, límite de cambios, solo en la sala (prompt 25).
-- `npm run check:offline`: el juego empaquetado no hace ninguna petición fuera del servidor local (Chrome).
-- `npm run dev`: desarrollo. Arranca a la vez (concurrently) el servidor con `node --watch`
-  (se reinicia solo al cambiar el código, y los clientes se reconectan solos) y Vite en el
-  puerto 5173, que reenvía `/socket.io` al servidor (puerto 3000). Todos entran por Vite.
-- `npm run partida`: empaqueta (`build`) y arranca el servidor en modo partida.
-- `npm start`: solo arranca el modo partida (sirve `dist/` en el puerto 3000).
-- `npm run build`: empaquetar el cliente.
-- `npm run test:net`: prueba de red (servidor + dos clientes, determinismo servidor = local).
-- `npm run test:obstacles`: pruebas de los obstáculos (OK/FALLO).
-- `npm run test:lobby`: pruebas de la sala (OK/FALLO).
-- `npm run test:game`: pruebas de la partida completa (OK/FALLO).
-- `npm run test:holes`: ¿se puede embocar en todos los hoyos? Putts, copa, rutas de prueba,
-  ventanas de los saltos, atajos y uniones (OK/FALLO/AVISO). `-- hole01`: solo ese hoyo.
-- `npm run test:collision`: pruebas de la colisión entre bolas (prompt 20; 9, en el laboratorio): choque
-  con y sin colisión, dos bolas en la salida, empujada al agua vuelve sin penalización, embocada y cañón
-  no chocan, portal y cañón dejan fantasma, determinismo con 8 bolas, bolas apiladas, ascensor y cinta,
-  y el coste por paso con 1 y 8 bolas.
-- `npm run test:audio`: pruebas del sonido (prompt 21; 7 pruebas): evento → sonido, catálogo, límite de
-  voces, sin Web Audio, `'rebote'` limitado, la simulación no cambia y la música.
-- `npm run test:bounce`: pruebas de los presets de rebote (prompt 20b; 16 pruebas): ángulo de salida,
-  velocidad conservada, sin dobles botes, determinismo, uniones = centro del tramo (20c) y "Actual" =
-  los valores por defecto.
-- `npm run test:stroke`: pruebas del golpe clásico (prompt 19): el mismo gesto a 30, 60 y 144 FPS da
-  exactamente la misma velocidad, gestos rápido/suave, cancelar, tope hacia atrás, mínimo y ratón a
-  1000 Hz frente a 125 Hz.
-- `npm run check:course`: construir un hoyo en Node y mostrar un resumen.
-- `npm run check:themes`: comprobar que todos los temas tienen todas las claves de `pradera.js` y un
-  color para cada tag de los obstáculos (con todos sus aspectos).
-- `npm run sim`: simular un golpe en Node y comprobar el determinismo
-  (`npm run sim -- <ángulo> <velocidad> [--traza]`).
-- `npm run test:rules`: pruebas automáticas de las reglas del hoyo (OK/FALLO por escenario).
-- `npm run check:bounce`: tabla de medidas de la bola en el laboratorio (distancias, choques,
-  salto, caídas, cruce del hoyo, materiales y, del 20b, la tabla del rebote con su referencia real).
-  `npm run check:bounce -- --preset realista` (o `golfit`) mide con otro preset de rebote.
+## Instrucciones de compactación
 
-## Estructura de carpetas
-
-```
-GOLF/
-├── CLAUDE.md             # Lo esencial (este archivo); el detalle, en docs/
-├── INSTRUCCIONES.md      # Hoja de instrucciones para los amigos (la misma que /ayuda)
-├── Jugar ARITZ GOLF.bat  # Lanzador del día de clase (doble clic) → scripts/launcher.js
-├── package.json
-├── vite.config.js        # Raíz client/, alias @shared, 3 páginas (juego, /prueba, /ayuda)
-├── docs/                 # Documentación por tema (ver "Qué leer según la tarea") y notas-hoyos/
-├── server/
-│   ├── index.js          # Express + Socket.IO, arranque (--partida, --port, --reconexion), IP
-│   ├── addresses.js      # IPv4 de red local y recuadro de direcciones
-│   ├── room.js           # Une sockets, sala y partida: unirse, empezar, chat, reconexión
-│   ├── lobby.js          # Sala (lógica): jugadores, llaves, anfitrión, ajustes, límite de chat
-│   ├── session.js        # Hoyo en juego: física + reglas, bucle, instantáneas y eventos
-│   ├── snapshot.js       # Construye las instantáneas
-│   ├── bounceWorker.js   # Tabla del rebote en un hilo aparte (F1 → Rebote, prompt 20b)
-│   ├── connectionTest.js # Espacio '/prueba' de Socket.IO: pings de la página /prueba y aviso en la consola (24)
-│   ├── customHoles.js    # Hoyos propios (prompt 26a): carpeta hoyos-propios/, guardar, importar, "completado" (repite la ruta)
-│   └── game.js           # Partida: máquina de estados (y editor/prueba), temporizador, marcador, clasificación
-├── client/
-│   ├── index.html
-│   ├── prueba.html       # Página /prueba: "Conectado ✓" y el ping (prompt 24; código en pages/)
-│   ├── ayuda.html        # Página /ayuda: hoja de instrucciones imprimible (prompt 24; pages/ayuda.css)
-│   ├── pages/            # prueba.js, ayuda.js, pages.css y ayuda.css (prompt 24)
-│   ├── fpsWatch.js       # Vigila los FPS: < 45 durante 10 s jugando → sugerir calidad baja (prompt 24)
-│   ├── main.js           # Punto de entrada: pantallas (entrada, sala, juego) y bucle principal
-│   ├── identity.js       # Preferencias (localStorage) y llave de reconexión (sessionStorage)
-│   ├── gameEvents.js     # Avisos y efectos según los eventos de las reglas
-│   ├── nameTags.js       # Nombres sobre las bolas de los demás
-│   ├── ballPreview.js    # Vista previa 3D de la bola con dibujo y gorro (entrada y personalizar)
-│   ├── awardsStore.js    # Premios ganados, en localStorage (prompt 25)
-│   ├── cosmetics/        # Prompt 25: ballSkins (dibujos), hats (gorros), hatIcons, thumbnails, trailStyles
-│   ├── matchView.js      # Partida: presentación, temporizador, marcador y pantalla final
-│   ├── introCamera.js    # Vuelo de cámara de la presentación (por el camino principal)
-│   ├── spectator.js      # Modo espectador (seguir a otro jugador)
-│   ├── podium.js         # Podio 3D de la pantalla final
-│   ├── world.js          # Mundo 3D de un hoyo (montar/desmontar): recorrido, isla, bolas, palo…
-│   ├── snapshotBuffer.js # Búfer de instantáneas e interpolación (lerp/slerp, teletransportes)
-│   ├── scene.js          # Renderizador, luces y sombra ajustada al recorrido
-│   ├── settings.js       # Ajustes del cliente (calidad, cámara, ratón), editables en vivo
-│   ├── quality.js        # Calidad baja/media/alta (se guarda en el navegador)
-│   ├── camera.js         # Cámara orbital (y F4 depuración); más adelante espectador y libre
-│   ├── roofFade.js       # Arco y túnel semitransparentes cuando tapan la bola (prompt 15)
-│   ├── courseView.js     # Dibuja un hoyo (césped y otros materiales, madera, soportes, terreno…)
-│   ├── holeMarks.js      # Marcas de medida en el suelo (campo "marcas" del hoyo)
-│   ├── obstaclesView.js  # Dibuja los obstáculos y los mueve con pose(t)
-│   ├── obstacleEffects.js# Efectos de los obstáculos (flechas, viento, humo, salpicaduras…)
-│   ├── poolWater.js      # Shader del agua de las piezas 'agua' (profundidad, espuma, reflejo)
-│   ├── waterShading.js   # Lo común de los dos shaders de agua: olas, reflejo del cielo, espuma
-│   ├── shoreMap.js       # Mapa de orilla/profundidad del agua (se calcula una vez por hoyo)
-│   ├── textures.js       # Fachada de las texturas (+ flechas, cinta, zócalo, alfombrilla, bandera)
-│   ├── textures/         # Superficies con relieve: textureKit (caché, normales), grass, sand, ice,
-│   │                     #   snow, rubber, stone, wood, rock + rockMaterial (triplanar), waterNormal;
-│   │                     #   prompt 15: sillar (sillería), cobble (adoquines), carpet (alfombra);
-│   │                     #   18b: dirt (tierra y labranza)
-│   ├── environment.js    # Niebla, cielo, nubes, agua y vegetación; aplica la calidad
-│   ├── sky.js            # Cúpula de cielo con shader y nubes low-poly
-│   ├── water.js          # Agua del océano con shader (profundidad real, espuma en la costa)
-│   ├── vegetation.js     # Colocación de árboles, rocas, flores… (InstancedMesh)
-│   ├── vegetationModels.js # Modelos low-poly de la vegetación
-│   ├── castleModels.js   # Torre, estandarte, barril, caja (prompt 15), reja y cadena colgante (17a)
-│   ├── natureModels.js   # Roca musgosa, helecho, nenúfar y tronco caído (prompt 22a)
-│   ├── torneoModels.js   # Tienda, puesto, banderines, escudo, lanza y gradas del torneo (prompt 23a)
-│   ├── crowd.js          # Público de las gradas: figuras que celebran cuando alguien emboca (prompt 23a)
-│   ├── waterfall.js      # Cascada decorativa: lámina que cae, espuma y bruma (prompt 22a)
-│   ├── ruralModels.js    # Oveja, vaca, valla, molino de fondo (y sus aspas) y trigo (prompt 18a);
-│   │                     #   mata de trigo baja y granero (18b)
-│   ├── enclosure.js      # Recinto de muros altos con antorchas (mazmorras, prompt 15)
-│   ├── torches.js        # Llamas de antorcha que parpadean y su halo (recinto y decoración)
-│   ├── holeDecor.js      # Decoración puesta a mano (torres, estandartes, antorchas, rejas, cadenas,
-│   │                     #   barriles; 18a: molinos, ovejas, vacas, vallas, trigo y caminos) y
-│   │                     #   charcos de luz bajo las antorchas (17a)
-│   ├── themes/           # Temas visuales (pradera, valle, castillo, mazmorras) y getTheme()
-│   ├── flag.js           # Bandera a rayas con banderín que ondea y número del hoyo
-│   ├── putter.js         # El palo: modo alternativo (tirar y soltar) y clásico (prompt 19)
-│   ├── classicStroke.js  # Golpe clásico sin navegador: velocidad del palo con eventos en bruto (19)
-│   ├── freeCamera.js     # Cámara libre (V): WASD, Q/E, Shift (prompt 19)
-│   ├── preferences.js    # Opciones del jugador en el navegador: modo de golpe, sensibilidades… (19)
-│   ├── putterModel.js    # Modelo 3D del putter (pala biselada, varilla cromada, empuñadura)
-│   ├── aimArrow.js       # Chevrones animados de apuntar sobre el suelo
-│   ├── ballTextures.js   # Hoyuelos (mapa de normales), dibujo de la bola y anillo suave
-│   ├── readyRing.js      # Anillo que late alrededor de tu bola cuando está lista
-│   ├── envMap.js         # Mapa de entorno (del propio cielo) para reflejos de bola y putter
-│   ├── gameInfo.js       # Nombre del juego (ARITZ GOLF) y subtítulo
-│   ├── actions.js        # sendShot(), resetBall(), replayHole(): mensajes al servidor
-│   ├── editor/           # Prompt 26a: editor de hoyos: doc (documento inmutable), history (deshacer), paletteData, fields,
-│   │                     #   picking, ghost, editorCamera, editorView, editorUI + editor.css, thumbnails y editorMain
-│   ├── ballsView.js      # Bolas de todos (color, dibujo y gorro que no rueda; prompt 25)
-│   ├── input.js          # Ratón (Pointer Lock) y teclado
-│   ├── network.js        # Conexión Socket.IO, reloj compartido y simulador de mala red
-│   ├── debug.js          # F2 alambre y F3 colisionadores (solo desarrollo)
-│   ├── debugPanel.js     # Panel lil-gui, F1 (red, física y reglas del servidor…)
-│   ├── audio/            # Prompt 21: synth, sounds (catálogo), voices, engine (Web Audio), gameSounds
-│   │                     #   (evento → sonido), rolling, obstacleSounds, music, soundPanel (F1)
-│   ├── effects/          # Prompt 21: pointsMaterial, trails (estelas), particles (polvo, chispas, confeti)
-│   └── ui/               # customize (personalizar la bola, prompt 25); theme.css, icons.js, logo, HUD, avisos, menú, conexión, entry
-│                         #   (entrada), lobby (sala), courseCards y courseThemes (tarjetas de recorrido), chat, holeIntro,
-│                         #   scoreboard, finalScreen; options (menú de opciones, prompt 19); strokeTutorial (21);
-│                         #   qualityPrompt (aviso "¿pasar a calidad baja?", B / N, prompt 24)
-├── scripts/
-│   ├── checkCourse.js    # Comprueba un hoyo en Node (npm run check:course)
-│   ├── checkThemes.js    # Todos los temas tienen todas las claves y colores (npm run check:themes)
-│   ├── simShot.js        # Simula un golpe y comprueba el determinismo (npm run sim)
-│   ├── testRules.js      # Pruebas de las reglas (npm run test:rules)
-│   ├── bounceCheck.js    # Mide la bola en el laboratorio (npm run check:bounce)
-│   ├── testNet.js        # Prueba de red con servidor + dos clientes (npm run test:net)
-│   ├── testObstacles.js  # Pruebas de los obstáculos (npm run test:obstacles)
-│   ├── testLobby.js      # Pruebas de la sala (npm run test:lobby)
-│   ├── testGame.js       # Pruebas de la partida completa (npm run test:game)
-│   ├── testHoles.js      # ¿Se puede embocar en todos los hoyos? Rutas, saltos… (test:holes)
-│   ├── testClassicStroke.js # Golpe clásico: mismo gesto = misma fuerza a 30/60/144 FPS (test:stroke)
-│   ├── testCollision.js  # Colisión entre bolas: choques, fantasmas, empujones, determinismo (20)
-│   ├── testAudio.js      # Sonido: evento → sonido, catálogo, voces, 'rebote' limitado, determinismo (21)
-│   ├── testBounce.js     # Presets de rebote: ángulo, velocidad, sin dobles botes, determinismo (20b)
-│   ├── holeRoutes.js     # Jugar rutas, ventanas de saltos, atajos, botes y la prueba B de la copa
-│   ├── runTests.js       # npm test (rápidas) y npm run test:full (todas) (prompt 24)
-│   ├── testShift.js      # El mismo hoyo desplazado 0/50/100/200 m da lo mismo (test:shift, prompt 24)
-│   ├── testRobust.js     # El servidor aguanta datos raros de un cliente (test:robust, prompt 24)
-│   ├── testEditor.js     # Editor: historial, documento, paleta, campos y picking (test:editor, prompt 26a)
-│   ├── testCustomHoles.js # Hoyos propios: validador y servidor de verdad (test:customholes, prompt 26a)
-│   ├── testAwards.js     # Premios y catálogo de cosméticos (test:awards, prompt 25)
-│   ├── testCosmetics.js  # Cosméticos en la red (test:cosmetics, prompt 25)
-│   ├── checkOffline.js   # Sin peticiones fuera del servidor local (check:offline, prompt 24)
-│   └── launcher.js       # Lanzador del día de clase (lo abre "Jugar ARITZ GOLF.bat", prompt 24)
-└── shared/
-    ├── constants.js
-    ├── protocol.js       # Nombres de todos los mensajes de red
-    ├── players.js        # Jugadores: máximo, nombres, colores, reconexión, límites del chat y de cosméticos
-    ├── cosmetics.js      # Catálogo de dibujos, gorros y estelas (y premios que los desbloquean; prompt 25)
-    ├── awards.js         # Qué premios se ganan con lo que pasa (puro; prompt 25)
-    ├── lobbySettings.js  # Ajustes de la sala: esquema, valores por defecto y validación
-    ├── courses/          # Catálogo de recorridos: pradera (3 hoyos) y 5 vacíos; courseStats…
-    ├── physics/
-    │   ├── createPhysics.js   # Mundo Rapier, paso fijo y API
-    │   ├── ball.js            # Bola: rodadura, suelo, rebote tipo PhysX, parada, hoyo, golpe
-    │   ├── courseColliders.js # Colisionadores del recorrido y sensor del hoyo
-    │   ├── materials.js       # Material de cada parte y reglas de combinación de Rapier
-    │   ├── shotStats.js       # Medidor del último golpe (distancia, altura, botes…)
-    │   ├── queries.js         # Consultas de solo lectura (rayos, formas) para las pruebas
-    │   ├── obstacleBodies.js  # Cuerpos fijos y cinemáticos de los obstáculos, zonas y cintas
-    │   ├── obstacleActions.js # Acciones de los obstáculos sobre la bola y captura del cañón
-    │   ├── ballCollisions.js  # Colisión entre bolas: despertar, rebote, fantasmas, separar (prompt 20)
-    │   ├── bouncePresets.js   # Presets de rebote: Actual, Realista, Golf It (prompt 20b)
-    │   ├── bounceTable.js     # Tabla de medidas del rebote con su referencia real (prompt 20b)
-    │   ├── wallWeld.js        # Paredes soldadas para WALL_JOINT_FIX (prompt 20b)
-    │   ├── water.js           # Agua: rebote de piedra o se hunde
-    │   └── params.js          # Parámetros editables en vivo (y copia de SURFACES)
-    ├── obstacles/
-    │   ├── index.js           # Registro de tipos de obstáculo
-    │   ├── buildObstacles.js  # Datos del hoyo → instancias con poseAt(t)
-    │   ├── params.js          # Validación de parámetros con avisos
-    │   ├── parts.js           # Piezas visuales + colisionadores, ease()
-    │   └── types/             # molino, barra, plataforma, pendulo, puerta, acelerador,
-    │                          #   seta, trampolin, cinta, ventilador, teletransporte, canon,
-    │                          #   puenteLevadizo, trampilla, ariete, paja (+ hinge.js, bisagras),
-    │                          #   molinoGrande y noriaGrande (prompt 18a)
-    ├── course/
-    │   ├── grid.js       # Convenciones de la cuadrícula: lados, rotación, casillas
-    │   ├── geometry.js   # Geometría de bajo nivel (bloques, polígonos, copa, uniones en T…)
-    │   ├── pieces.js     # Tipos de pieza (registro) y las básicas
-    │   ├── pieceKit.js   # Ayudas para piezas: paredes que siguen el suelo, rejillas…
-    │   ├── jumpPieces.js # rampa-salto, caida, joroba
-    │   ├── bankedPieces.js # curva-peraltada, pasarela
-    │   ├── tubePieces.js # medio-tubo, tubo
-    │   ├── castlePieces.js # puente, arco, tunel, hueco (prompt 15) y muralla (16a)
-    │   ├── fieldPieces.js # trigal y sendero (prompt 18b)
-    │   ├── walls.js      # Paredes automáticas, postes y remates
-    │   ├── wallStyles.js # Estilos de pared: remate de madera, albardilla y almenas (prompt 15)
-    │   ├── supports.js   # Soportes bajo el recorrido: roca, madera o muralla, cuál en cada casilla
-    │   ├── supportShapes.js # Geometría de los soportes: columna de roca, muralla, pilar, viga, cruz…
-    │   ├── terrain.js    # Isla de terreno determinista alrededor del recorrido
-    │   ├── random.js     # Números aleatorios y ruido con semilla (deterministas)
-    │   └── buildCourse.js# Constructor: datos del hoyo → partes etiquetadas
-    ├── rules/
-    │   ├── holeRules.js  # Reglas de un hoyo: golpes, fuera, R, embocar, máximo
-    │   └── scoreTerms.js # "Hoyo en uno", "Birdie", "Bogey"…
-    └── holes/            # validateHole.js (validador de hoyos propios) y playRoute.js (jugar una ruta; prompt 26a), hole01–03, valle1–6, fortaleza1–6, mazmorras1–6, cascadas1–6, torneo1–6, lab.js, labCastillo.js, prueba.js (hoyo de
-                          #   pruebas), intro.js, index.js y shiftHole.js (mover un hoyo entero, prompt 24)
-```
+Al resumir la conversación, conservar SIEMPRE:
+1. el **prompt actual** (número y qué pide) y el plan aprobado;
+2. los **archivos tocados** (rutas) y para qué;
+3. los **fallos abiertos** (qué falla, causa conocida o sospechada);
+4. los **resultados de las pruebas** (qué se ejecutó, cuántas pasan, tiempos, ruta del registro en `logs/`).
 
 ## Estado actual
 
-- Prompt actual: "26a" del usuario terminado: editor de hoyos para una persona (el anfitrión), hoyos propios en JSON que el
-  servidor valida y manda por la red, "Probar" al instante, guardar/abrir/duplicar/renombrar/borrar, exportar/importar y el
-  recorrido "Hoyos propios" en la sala (`test:editor`, `test:customholes`). Siguiente: 26b (editor multijugador) y 26c
-  (recorridos a medida), cuando los pidas.
-- Lo hecho en cada prompt (del 1 al 26a), la hoja de ruta original y las notas generales: `docs/historial.md`.
+- Prompt actual: "27" terminado: ahorro de tokens (pruebas con salida corta y en paralelo, subagente `probador`,
+  CLAUDE.md por debajo de 200 líneas). Antes, "26a": editor de hoyos para una persona y hoyos propios. Siguiente: 26b (editor
+  multijugador) y 26c (recorridos a medida), cuando los pidas.
+- Lo hecho en cada prompt (del 1 al 27), la hoja de ruta original y las notas generales: `docs/historial.md`.
 - Hay 6 recorridos jugables (33 hoyos) más los laboratorios `lab` y `lab-castillo` y el hoyo `prueba`.

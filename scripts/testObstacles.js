@@ -6,6 +6,7 @@
 //   barra en z = −4, molino en z = −8, péndulo en z = −12, puerta en z = −16 y el ascensor
 //   (plataforma) en z = −20, que sube 1 m.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';

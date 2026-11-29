@@ -8,6 +8,7 @@
 // 6. Escuchar los eventos no cambia la simulación: el mismo golpe acaba en el mismo sitio bit a bit.
 // 7. La música de cada tema se compone (notas dentro del rango y bucle de 16 compases).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';

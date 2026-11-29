@@ -6,6 +6,7 @@
 // ratón (125 o 1000 Hz) y se entregan al módulo en tandas, una por fotograma, como hace el navegador
 // a 30, 60 o 144 FPS. En cada fotograma, además, se "dibuja" (se lee la posición del palo).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { createClassicStroke } from '../client/classicStroke.js';
 import { settings } from '../client/settings.js';
 import { MAX_SHOT_SPEED } from '../shared/constants.js';

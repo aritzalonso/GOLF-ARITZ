@@ -11,6 +11,7 @@
 //   6. el noveno jugador → "La sala está llena";
 //   7. el catálogo de recorridos: metadatos válidos, Pradera primero y disponible, los vacíos no.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import { C2S, S2C } from '../shared/protocol.js';

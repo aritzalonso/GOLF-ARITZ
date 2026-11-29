@@ -19,3 +19,6 @@ Thumbs.db
 
 # Hoyos propios del editor (prompt 26a): son de cada ordenador, no van a git
 hoyos-propios/
+
+# Registros completos de las pruebas (prompt 27)
+logs/

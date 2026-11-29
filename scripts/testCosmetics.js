@@ -6,6 +6,7 @@
 //   5. el límite de cambios (ráfaga de 4 y luego 2 por segundo);
 //   6. durante un hoyo se rechazan.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import { C2S, S2C } from '../shared/protocol.js';

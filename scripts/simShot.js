@@ -4,6 +4,7 @@
 //      npm run sim -- 0 6 --traza        → además muestra la posición cada medio segundo
 // Ángulo: 0 = norte (-Z), en sentido horario visto desde arriba (90 = este).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';

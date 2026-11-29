@@ -10,6 +10,7 @@
 //
 // Hace falta haber empaquetado (npm run build) y tener Chrome instalado (sin Chrome, B se salta con un aviso).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';

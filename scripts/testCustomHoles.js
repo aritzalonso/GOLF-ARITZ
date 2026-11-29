@@ -8,6 +8,7 @@
 //   servidor; un amigo recibe el hoyo por la red y lo juega igual; la prueba del editor solo la ve el anfitrión; la
 //   reconexión a mitad de un hoyo propio; los hoyos del juego no se pueden pisar ni borrar.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

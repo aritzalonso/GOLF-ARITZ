@@ -244,6 +244,18 @@ marcador. En el prompt 9 se juntaron la entrada y la sala.)
     borrador) y recorrido "Hoyos propios" en la sala;
   - pruebas nuevas: `test:editor` y `test:customholes`, y `test:robust` ampliado.
 
+- "27" del usuario: gastar menos tokens sin tocar el juego (ver `docs/comandos.md`, "Salida corta, --detalle y registro"):
+  - `scripts/lib/salida.js`: todas las pruebas imprimen solo OK / FALLO / AVISO, los motivos y el resumen (`test:holes` agrupa por
+    hoyo); `--detalle` lo desactiva; nunca oculta `console.error`, excepciones ni códigos de salida ≠ 0;
+  - `runTests.js` en paralelo (6 procesos): `test:holes --ventanas` en 6 trozos y el flujo real en 3 procesos con su puerto
+    (`--recorridos=`, `--puerto=`); pruebas colgadas = FALLO; registro completo en `logs/` (ignorada por git). `test:full` pasa
+    de ~55 min a ~16 min (16 min 17 s, 28 de 28 OK);
+  - lo que salió al paralelizar: `test:robust` falló solo por la carga → va en serie (`SERIAL_ONLY`); `test:game` chocaba en
+    el puerto 3194 con `test:customholes` → rango propio 3210+; el flujo de Las Mazmorras falla a veces si es el primer recorrido
+    de un proceso recién arrancado (arranque en frío) → va detrás de La Fortaleza, como antes;
+  - subagente `.claude/agents/probador.md` (haiku) y CLAUDE.md de 370 a ~157 líneas (estructura → `docs/estructura.md`,
+    comandos → `docs/comandos.md`), con "Cómo ahorrar tokens" e "Instrucciones de compactación".
+
 ## Notas generales
 
 - Probando con Chrome sin ventana (sin tarjeta gráfica) va a ~1-3 FPS y las animaciones CSS

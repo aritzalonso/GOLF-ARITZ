@@ -1,6 +1,7 @@
 // Pruebas automáticas de las reglas del hoyo, en Node (sin navegador).
 // Uso: npm run test:rules   → escribe OK o FALLO en cada escenario (código de salida 1 si falla alguno)
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { createPhysics } from '../shared/physics/createPhysics.js';

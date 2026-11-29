@@ -12,6 +12,7 @@
 // 6. "Actual" = los valores por defecto: la tabla de medidas sale idéntica con el preset y sin él.
 // (Con un preset distinto de "Actual" NO se prueban los hoyos: eso será otro paso.)
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildCourse } from '../shared/course/buildCourse.js';
 import { defaultParams } from '../shared/physics/params.js';

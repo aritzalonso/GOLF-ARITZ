@@ -9,6 +9,7 @@
 //   npm run test:shift              → 6 hoyos × 0/50/100/200 m (y uno también en z)
 //   npm run test:shift -- --rapida  → 3 hoyos × 0/200 m (lo usa npm test)
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { getHole } from '../shared/holes/index.js';
 import { shiftHole } from '../shared/holes/shiftHole.js';
 import RAPIER from '@dimforge/rapier3d-compat';

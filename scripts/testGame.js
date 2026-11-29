@@ -13,6 +13,7 @@
 //   7. "Jugar otra vez" lo pone todo a cero;
 //   8. el anfitrión termina el hoyo → los que no han acabado, máximo + 2 (un no-anfitrión, no puede).
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import { buildCourse } from '../shared/course/buildCourse.js';
@@ -30,7 +31,7 @@ async function waitFor(condition, timeout = 8000) {
 }
 
 // --- Servidor de prueba ---
-let nextPort = 3190;
+let nextPort = 3210; // rango propio (3210+): 3190-3199 los usan otras pruebas que ahora corren a la vez (prompt 27)
 async function startServer({ reconnectMs = 5000 } = {}) {
   const port = nextPort++;
   const server = spawn(process.execPath, ['server/index.js', '--port', String(port), '--silencioso', '--reconexion', String(reconnectMs), '--escala-tiempo', '0.02'], {

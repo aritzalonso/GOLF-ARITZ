@@ -1,6 +1,7 @@
 // Pruebas de las partes PURAS del editor de hoyos (prompt 26a, npm run test:editor): el historial (deshacer y rehacer),
 // el documento, la paleta y los campos del panel de propiedades. Sin navegador.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { createHistory } from '../client/editor/history.js';
 import { newDoc, placePiece, removePiece, updatePiece, addItem, updateItem, removeItem, updateRef, removeRef, itemOf, setMeta, setRoute, toHole, fromHole, pieceIndexAt } from '../client/editor/doc.js';
 import { PALETTE, PALETTE_ITEMS, missingFromPalette, newItemAt, paletteItem } from '../client/editor/paletteData.js';

@@ -2,6 +2,7 @@
 //   npm run test:holes                    → todo (tarda unos minutos)
 //   npm run test:holes -- hole01          → solo las pruebas A–G de ese hoyo (o de varios)
 //   npm run test:holes -- --solo-flujo    → solo la prueba D (el flujo real de la partida)
+//                          (con --recorridos=pradera,valle --puerto=3181 solo esos recorridos, en ese puerto)
 //   npm run test:holes -- --ventanas      → además, la J en todos (lenta; con un hoyo elegido va sola)
 //   npm run test:holes -- --rapido        → (prompt 24, lo usa npm test) solo B y E, sin esperas ni flujo
 //
@@ -35,6 +36,7 @@
 //      parada en las instantáneas) y tiene que embocar en par o menos; si no, se coloca la bola
 //      cerca de la copa y se emboca con un putt de verdad.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { spawn } from 'node:child_process';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { io } from 'socket.io-client';
@@ -60,6 +62,9 @@ const courseHoles = [...new Set(Object.values(COURSES).flatMap((c) => c.hoyos))]
 const allHoleIds = [...courseHoles, ...Object.keys(HOLES).filter((id) => !courseHoles.includes(id))];
 const args = process.argv.slice(2);
 const onlyFlow = args.includes('--solo-flujo');
+// Prompt 27: el flujo real se puede repartir entre procesos: --recorridos=pradera,valle (solo esos) y --puerto=3181
+const flowCourses = args.find((a) => a.startsWith('--recorridos='))?.split('=')[1]?.split(',');
+const flowPort = Number(args.find((a) => a.startsWith('--puerto='))?.split('=')[1]) || 3180;
 // Prompt 24: modo rápido para "npm test": en cada hoyo, la copa (B) y la ruta de prueba (E, sin repetirla
 // esperando 0,3 y 1 s). Lo demás (putts, ventanas, golpes al azar, flujo real…) queda para "npm run test:full"
 const quick = args.includes('--rapido');
@@ -469,7 +474,7 @@ function testSmoothJoins(holeId) {
 // courseId: el recorrido que se juega (el anfitrión lo elige en la sala antes de empezar)
 // ballCollision (prompt 20): el ajuste de colisión entre bolas de la sala
 async function testRealFlow(goodShots, courseId, ballCollision) {
-  const port = 3180;
+  const port = flowPort;
   // Escala 0,5: un hoyo de 3 min dura 90 s (tiempo de sobra para jugar la ruta entera)
   const server = spawn(process.execPath, ['server/index.js', '--port', String(port), '--silencioso', '--escala-tiempo', '0.5'], {
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -637,7 +642,7 @@ if (runFlow) {
   console.log('\nFlujo real de la partida');
   // Cada recorrido que se puede jugar, entero, en su propio servidor
   // Prompt 20: con la colisión entre bolas activada y desactivada
-  for (const course of Object.values(COURSES).filter(isCourseAvailable)) {
+  for (const course of Object.values(COURSES).filter((c) => isCourseAvailable(c) && (!flowCourses || flowCourses.includes(c.id)))) {
     for (const ballCollision of [true, false]) {
       const label = ballCollision ? 'con colisión' : 'sin colisión';
       report(`D. ${course.nombre} (${label}): embocar en cada hoyo del recorrido, uno detrás de otro`, await testRealFlow(goodShots, course.id, ballCollision));

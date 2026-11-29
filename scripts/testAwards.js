@@ -4,6 +4,7 @@
 //   - bajo par en un recorrido completo → estela dorada (no si faltó algún hoyo);
 //   - el catálogo: ids válidos e inválidos, premios bloqueados, azar solo entre lo desbloqueado.
 
+import './lib/salida.js'; // filtro de salida (prompt 27): --detalle para verlo todo
 import { awardsForHole, awardsForMatch, isShortcut } from '../shared/awards.js';
 import { COSMETICS, validateCosmetics, missingAward, randomCosmetics, findCosmetic, AWARD_NAMES } from '../shared/cosmetics.js';
 
