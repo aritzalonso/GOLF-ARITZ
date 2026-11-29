@@ -25,6 +25,7 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
   3. qué debería ver si funciona.
 - No añadas librerías que no estén en "Tecnologías" sin preguntarme.
 - Usa **git**: haz un commit al terminar cada prompt que funcione, con mensaje en español.
+- **Después de cada commit, haz `git push`** (remoto `origin`: GitHub, `aritzalonso/GOLF-ARITZ`).
 - Si algo falla, explica la causa antes de arreglarlo.
 - Código claro, con comentarios en español en las partes difíciles. Prefiero archivos pequeños
   con una sola responsabilidad antes que archivos enormes.
