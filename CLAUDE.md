@@ -33,6 +33,14 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 - **No leas todo `docs/`**: lee solo lo que pide la tarea (índice de abajo). Lo que aprendas o midas, apúntalo en
   el archivo de `docs/` que toque, no aquí: este archivo tiene que seguir siendo corto.
 
+## Forma de trabajar
+
+- El orquestador (Opus) planifica, divide el trabajo en tareas pequeñas y lanza subagentes `trabajador`
+  (`.claude/agents/trabajador.md`, Sonnet) en paralelo cuando las tareas sean independientes.
+- Nunca dos trabajadores a la vez sobre el mismo archivo.
+- El orquestador revisa lo que entregan, pasa `npm test` y me resume el resultado en español sencillo.
+- Antes de una tarea grande, me enseña el plan y espera mi OK.
+
 ## Tecnologías
 
 - **Node.js** (ES modules, `"type": "module"`), JavaScript puro (sin TypeScript).
