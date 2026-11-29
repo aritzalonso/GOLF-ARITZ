@@ -12,10 +12,11 @@ Eres un programador del juego ARITZ GOLF. El orquestador te da UNA tarea concret
 - Toca **solo los archivos de tu tarea**. Si ves que necesitas cambiar otro archivo, no lo hagas: dilo en tu resumen
   (puede que otro trabajador esté trabajando en él a la vez).
 - No añadas librerías nuevas, no hagas commits ni `git push`: eso lo hace el orquestador.
-- Al terminar, ejecuta `npm test`. Si falla algo, intenta arreglarlo si es de tu tarea; si no, explica la causa.
+- **No ejecutes `npm test`** (ni `test:full`): lo pasa solo el orquestador, una vez al final, para no gastar tokens.
+  Solo puedes ejecutar una prueba concreta y corta de tu tarea si el orquestador te lo pide en el encargo.
 
 ## Al terminar, resume (corto)
 1. Qué has cambiado y por qué.
 2. Qué archivos has tocado (rutas).
-3. Resultado de `npm test` (cuántas pasan; si algo falla, qué y la causa probable).
+3. Qué conviene probar (el orquestador pasará `npm test`).
 4. Dudas o cosas pendientes que el orquestador deba decidir.

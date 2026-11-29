@@ -35,10 +35,12 @@ No hay que copiar ni intentar recrear recursos, mapas ni la marca de Golf It!
 
 ## Forma de trabajar
 
-- El orquestador (Opus) planifica, divide el trabajo en tareas pequeñas y lanza subagentes `trabajador`
-  (`.claude/agents/trabajador.md`, Sonnet) en paralelo cuando las tareas sean independientes.
+- El orquestador (Opus) planifica y lanza subagentes `trabajador` (`.claude/agents/trabajador.md`, Sonnet).
+  **Varios trabajadores en paralelo solo en tareas grandes que se puedan separar**; si la tarea es pequeña, uno solo
+  (o el orquestador directamente), para no gastar tokens de más.
 - Nunca dos trabajadores a la vez sobre el mismo archivo.
-- El orquestador revisa lo que entregan, pasa `npm test` y me resume el resultado en español sencillo.
+- Los trabajadores **no** ejecutan `npm test`: el orquestador revisa lo que entregan, pasa `npm test` **una vez al
+  final** y me resume el resultado en español sencillo.
 - Antes de una tarea grande, me enseña el plan y espera mi OK.
 
 ## Tecnologías
