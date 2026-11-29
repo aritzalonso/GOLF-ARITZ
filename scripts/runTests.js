@@ -63,8 +63,8 @@ function fullList() {
   const holeTasks = forceSerial
     ? [['Todos los hoyos con ventanas (test:holes --ventanas)', 'scripts/testHoles.js', ['--ventanas'], { long: true }]]
     : holeChunks(chunkCount).map((ids, i, all) => [`Hoyos con ventanas, trozo ${i + 1}/${all.length} (test:holes ${ids.length} hoyos)`, 'scripts/testHoles.js', ids, { long: true }]);
-  // El flujo real (servidor de verdad, 6 recorridos × con/sin colisión) tarda ~20 min en un solo proceso: 3 procesos, cada uno con su puerto. OJO con el orden: mazmorras falla (a veces) si es el PRIMER recorrido de un proceso
-  // recién arrancado (sola o primera); detrás de fortaleza pasa. Es sensible al arranque en frío, no a la carga
+  // El flujo real (servidor de verdad, 6 recorridos × con/sin colisión) tarda ~20 min en un solo proceso: 3 procesos, cada uno con su puerto. Antes mazmorras fallaba a veces si iba la primera: el golpe 1 de mazmorras2 salía
+  // en el borde de su ventana de tiempo (2,18 s de 2,2) y la latencia lo sacaba fuera. Arreglado en testHoles.js (MARGEN_MOMENTO)
   const flowGroups = [['pradera', 'valle'], ['fortaleza', 'mazmorras'], ['cascadas', 'torneo', 'propios']];
   const flowTask = forceSerial ? [] : flowGroups.map((ids, i) => [`Flujo real de la partida ${i + 1}/3: ${ids.join(', ')} (test:holes --solo-flujo)`, 'scripts/testHoles.js', ['--solo-flujo', `--recorridos=${ids.join(',')}`, `--puerto=${3180 + i}`], { long: true, server: true }]);
   return [

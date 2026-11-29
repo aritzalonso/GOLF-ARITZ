@@ -28,6 +28,8 @@
   `test:holes --ventanas` se parte en trozos de hoyos (reparto en rueda) y el flujo real de la partida va aparte
   (`--solo-flujo`). Cada prueba de servidor usa su puerto (3180–3182, 3193–3199 y, para test:game, 3210 en adelante), así que no chocan. Las pruebas que fallaran
   solo por la carga se apuntan en `SERIAL_ONLY` (de `runTests.js`): van al final, de una en una, sin tocar la prueba.
+  Lección: en el flujo real, los golpes con `momento` (obstáculos móviles) se disparan dejando `MARGEN_MOMENTO` (0,3 s) antes del
+  final de la ventana; sin margen, mazmorras2 fallaba al ir primera (golpe a 2,18 s de una ventana que acaba en 2,2 s).
 - **Subagente `probador`** (`.claude/agents/probador.md`, modelo haiku): ejecuta las pruebas que se le pidan y devuelve un
   resumen corto con la causa probable de cada fallo. A mano: "usa el agente probador para ejecutar npm run test:full".
 

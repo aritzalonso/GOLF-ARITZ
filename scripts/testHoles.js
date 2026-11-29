@@ -52,6 +52,7 @@ import { playShots, cupReachable, describeShot, jumpWindow, randomHoleInOnes, di
 const DISTANCES = [0.5, 1, 2];
 const SPEED_FACTORS = [1.6, 2, 2.4]; // velocidad = factor × √distancia (m/s): de "llega justo" a "con alegría"
 const DIRECTIONS = 8;
+const MARGEN_MOMENTO = 0.3; // s que se deja antes del final de la ventana de un golpe con "momento" en el flujo real
 const MIN_HOLED = 0.7; // al menos el 70 % de los putts válidos entran…
 const MIN_HOLED_CLOSE = 0.9; // …y el 90 % de los de 0,5 m
 
@@ -520,7 +521,12 @@ async function testRealFlow(goodShots, courseId, ballCollision) {
           const ready = await waitFor(() => me()?.status !== 'jugando' || (client.ball?.parada && !client.ball.oculta && !me()?.respawning), 40000);
           if (!ready || me()?.status !== 'jugando') break;
           // Buen momento (obstáculos): con el tiempo del hoyo de las instantáneas
-          if (golpe.momento) await waitFor(() => inMoment(golpe, client.holeTime ?? 0), 40000);
+          // Margen de seguridad: el golpe tarda unos ms en llegar al servidor (más en un arranque en frío), así que se
+          // dispara solo si queda al menos MARGEN_MOMENTO s de ventana; si no, espera a la ventana siguiente
+          if (golpe.momento) {
+            const seguro = { ...golpe, momento: { ...golpe.momento, hasta: golpe.momento.hasta - MARGEN_MOMENTO } };
+            await waitFor(() => inMoment(seguro, client.holeTime ?? 0), 40000);
+          }
           const before = me().strokes;
           const [bx, by, bz] = client.ball.p;
           const aimed = aimShot(golpe, { x: bx, y: by, z: bz }, buildCourse(data));
